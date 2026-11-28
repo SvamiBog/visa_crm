@@ -1,8 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
-import { ApiError, apiPost } from "../../api";
+import { apiPost } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useDisclosure } from "../../components/Disclosure";
 import { Field, FormError, useFieldErrors } from "../../components/Field";
@@ -24,9 +23,11 @@ import {
   ContactInputs,
   PaperworkInputs,
   PassportInputs,
+  SAVE_ANYWAY,
   initial,
   initialPassport,
   nullable,
+  useTakenMessages,
   type Fields,
 } from "./ContactForm";
 import { ErrorAlert } from "./ui";
@@ -112,9 +113,10 @@ export function NewClientForm({
     onCancel();
   };
 
-  // A nick another card has is only a warning: «Всё равно сохранить» sends the whole form.
+  // A phone or a nick another card has is only a warning: «Всё равно сохранить» sends the
+  // whole form.
   const save = useMutation({
-    mutationFn: async (allowSharedTelegram: boolean) => {
+    mutationFn: async (anyway: boolean) => {
       // The API turns a card without a name down too, but without naming the field.
       if (!fields.last_name.trim() && !fields.first_name.trim()) {
         throw new FormError("name_required");
@@ -128,7 +130,7 @@ export function NewClientForm({
           : null,
         note: note.trim() || null,
       };
-      const query = allowSharedTelegram ? "?allow_shared_telegram=true" : "";
+      const query = anyway ? `?${new URLSearchParams(SAVE_ANYWAY)}` : "";
       return apiPost<Contact>(`/contacts${query}`, body);
     },
     onSuccess: onSaved,
@@ -202,42 +204,11 @@ export function NewClientForm({
     refocus.current = false;
   }, [papers.open, more.open, errors.form]);
 
-  const taken =
-    save.error instanceof ApiError &&
-    (save.error.code === "phone_taken" || save.error.code === "telegram_taken")
-      ? save.error
-      : null;
-  // An employee is told the phone is taken without a link to a card they do not see.
-  const duplicate = taken ? String(taken.data.contact_id ?? "") : null;
-  const openExisting = duplicate && (
-    <>
-      {" "}
-      <Link to={`/app/clients/${duplicate}`}>{t("contacts.openExisting")}</Link>
-    </>
-  );
-  const phoneError = errors.at("phone") && (
-    <>
-      {errors.at("phone")}
-      {taken?.code === "phone_taken" && openExisting}
-    </>
-  );
-  const telegramError = errors.at("telegram") && (
-    <>
-      {errors.at("telegram")}
-      {taken?.code === "telegram_taken" && (
-        <>
-          {openExisting}{" "}
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={save.isPending}
-            onClick={() => save.mutate(true)}
-          >
-            {t("contacts.saveAnyway")}
-          </button>
-        </>
-      )}
-    </>
+  const { phoneError, telegramError } = useTakenMessages(
+    save.error,
+    errors.at,
+    () => save.mutate(true),
+    save.isPending,
   );
   const prefixed = (prefix: string) => (field: string) => errors.at(prefix + field);
 

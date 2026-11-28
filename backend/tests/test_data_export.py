@@ -235,6 +235,47 @@ async def test_an_edit_in_the_file_comes_back_but_a_row_changed_in_the_crm_since
     assert payment["amount"] == 250
 
 
+async def test_two_cards_that_swap_their_numbers_in_an_export_keep_them(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog 1.24: a number is no longer one card's, so an export in which two cards
+    swap their phones loads back as it is, without a word in the report, and the next
+    export loads back unchanged."""
+    tenant = await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+    anna, misha = "+375291112233", "+375297778899"
+    await run(
+        client,
+        {
+            "Клиенты": [
+                ["Код клиента", "Фамилия", "Имя", "Телефон"],
+                ["1", "Петрова", "Анна", anna],
+                ["2", "Петров", "Миша", misha],
+            ]
+        },
+    )
+    book = opened((await exported(client)).content)
+    codes = {row["Имя"]: row["Код клиента"] for row in table(book, "Клиенты")}
+    edit(book, "Клиенты", codes["Анна"], "Телефон", misha)
+    edit(book, "Клиенты", codes["Миша"], "Телефон", anna)
+
+    report = await load_back(client, saved(book))
+
+    assert (report["skipped"], report["warnings"]) == ([], [])
+    assert (report["created"], report["updated"]) == ({}, {"contacts": 2})
+    phones = await rows(
+        owner_engine,
+        "SELECT first_name, phone FROM contacts WHERE tenant_id = :t ORDER BY first_name",
+        t=tenant,
+    )
+    assert phones == [
+        {"first_name": "Анна", "phone": misha},
+        {"first_name": "Миша", "phone": anna},
+    ]
+    again = await load_back(client, (await exported(client)).content)
+    assert (again["created"], again["updated"], again["skipped"]) == ({}, {}, [])
+
+
 async def test_a_rate_erased_in_an_export_keeps_the_rate_of_the_record(
     client: AsyncClient,
     make_user: MakeUser,

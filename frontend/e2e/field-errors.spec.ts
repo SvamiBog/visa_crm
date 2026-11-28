@@ -110,9 +110,13 @@ for (const lang of ["ru", "en"] as const) {
         await phone.fill(taken);
         await form.getByRole("button", { name: t("contacts.create"), exact: true }).click();
         await expectFieldError(form, phone, t("errors.phone_taken"));
-        // The way out stays next to the message: the card that has the number.
+        // Both ways out stay next to the message (backlog 1.24): the card that has the
+        // number, or saving anyway (shared-phone.spec.ts follows each).
         await expect(
           form.getByRole("link", { name: t("contacts.openExisting"), exact: true }),
+        ).toBeVisible();
+        await expect(
+          form.getByRole("button", { name: t("contacts.saveAnyway"), exact: true }),
         ).toBeVisible();
       });
 

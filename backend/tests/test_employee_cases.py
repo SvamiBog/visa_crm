@@ -139,8 +139,26 @@ async def test_a_hidden_clients_phone_is_taken_without_pointing_to_the_card(
     assert response.status_code == 409
     assert response.json() == {"detail": "phone_taken"}
     mine = await new_contact(client, last_name="Новикова", phone="+375295556677")
-    response = await client.patch(f"{CONTACTS}/{mine['id']}", json={"phone": "+375291112233"})
+    url = f"{CONTACTS}/{mine['id']}"
+    response = await client.patch(url, json={"phone": "+375291112233"})
     assert response.status_code == 409 and response.json() == {"detail": "phone_taken"}
+
+    # Backlog 1.24: the warning has no link, and the employee may still save.
+    saved = await client.post(
+        CONTACTS,
+        params={"allow_shared_phone": True},
+        json={"last_name": "Петрова", "phone": "+375 29 111-22-33"},
+    )
+    assert saved.status_code == 201, saved.text
+    changed = await client.patch(
+        url, params={"allow_shared_phone": True}, json={"phone": "+375291112233"}
+    )
+    assert changed.status_code == 200, changed.text
+    assert sorted(await found(client)) == ["Новикова Анна", "Петрова"]
+    # The earliest card of theirs with the number is pointed to: the hidden one, older
+    # still, stays hidden.
+    response = await client.post(CONTACTS, json={"last_name": "Петров", "phone": "+375291112233"})
+    assert response.json() == {"detail": "phone_taken", "contact_id": mine["id"]}
 
 
 async def test_rows_of_hidden_clients_are_not_visible_in_the_database(

@@ -6,13 +6,15 @@ years, the queues and France find the case of «Подача», old talons are n
 shows a card for every person of the book."""
 
 import base64
+from datetime import date
 
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tests.support.helpers import MakeUser, finished_import, import_report, login, uploaded
-from tests.support.pilot_book_visacrm import SYSTEMS, xlsx
+from tests.support.pilot_book_visacrm import BOOK, CLIENTS, SYSTEMS, xlsx
+from tests.test_data_export import exported, load_back
 
 API = "/api/imports"
 TABLES = {
@@ -28,8 +30,8 @@ TABLES = {
 }
 
 
-def content() -> str:
-    return base64.b64encode(xlsx()).decode()
+def content(book: dict[str, list[list]] | None = None) -> str:
+    return base64.b64encode(xlsx(book)).decode()
 
 
 async def ok(response) -> dict | list:
@@ -135,3 +137,43 @@ async def test_the_pilot_book_in_the_format_loads_whole_and_once(
 
     again = await import_report(client, request)
     assert (again["created"], again["updated"], again["skipped"]) == ({}, {}, [])
+
+
+async def test_a_family_on_one_phone_keeps_a_card_each_through_an_export(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog 1.24 (question 33): Maria Kozlova's mother came too, on the family's number.
+    The book loads with a card for each of them, both with the number (before, the mother's
+    card was left without it). Loading the book again, and then the workspace's export
+    back, changes nothing, nor the phone of any card."""
+    await make_user("pilot@example.com")
+    await login(client, "pilot@example.com")
+    for name, kind in SYSTEMS:
+        await ok(
+            await client.post("/api/dictionaries/vault-systems", json={"name": name, "kind": kind})
+        )
+    # The mother's row: the family's number, her own name and date of birth.
+    mother = ["Консультации25-4", "Козлова", "Елена", "+375293333333"]
+    book = {**BOOK, "Клиенты": [*CLIENTS, [*mother, None, None, date(1968, 9, 9), "Инста"]]}
+    request = {"file_name": "VisaCRM-импорт.xlsx", "content": content(book)}
+
+    first = await import_report(client, request)
+
+    assert first["skipped"] == [] and first["created"]["contacts"] == TABLES["contacts"] + 1
+    assert {w["reason"] for w in first["warnings"]} <= {"unknown_value"}, first["warnings"]
+    family = await rows(
+        owner_engine,
+        "SELECT full_name, phone FROM contacts WHERE last_name = 'Козлова' ORDER BY full_name",
+    )
+    assert family == [
+        {"full_name": "Козлова Елена", "phone": "+375293333333"},
+        {"full_name": "Козлова Мария", "phone": "+375293333333"},
+    ]
+    phones = await rows(owner_engine, "SELECT id, phone FROM contacts ORDER BY id")
+
+    again = await import_report(client, request)
+    assert (again["created"], again["updated"], again["skipped"]) == ({}, {}, [])
+    back = await load_back(client, (await exported(client)).content)
+    assert (back["created"], back["updated"]) == ({}, {})
+    assert (back["skipped"], back["warnings"]) == ([], [])
+    assert await rows(owner_engine, "SELECT id, phone FROM contacts ORDER BY id") == phones
