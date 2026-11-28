@@ -114,15 +114,17 @@ for (const [lang, width] of [
       const phone = freshPhone();
       const earliest = await cardWith(page, phone);
       await cardWith(page, phone);
-      const name = `${SHARED} ${unique()}`;
-      const form = await newClient(page, name, phone);
+      const form = await newClient(page, `${SHARED} ${unique()}`, phone);
       await form.getByRole("button", { name: t("contacts.create"), exact: true }).click();
       await warned(form);
 
       await form.getByRole("link", { name: t("contacts.openExisting"), exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/app/clients/${earliest}$`));
-      const found = await page.request.post("/api/contacts/search", { data: { query: name } });
-      expect((await found.json()).items, "the new card was not saved").toEqual([]);
+      // The number still has its two cards only (the search by number, not by the name:
+      // a name's digits would find demo phones).
+      const found = await page.request.post("/api/contacts/search", { data: { query: phone } });
+      const ids = ((await found.json()).items as { id: string }[]).map((c) => c.id);
+      expect(ids.sort(), "the new card was not saved").toEqual([...made].sort());
     });
 
     test("«save anyway» keeps both cards with the number and every block", async ({ page }) => {
