@@ -1823,6 +1823,58 @@ a:not(.btn, .kpi, .nav-a, .settings-a):active,
   border-top: 1px solid var(--c-border);
 }
 
+/* The buttons of a long form stay at the screen's lower edge while it scrolls and are its
+   last line at its end; on a phone they stand on the bottom bar. They take the card's
+   padding, so the form's fields pass under an opaque strip. */
+.form-footer {
+  position: sticky;
+  bottom: var(--tabbar-h, 0px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -20px -20px;
+  padding: 12px 20px;
+  background: var(--c-surface);
+  border-top: 1px solid var(--c-border);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* With the on-screen keyboard open the bottom bar is gone and the room is the field's. */
+.shell.keyboard-open .form-footer {
+  position: static;
+}
+
+/* A field the focus comes to is scrolled clear of those buttons, and on a phone of the
+   bottom bar too (its height is .shell's --tabbar-h, which the page's root does not see). */
+html:has(.form-footer) {
+  scroll-padding-bottom: 96px;
+}
+
+@media (max-width: 720px) {
+  html:has(.form-footer) {
+    scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 96px);
+  }
+}
+
+/* A row of four fields is four, two or one in a line, never three and one left over;
+   a row of three keeps the fourth place empty (the messenger's contact comes there). */
+.form-grid-4 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 721px) {
+  .form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .form-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 /* Two parts side by side on a wide screen (visas and refusals, two country pickers),
    one under another on a phone */
 .form-pair {

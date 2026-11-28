@@ -208,6 +208,137 @@ for (const [lang, width] of [
       await expect(page, "nothing was created").not.toHaveURL(/\/app\/clients\/[0-9a-f-]{36}$/);
     });
 
+    test("the form stands alone and its buttons stay in sight", async ({ page }) => {
+      await page.goto("/app/clients?new=1");
+      const form = page.locator("form").filter({
+        has: page.getByRole("heading", { name: t("contacts.newTitle"), exact: true }),
+      });
+      await expect(form).toBeVisible();
+      // The list and its search wait behind the form, not under it.
+      await expect(page.getByRole("searchbox")).toHaveCount(0);
+      await expect(page.getByRole("tab")).toHaveCount(0);
+
+      // «Создать карточку» is on the screen without scrolling to the form's end…
+      const create = form.getByRole("button", { name: t("contacts.create"), exact: true });
+      await expect(create).toBeInViewport({ ratio: 1 });
+      // …and a field the keyboard reaches is not under the buttons.
+      const note = form.getByLabel(t("contacts.newNote"), { exact: true });
+      await note.focus();
+      const footer = async () => (await form.locator(".form-footer").boundingBox())!.y;
+      const field = (await note.boundingBox())!;
+      expect(field.y + field.height, "the focused field ends above the buttons").toBeLessThanOrEqual(
+        await footer(),
+      );
+      // The same for every field Tab comes to on the way down (a phone has the bottom bar
+      // under the buttons, and the page must leave room for both).
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await form.getByLabel(t("contacts.lastName"), { exact: true }).focus();
+      for (let step = 0; step < 14; step += 1) {
+        await page.keyboard.press("Tab");
+        const focused = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement;
+          const label = el.closest("label, .field")?.querySelector("span, label");
+          return {
+            bottom: el.getBoundingClientRect().bottom,
+            buttons: el.closest(".form-footer") !== null,
+            name: label?.textContent ?? el.tagName,
+          };
+        });
+        if (focused.buttons) break;
+        expect(focused.bottom, `«${focused.name}» ends above the buttons`).toBeLessThanOrEqual(
+          await footer(),
+        );
+      }
+
+      // At the form's end the buttons are its last line again.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(create).toBeInViewport({ ratio: 1 });
+
+      // An untouched form closes at once and the list is back.
+      await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await expect(page.getByRole("searchbox")).toBeVisible();
+    });
+
+    test("the name, the ways to reach and the rest stand in rows of their own", async ({
+      page,
+    }) => {
+      await page.goto("/app/clients?new=1");
+      const form = page.locator("form").filter({
+        has: page.getByRole("heading", { name: t("contacts.newTitle"), exact: true }),
+      });
+      const top = async (key: string) =>
+        (await form.getByLabel(t(key), { exact: true }).boundingBox())!.y;
+      // A list is found by its role: the text of its label takes in the list's own lines
+      // (the partners of the demo), so «by label, exact» misses it.
+      const listTop = async (key: string) =>
+        (await form.getByRole("combobox", { name: t(key), exact: true }).boundingBox())!.y;
+      const [last, middle, phone, telegram, email, partner] = [
+        await top("contacts.lastName"),
+        await top("contacts.middleName"),
+        await top("contacts.phone"),
+        await top("contacts.telegram"),
+        await top("auth.email"),
+        await listTop("contacts.partner"),
+      ];
+      expect(phone, "the phone starts the row after the name").toBeGreaterThan(middle);
+      expect(email, "the email starts the row after the messengers").toBeGreaterThan(telegram);
+      if (width >= 1280) {
+        expect(Math.abs(last - middle), "the three parts of the name share a row").toBeLessThan(2);
+        expect(Math.abs(phone - telegram), "the phone and Telegram share a row").toBeLessThan(2);
+        expect(Math.abs(email - partner), "the last row is four in a line").toBeLessThan(2);
+        // Another messenger's contact takes the place kept for it: nothing moves a row down.
+        await form
+          .getByRole("combobox", { name: t("contacts.messenger"), exact: true })
+          .selectOption({ index: 1 });
+        const contact = await top("contacts.messengerContact");
+        // Its long label may take two lines, which lowers the whole row's fields together.
+        expect(
+          Math.abs(contact - (await top("contacts.phone"))),
+          "the contact stands in the phone's row",
+        ).toBeLessThan(2);
+        expect(
+          Math.abs((await top("auth.email")) - (await listTop("contacts.partner"))),
+          "the last row is still four in a line",
+        ).toBeLessThan(2);
+      }
+    });
+
+    test("a form without a name says so under the field", async ({ page }) => {
+      await page.goto("/app/clients?new=1");
+      const form = page.locator("form").filter({
+        has: page.getByRole("heading", { name: t("contacts.newTitle"), exact: true }),
+      });
+      // The button is not greyed out with no word why: it answers under the field.
+      const create = form.getByRole("button", { name: t("contacts.create"), exact: true });
+      await expect(create).toBeEnabled();
+      await create.click();
+      const lastName = form.getByLabel(t("contacts.lastName"), { exact: true });
+      await expect(lastName).toHaveAttribute("aria-invalid", "true");
+      await expect(lastName).toBeFocused();
+      await expect(form.getByText(t("errors.name_required"), { exact: true })).toBeVisible();
+    });
+
+    test("«Отмена» asks before it throws away what was typed", async ({ page }) => {
+      const form = await openForm(page, `${NEW_CARD} ${unique()}`);
+      const note = form.getByLabel(t("contacts.newNote"), { exact: true });
+      await note.fill("Позвонить в понедельник");
+      const cancel = form.getByRole("button", { name: t("common.cancel"), exact: true });
+
+      await cancel.click();
+      const question = page.getByRole("dialog");
+      await expect(question).toContainText(t("newClient.discardQuestion"));
+      await question.getByRole("button", { name: t("newClient.keepTyping"), exact: true }).click();
+      await expect(note).toHaveValue("Позвонить в понедельник");
+
+      await cancel.click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: t("newClient.discard"), exact: true })
+        .click();
+      await expect(form).toHaveCount(0);
+    });
+
     test("«save anyway» with a shared nick keeps every block", async ({ page }) => {
       const nick = `e2e_new_${unique()}`;
       const first = await page.request.post("/api/contacts", {

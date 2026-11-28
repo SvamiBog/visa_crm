@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ApiError, apiPost } from "../../api";
+import { useConfirm } from "../../components/ConfirmDialog";
 import { useDisclosure } from "../../components/Disclosure";
-import { Field, useFieldErrors } from "../../components/Field";
+import { Field, FormError, useFieldErrors } from "../../components/Field";
 import type { Contact, Passport } from "../../contacts";
 import {
   AnswersInputs,
@@ -82,7 +83,6 @@ export function NewClientForm({
     setFields((current) => ({ ...current, [key]: value }));
   const setPassport = (key: keyof Passport) => (value: string) =>
     setPassportFields((current) => ({ ...current, [key]: value }));
-  const named = Boolean(fields.last_name.trim() || fields.first_name.trim());
   // A date or a number of applicants wiped out counts as left as it was: the block stays
   // empty instead of stopping the form on a required field nobody meant to fill.
   const consulted =
@@ -92,9 +92,33 @@ export function NewClientForm({
       applicants: consultation.applicants || pristine.applicants,
     }) !== JSON.stringify(pristine);
 
+  // «Отмена» on a form somebody typed into asks first: the form is long, and a slip of
+  // the finger next to «Создать карточку» would throw a whole conversation away.
+  const confirm = useConfirm();
+  const [blank] = useState(() => JSON.stringify([initial(), initialPassport(), BLANK_ANSWERS]));
+  const typed =
+    consulted || note.trim() !== "" || JSON.stringify([fields, passport, answers]) !== blank;
+  const cancel = async () => {
+    if (
+      typed &&
+      !(await confirm({
+        message: t("newClient.discardQuestion"),
+        action: t("newClient.discard"),
+        cancel: t("newClient.keepTyping"),
+      }))
+    ) {
+      return;
+    }
+    onCancel();
+  };
+
   // A nick another card has is only a warning: «Всё равно сохранить» sends the whole form.
   const save = useMutation({
-    mutationFn: (allowSharedTelegram: boolean) => {
+    mutationFn: async (allowSharedTelegram: boolean) => {
+      // The API turns a card without a name down too, but without naming the field.
+      if (!fields.last_name.trim() && !fields.first_name.trim()) {
+        throw new FormError("name_required");
+      }
       const body = {
         ...nullable(fields),
         passport: nullable(passport),
@@ -299,14 +323,18 @@ export function NewClientForm({
         </div>
       </section>
 
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending || !named}>
-          {t("contacts.create")}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          {t("common.cancel")}
-        </button>
+      {/* The buttons follow the screen down a long form; a card without a name is turned
+          down under «Фамилия», not by a grey button that does not say why. */}
+      <div className="form-footer">
+        {errors.general ? <ErrorAlert error={errors.general} /> : null}
+        <div className="form-actions">
+          <button type="submit" className="btn btn-p" disabled={save.isPending}>
+            {t("contacts.create")}
+          </button>
+          <button type="button" className="btn" onClick={cancel}>
+            {t("common.cancel")}
+          </button>
+        </div>
       </div>
     </form>
   );
