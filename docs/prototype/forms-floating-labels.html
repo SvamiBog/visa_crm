@@ -1,0 +1,435 @@
+<!doctype html>
+<!-- Mockup of backlog 2.19.4 «Подписи внутри полей», accepted by the owner on
+     28.11.2026. Static HTML on the app's own stylesheet; every client here is made up.
+     The left column is the app as it is now, the right one the new fields. -->
+<html lang="ru" data-ui-theme="blue" data-width="phone">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: подписи внутри полей (2.19.4)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* NEW: goes to styles.css — everything in this block except the rules marked
+   MOCKUP ONLY. */
+/* ---- Proposal: a field with its label inside (floating label) ----------------------
+   The label sits where the text goes while the field is empty; on focus or once there
+   is a value it shrinks to the field's top edge and stays there. A list and a date
+   always show something (a value, «нет», «дд.мм.гггг»), so their label is always up.
+   The hint and the error stay under the field, as now (components/Field.tsx). */
+.ff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ff-box {
+  position: relative;
+  display: flex;
+}
+
+.ff-box > input,
+.ff-box > select,
+.ff-box > textarea {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  padding: 22px 12px 6px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+
+.ff-box > textarea {
+  height: auto;
+  min-height: 104px;
+  padding-top: 26px;
+  resize: vertical;
+}
+
+.ff-box > label {
+  position: absolute;
+  top: 17px;
+  left: 13px;
+  right: 13px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--c-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ff-box > label {
+    transition:
+      top 160ms var(--ease-out),
+      font-size 160ms var(--ease-out),
+      line-height 160ms var(--ease-out),
+      color 160ms var(--ease-out);
+  }
+}
+
+/* Up: focus, a value, the browser's autofill, a list, a date or a month. Each sign is a
+   rule of its own: a browser that does not know one selector of a list drops the whole
+   rule (old Safari knows only :-webkit-autofill), and the label would lie on the text. */
+.ff-box:focus-within > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> :is(input, textarea):not(:placeholder-shown)) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> input:autofill) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> input:-webkit-autofill) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> :is(select, input[type="date"], input[type="month"])) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:focus-within > label {
+  color: var(--c-primary);
+}
+
+/* An example in the field («Отель, Краков») shows only under a raised label, on focus */
+.ff-box > :is(input, textarea)::placeholder {
+  color: transparent;
+}
+
+.ff-box:focus-within > :is(input, textarea)::placeholder {
+  color: var(--c-muted);
+}
+
+/* MOCKUP ONLY, not for styles.css: shows the focused look without a real focus */
+.ff-box.is-focus > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--c-primary);
+}
+
+.ff-box.is-focus > :is(input, select, textarea) {
+  outline: 1px solid var(--c-primary);
+  outline-offset: 0;
+  border-color: var(--c-primary);
+}
+
+/* A mistake: the border and the label in red, the message under the field */
+.ff-box > [aria-invalid="true"],
+.ff-box > [aria-invalid="true"]:focus {
+  border-color: var(--c-red);
+}
+
+.ff-box:has(> [aria-invalid="true"]) > label {
+  color: var(--c-red);
+}
+
+.ff-box > :disabled {
+  background: var(--c-row);
+  color: var(--c-muted);
+  cursor: default;
+}
+
+/* The eye button of a password: the label stops before it */
+.ff-box.password-input > input {
+  padding-right: 48px;
+}
+
+.ff-box.password-input > label {
+  right: 48px;
+}
+
+/* A form grid: two rows per field (the field, its notes); every other item of the grid
+   (a checkbox, a file picker) takes two rows too, or the rows drift apart. In styles.css
+   this replaces `.form-grid > * { grid-row: span 3 }`; here it is scoped to the new
+   forms, so the «Сейчас» column keeps the current look. */
+.form-grid:has(> .ff) > * {
+  grid-row: span 2;
+}
+
+.form-grid > .ff {
+  display: grid;
+  grid-row: span 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  row-gap: 4px;
+  align-items: start;
+}
+
+/* A phone: 16px text (no zoom into the field) and a taller field */
+@media (pointer: coarse) {
+  .ff-box > input,
+  .ff-box > select,
+  .ff-box > textarea {
+    height: 56px;
+    padding-top: 24px;
+    font-size: 16px;
+  }
+
+  .ff-box > textarea {
+    height: auto;
+    padding-top: 28px;
+  }
+
+  .ff-box > label {
+    top: 16px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+}
+</style>
+<style>
+/* The mockup page itself */
+.mk {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  color: var(--c-text);
+}
+.mk-head p { margin: 4px 0 0; }
+.mk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  padding: 12px 0;
+  background: var(--c-bg);
+}
+.mk-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mk-group > span { margin-right: 4px; }
+.mk-bar .btn[aria-pressed="true"] {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: var(--c-on-primary);
+}
+.mk-compare {
+  display: grid;
+  gap: 24px;
+  align-items: start;
+}
+html[data-width="phone"] .mk-compare {
+  grid-template-columns: repeat(auto-fit, min(100%, 390px));
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .mk { padding-inline: 12px; }
+  .mk-bar { position: static; }
+}
+html[data-width="phone"] .mk-states { max-width: 804px; margin-inline: auto; width: 100%; }
+.mk-col > .mk-label {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.mk-col > .mk-label span { font-weight: 400; }
+.mk-states .states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px 16px;
+  align-items: start;
+}
+.mk-states figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mk-states figcaption { color: var(--c-muted); font-size: 12px; }
+.mk-states .narrow { max-width: 220px; }
+.mk-login { max-width: 400px; }
+.mk-login .form-card { gap: 16px; }
+.mk-notes ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.eye { width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<main class="mk">
+  <header class="mk-head">
+    <h1>Плавающие подписи полей</h1>
+    <p class="muted">Слева то, как поля выглядят сейчас, справа как они будут выглядеть с плавающими подписями. В правой форме можно печатать: подпись уезжает вверх.</p>
+  </header>
+
+  <div class="mk-bar" role="toolbar">
+    <div class="mk-group" data-set="ui-theme">
+      <span class="muted">Тема</span>
+      <button class="btn btn-sm" type="button" data-value="blue" aria-pressed="true">Синяя</button>
+      <button class="btn btn-sm" type="button" data-value="dark" aria-pressed="false">Тёмная</button>
+      <button class="btn btn-sm" type="button" data-value="warm" aria-pressed="false">Тёплая</button>
+      <button class="btn btn-sm" type="button" data-value="minimal" aria-pressed="false">Минимал</button>
+    </div>
+    <div class="mk-group" data-set="width">
+      <span class="muted">Ширина</span>
+      <button class="btn btn-sm" type="button" data-value="phone" aria-pressed="true">Телефон</button>
+      <button class="btn btn-sm" type="button" data-value="desktop" aria-pressed="false">Компьютер</button>
+    </div>
+  </div>
+
+  <section class="mk-compare">
+    <!-- NOW: the app's own markup (components/Field.tsx, ContactForm.tsx) -->
+    <div class="mk-col">
+      <p class="mk-label">Сейчас <span class="muted">· подпись над полем</span></p>
+      <form class="card form-card" onsubmit="return false">
+        <h2 class="h2">Новый клиент</h2>
+        <div class="form-grid">
+          <div class="field"><label for="o1">Фамилия</label><input id="o1" value="Иванова"></div>
+          <div class="field"><label for="o2">Имя</label><input id="o2" value="Анна" aria-describedby="o2h"><div class="field-notes"><small id="o2h" class="muted small">Достаточно фамилии или имени.</small></div></div>
+          <div class="field"><label for="o3">Отчество</label><input id="o3"></div>
+          <div class="field"><label for="o4">Телефон</label><input id="o4" type="tel" value="8029" aria-invalid="true" aria-describedby="o4e"><div class="field-notes"><small id="o4e" class="field-error small">В номере должно быть от 8 до 15 цифр вместе с кодом страны.</small></div></div>
+          <div class="field"><label for="o5">Telegram</label><input id="o5" value="@anna_iv"></div>
+          <label class="field"><span>Другой мессенджер</span><select><option value="">нет</option><option>WhatsApp</option><option>Viber</option></select></label>
+          <div class="field"><label for="o6">Email</label><input id="o6" type="email"></div>
+          <div class="field"><label for="o7">Дата рождения</label><input id="o7" type="date" value="1990-05-14"></div>
+          <label class="field"><span>Канал прихода</span><select><option value=""></option><option selected>Instagram</option><option>Рекомендация</option></select></label>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-p">Создать карточку</button>
+          <button type="button" class="btn">Отмена</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- PROPOSAL -->
+    <div class="mk-col">
+      <p class="mk-label">Будет <span class="muted">· подпись внутри поля</span></p>
+      <form class="card form-card" onsubmit="return false">
+        <h2 class="h2">Новый клиент</h2>
+        <div class="form-grid">
+          <div class="ff"><div class="ff-box"><label for="n1">Фамилия</label><input id="n1" placeholder=" " value="Иванова"></div></div>
+          <div class="ff"><div class="ff-box"><label for="n2">Имя</label><input id="n2" placeholder=" " value="Анна" aria-describedby="n2h"></div><div class="field-notes"><small id="n2h" class="muted small">Достаточно фамилии или имени.</small></div></div>
+          <div class="ff"><div class="ff-box"><label for="n3">Отчество</label><input id="n3" placeholder=" "></div></div>
+          <div class="ff"><div class="ff-box"><label for="n4">Телефон</label><input id="n4" type="tel" placeholder=" " value="8029" aria-invalid="true" aria-describedby="n4e"></div><div class="field-notes"><small id="n4e" class="field-error small">В номере должно быть от 8 до 15 цифр вместе с кодом страны.</small></div></div>
+          <div class="ff"><div class="ff-box"><label for="n5">Telegram</label><input id="n5" placeholder=" " value="@anna_iv"></div></div>
+          <div class="ff"><div class="ff-box"><label for="n6">Другой мессенджер</label><select id="n6"><option value="">нет</option><option>WhatsApp</option><option>Viber</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="n7">Email</label><input id="n7" type="email" placeholder=" "></div></div>
+          <div class="ff"><div class="ff-box"><label for="n8">Дата рождения</label><input id="n8" type="date" value="1990-05-14"></div></div>
+          <div class="ff"><div class="ff-box"><label for="n9">Канал прихода</label><select id="n9"><option value=""></option><option selected>Instagram</option><option>Рекомендация</option></select></div></div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-p">Создать карточку</button>
+          <button type="button" class="btn">Отмена</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card mk-states">
+    <h2 class="h2">Все состояния поля</h2>
+    <div class="states">
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s1">Email</label><input id="s1" type="email" placeholder=" "></div></div>
+        <figcaption>Пустое: подпись стоит на месте текста</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box is-focus"><label for="s2">Отчество</label><input id="s2" placeholder=" "></div></div>
+        <figcaption>В фокусе: подпись уехала вверх и окрасилась</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s3">Фамилия</label><input id="s3" placeholder=" " value="Иванова"></div></div>
+        <figcaption>Заполнено</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s4">Имя</label><input id="s4" placeholder=" " value="Анна" aria-describedby="s4h"></div><div class="field-notes"><small id="s4h" class="muted small">Достаточно фамилии или имени.</small></div></div>
+        <figcaption>С подсказкой: она остаётся под полем</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s5">Телефон</label><input id="s5" type="tel" placeholder=" " value="8029" aria-invalid="true" aria-describedby="s5e"></div><div class="field-notes"><small id="s5e" class="field-error small">В номере должно быть от 8 до 15 цифр вместе с кодом страны.</small></div></div>
+        <figcaption>Ошибка: рамка и подпись красные, текст ошибки под полем</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s6">Номер договора</label><input id="s6" placeholder=" " value="17/2026" disabled></div></div>
+        <figcaption>Недоступно для правки</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s7">Другой мессенджер</label><select id="s7"><option value="">нет</option><option>WhatsApp</option></select></div></div>
+        <figcaption>Список: подпись всегда сверху</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s8">Паспорт действует до</label><input id="s8" type="date"></div></div>
+        <figcaption>Дата: подпись сверху, внутри видна маска даты</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s12">С месяца</label><input id="s12" type="month" value="2026-09"></div></div>
+        <figcaption>Месяц: подпись всегда сверху, как у даты</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s13">Отель и город</label><input id="s13" placeholder="Отель, Краков"></div></div>
+        <figcaption>С примером: пример виден только в фокусе, под поднятой подписью</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box password-input"><label for="s9">Пароль</label><input id="s9" type="password" placeholder=" " value="secretpass"><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false"><svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+        <figcaption>Пароль: подпись не заходит под кнопку с глазом</figcaption>
+      </figure>
+      <figure>
+        <div class="ff"><div class="ff-box"><label for="s10">Заметка</label><textarea id="s10" placeholder=" "></textarea></div></div>
+        <figcaption>Многострочное поле</figcaption>
+      </figure>
+      <figure class="narrow">
+        <div class="ff"><div class="ff-box"><label for="s11">Согласие на обработку данных подписано</label><input id="s11" type="date"></div></div>
+        <figcaption>Длинная подпись в узкой колонке обрезается: такие подписи надо сократить</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="mk-compare">
+    <div class="mk-col mk-login">
+      <p class="mk-label">Вход <span class="muted">· будет</span></p>
+      <form class="card form-card" onsubmit="return false">
+        <h2 class="h2">Вход</h2>
+        <div class="ff"><div class="ff-box"><label for="l1">Email</label><input id="l1" type="email" placeholder=" " autocomplete="username"></div></div>
+        <div class="ff"><div class="ff-box password-input"><label for="l2">Пароль</label><input id="l2" type="password" placeholder=" " autocomplete="current-password"><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false"><svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+        <button type="button" class="btn btn-p btn-block">Войти</button>
+      </form>
+    </div>
+    <div class="card mk-notes">
+      <h2 class="h2">Что меняется</h2>
+      <ul>
+        <li>Подпись внутри поля. Пока поле пустое, она стоит на месте текста. При вводе становится мельче и уходит к верхнему краю, но не пропадает.</li>
+        <li>Поле выше: 54 px, на телефоне 56 px (сейчас 44). Строки подписи над полем больше нет, поэтому каждое поле вместе с подписью занимает на 12–14 px меньше.</li>
+        <li>Подсказки и ошибки остаются под полем, как сейчас.</li>
+        <li>У списков и дат подпись всегда сверху: в них всегда что-то видно («нет», «дд.мм.гггг»).</li>
+        <li>Рамка у поля остаётся, поле не сливается с карточкой.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<script>
+  document.querySelectorAll(".mk-group").forEach((group) => {
+    group.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-value]");
+      if (!button) return;
+      document.documentElement.setAttribute("data-" + group.dataset.set, button.dataset.value);
+      group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    });
+  });
+  document.querySelectorAll(".password-toggle").forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      const input = toggle.parentElement.querySelector("input");
+      const shown = input.type === "text";
+      input.type = shown ? "password" : "text";
+      toggle.setAttribute("aria-pressed", String(!shown));
+    });
+  });
+</script>
+</body>
+</html>
