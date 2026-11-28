@@ -169,16 +169,61 @@ async def test_a_passport_date_out_of_the_calendar_is_refused(
     assert changed.json()["detail"][0]["loc"] == ["body", "passport", field]
 
 
-async def test_duplicate_phone_points_to_existing_card(client: AsyncClient, make_user: MakeUser):
+async def test_a_shared_phone_warns_and_can_be_confirmed(client: AsyncClient, make_user: MakeUser):
+    """Backlog 1.24 (question 33, owner's decision 2026-11-26): a number another card has
+    is a warning that points to the earliest such card; the specialist may still save,
+    since a family shares one number. Both cards keep it and the search finds both."""
     await as_specialist(client, make_user)
     first = await create(client, phone="+375 29 000-12-34")
-    response = await client.post(BASE, json={"first_name": "Анна", "phone": "00375290001234"})
+    body = {"first_name": "Мария", "phone": "00375290001234"}
+    response = await client.post(BASE, json=body)
     assert response.status_code == 409
     assert response.json() == {"detail": "phone_taken", "contact_id": first["id"]}
+    assert len(await search(client)) == 1  # «Открыть карточку» creates nothing
 
-    other = await create(client, last_name=None, first_name="Сергей", phone="+375290009999")
-    changed = await client.patch(f"{BASE}/{other['id']}", json={"phone": "+375290001234"})
-    assert changed.status_code == 409
+    maria = await client.post(BASE, params={"allow_shared_phone": True}, json=body)
+    assert maria.status_code == 201, maria.text
+    assert maria.json()["phone"] == "+375290001234"
+    found = {c["id"] for c in await search(client, "29 000-12")}
+    assert found == {first["id"], maria.json()["id"]}
+    # A third card is pointed to the earliest one, not to the newest.
+    response = await client.post(BASE, json={"first_name": "Олег", "phone": "+375290001234"})
+    assert response.json() == {"detail": "phone_taken", "contact_id": first["id"]}
+
+    sergey = await create(client, last_name=None, first_name="Сергей", phone="+375290009999")
+    url = f"{BASE}/{sergey['id']}"
+    assert (await client.patch(url, json={"phone": "+375290001234"})).status_code == 409
+    confirmed = await client.patch(
+        url, params={"allow_shared_phone": True}, json={"phone": "+375 29 000 12 34"}
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    # Only a new number is checked: a card already sharing one is not stopped on each edit.
+    assert (await client.patch(url, json={"email": "s@example.com"})).status_code == 200
+    assert (await client.patch(url, json={"phone": "+375290001234"})).status_code == 200
+    assert (await client.patch(url, json={"phone": "8 029 000 12 34"})).status_code == 200
+
+
+async def test_a_shared_phone_and_nick_are_one_warning(client: AsyncClient, make_user: MakeUser):
+    """The same number and the same nick: one warning, about the phone, and the one «Всё
+    равно сохранить» of the form (both flags in one request) saves the card."""
+    await as_specialist(client, make_user)
+    anna = await create(client, phone="+375290001234", telegram="anna_k_visa")
+    body = {"first_name": "Мария", "phone": "+375290001234", "telegram": "@anna_k_visa"}
+
+    response = await client.post(BASE, json=body)
+    assert response.status_code == 409
+    assert response.json() == {"detail": "phone_taken", "contact_id": anna["id"]}
+    saved_anyway = {"allow_shared_phone": True, "allow_shared_telegram": True}
+    maria = await client.post(BASE, params=saved_anyway, json=body)
+    assert maria.status_code == 201, maria.text
+    assert (maria.json()["phone"], maria.json()["telegram"]) == ("+375290001234", "anna_k_visa")
+
+    sergey = await create(client, last_name=None, first_name="Сергей")
+    url = f"{BASE}/{sergey['id']}"
+    both = {"phone": "+375290001234", "telegram": "anna_k_visa"}
+    warned = await client.patch(url, json=both)
+    assert warned.json() == {"detail": "phone_taken", "contact_id": anna["id"]}
+    assert (await client.patch(url, params=saved_anyway, json=both)).status_code == 200
 
 
 @pytest.mark.parametrize("phone", ["123", "+1 234", "телефон", "8 916 123-45-67"])
@@ -1013,6 +1058,33 @@ async def test_a_shared_nick_saved_anyway_keeps_every_block(
     assert card["questionnaire"]["deportation"] is True
     assert [c["notes"] for c in card["consultations"]] == ["сестра Анны"]
     assert [n["body"] for n in card["notes"]] == ["общий Telegram с сестрой"]
+
+
+async def test_a_shared_phone_saved_anyway_keeps_every_block(
+    client: AsyncClient, make_user: MakeUser
+):
+    """Backlog 1.24: «Всё равно сохранить» after the phone's warning sends the whole new
+    client form, as after the nick's."""
+    await as_specialist(client, make_user)
+    await create(client, phone="+375290001234")
+    body = {
+        "first_name": "Миша",
+        "phone": "+375290001234",
+        "questionnaire": {"deportation": True},
+        "consultation": {"held_on": "2026-11-28", "notes": "сын Анны"},
+        "note": "телефон мамы",
+    }
+    warned = await client.post(BASE, json=body)
+    assert warned.status_code == 409 and warned.json()["detail"] == "phone_taken"
+    assert len(await search(client)) == 1
+
+    saved = await client.post(BASE, params={"allow_shared_phone": True}, json=body)
+    assert saved.status_code == 201, saved.text
+    card = (await client.get(f"{BASE}/{saved.json()['id']}")).json()
+    assert card["contact"]["phone"] == "+375290001234"
+    assert card["questionnaire"]["deportation"] is True
+    assert [c["notes"] for c in card["consultations"]] == ["сын Анны"]
+    assert [n["body"] for n in card["notes"]] == ["телефон мамы"]
 
 
 async def test_a_new_card_logs_what_the_steps_would(client: AsyncClient, make_user: MakeUser):

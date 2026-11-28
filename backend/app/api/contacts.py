@@ -351,15 +351,18 @@ async def _check_refs(session: AsyncSession, fields: dict[str, Any]) -> None:
 async def _phone_conflict(
     session: AsyncSession, phone: str | None, exclude: uuid.UUID | None = None
 ) -> JSONResponse | None:
-    """409 when another card already has this number. It points to that card if the user
-    sees it; an employee is only told the number is taken when the card is not theirs
-    (migration 0031: the check looks past their view)."""
+    """409 when another card already has this number — a warning, not a block (backlog
+    1.24, owner's decision 2026-11-26): the form offers that card or saving anyway with
+    allow_shared_phone, since a family may share one number. It points to the earliest
+    such card the user sees; an employee is only told the number is taken when no such
+    card is theirs (migration 0031: the check looks past their view)."""
     if phone is None:
         return None
     query = select(Contact.id).where(Contact.phone == phone)
     if exclude is not None:
         query = query.where(Contact.id != exclude)
-    if (owner := await session.scalar(query)) is not None:
+    owner = await session.scalar(query.order_by(Contact.created_at, Contact.id).limit(1))
+    if owner is not None:
         return JSONResponse(
             status_code=status.HTTP_409_CONFLICT,
             content={"detail": "phone_taken", "contact_id": str(owner)},
@@ -637,13 +640,19 @@ async def _rows(
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=ContactOut)
 async def create_contact(
-    body: ContactIn, user: Member, session: TenantSession, allow_shared_telegram: bool = False
+    body: ContactIn,
+    user: Member,
+    session: TenantSession,
+    allow_shared_phone: bool = False,
+    allow_shared_telegram: bool = False,
 ) -> Any:
+    """The form's one «Всё равно сохранить» sends both allow_shared_* flags: a number and a
+    nick of other cards are one warning (backlog 1.24), the phone's."""
     fields = body.model_dump(
         exclude={"passport", "questionnaire", "consultation", "note", *NAME_PARTS, *LATIN_PARTS}
     )
     await _check_refs(session, fields)
-    if (conflict := await _phone_conflict(session, body.phone)) is not None:
+    if not allow_shared_phone and (conflict := await _phone_conflict(session, body.phone)):
         return conflict
     if not allow_shared_telegram and (conflict := await _telegram_conflict(session, body.telegram)):
         return conflict
@@ -666,11 +675,9 @@ async def create_contact(
     try:
         await session.flush()
     except IntegrityError:
-        # Changed by someone else a moment after the checks: the same number saved, or the
-        # channel or the partner removed.
+        # Changed by someone else a moment after the checks: the channel or the partner
+        # removed. (A number saved meanwhile on another card is no conflict any more.)
         await session.rollback()
-        if (conflict := await _phone_conflict(session, body.phone)) is not None:
-            return conflict
         await _check_refs(session, fields)
         raise
     _audit(session, AuditAction.CONTACT_CREATED, user, contact.id)
@@ -703,11 +710,13 @@ async def update_contact(
     body: ContactUpdate,
     user: Member,
     session: TenantSession,
+    allow_shared_phone: bool = False,
     allow_shared_telegram: bool = False,
     card_updated_at: AwareDatetime | None = None,
 ) -> Any:
     """`card_updated_at`: the `updated_at` of the card the form was opened from; a stale
-    form does not put back passport data removed meanwhile (backlog A11)."""
+    form does not put back passport data removed meanwhile (backlog A11). The allow_shared_*
+    flags: as in create_contact."""
     contact = await _contact(session, contact_id)
     # The answer is the card, so an edit opens it too (Т.14).
     await watch(session, user, LimitKind.CARDS, "contact", contact.id, AuditAction.CONTACT_VIEWED)
@@ -730,11 +739,15 @@ async def update_contact(
     if changes.keys() & set(LATIN_PARTS):
         changes |= latin_fields(**{f: changes.get(f, getattr(contact, f)) for f in LATIN_PARTS})
     await _check_refs(session, changes)
-    if "phone" in changes and (
-        conflict := await _phone_conflict(session, changes["phone"], exclude=contact.id)
+    # Only a new number or nick is checked: a card already sharing one is not stopped on
+    # every edit.
+    new_phone = changes.get("phone")
+    if (
+        not allow_shared_phone
+        and new_phone != contact.phone
+        and (conflict := await _phone_conflict(session, new_phone, exclude=contact.id))
     ):
         return conflict
-    # Only a new nick is checked: a card already sharing one is not stopped on every edit.
     new_telegram = changes.get("telegram")
     if (
         not allow_shared_telegram

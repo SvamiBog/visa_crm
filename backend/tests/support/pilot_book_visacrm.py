@@ -158,14 +158,15 @@ SYSTEMS = (
 )
 
 
-def xlsx() -> bytes:
+def xlsx(book: dict[str, list[list]] | None = None) -> bytes:
+    """The book as an .xlsx file; a test may give a copy of BOOK with rows added."""
     import io
 
     import openpyxl
 
     workbook = openpyxl.Workbook()
     workbook.remove(workbook.active)
-    for name, rows in BOOK.items():
+    for name, rows in (book or BOOK).items():
         sheet = workbook.create_sheet(name)
         for row in rows:
             sheet.append(row)

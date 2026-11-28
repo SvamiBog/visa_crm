@@ -38,7 +38,7 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -387,11 +387,17 @@ class WorkbookImport:
             )
             self.locked = True
         self.contacts: dict[uuid.UUID, Contact] = {}
-        self.by_phone: dict[str, uuid.UUID] = {}
-        # A nick may be on several cards: a family shares one account.
+        # A number and a nick may be on several cards: a family shares them (backlog 1.24).
+        self.by_phone: defaultdict[str, list[uuid.UUID]] = defaultdict(list)
         self.by_telegram: defaultdict[str, list[uuid.UUID]] = defaultdict(list)
         self.by_name: defaultdict[str, list[uuid.UUID]] = defaultdict(list)
-        for contact in await s.scalars(select(Contact), execution_options=FRESH):
+        # Each card's place in the order the cards were made, the earliest first: a row that
+        # fits several cards of a family goes to the earliest of them (_match). Cards this
+        # run makes come after, in the order of their rows, and keep that order in the
+        # database (clock_timestamp in _clients), so the next upload reads it back.
+        self.made_order: dict[uuid.UUID, int] = {}
+        cards = select(Contact).order_by(Contact.created_at, Contact.id)
+        for contact in await s.scalars(cards, execution_options=FRESH):
             self._index_contact(contact)
         self.notes: set[tuple[uuid.UUID, str]] = set(
             (await s.execute(select(ContactNote.contact_id, ContactNote.body))).all()
@@ -529,10 +535,19 @@ class WorkbookImport:
 
     def _index_contact(self, contact: Contact) -> None:
         self.contacts[contact.id] = contact
-        if contact.phone:
-            self.by_phone.setdefault(contact.phone, contact.id)
+        # Indexed again after a skipped row (_undo), a card keeps its place.
+        self.made_order.setdefault(contact.id, len(self.made_order))
+        self._index_phone(contact)
         self._index_telegram(contact)
         self.by_name[name_key(contact.full_name)].append(contact.id)
+
+    def _index_phone(self, contact: Contact, was: str | None = None) -> None:
+        """The card under its number; `was`, the number a row has just taken off it."""
+        old = self.by_phone.get(was, []) if was and was != contact.phone else []
+        if contact.id in old:
+            old.remove(contact.id)
+        if contact.phone and contact.id not in (cards := self.by_phone[contact.phone]):
+            cards.append(contact.id)
 
     def _index_telegram(self, contact: Contact) -> None:
         if contact.telegram and contact.id not in (
@@ -644,7 +659,7 @@ class WorkbookImport:
             if inspect(obj).expired:
                 await self.session.refresh(obj)
         contacts = list(self.contacts.values())
-        self.contacts, self.by_phone = {}, {}
+        self.contacts, self.by_phone = {}, defaultdict(list)
         self.by_telegram, self.by_name = defaultdict(list), defaultdict(list)
         for contact in contacts:
             self._index_contact(contact)
@@ -884,20 +899,28 @@ class WorkbookImport:
         return hashlib.sha256(f"{base}|{self.occurrences[base]}".encode()).hexdigest()
 
     def _match(self, v: dict[str, Any], key: str | None) -> uuid.UUID | None:
-        """The card of a person: by phone or by Telegram nick, unless that card has another
-        given name (a family shares them); else the card the same row became before; else by
-        a unique name, unless that card has another phone or nick than the row. Never a card
-        born on another day."""
+        """The card of a person: among the cards of the phone, then of the Telegram nick,
+        one whose given name fits (a family shares them, backlog 1.24); else the card the
+        same row became before; else by a unique name, unless that card has another phone
+        or nick than the row. Never a card born on another day. A row that fits several
+        cards of a family (no date of birth) goes to the card it became before, else to the
+        earliest made: a repeated file does not move it. A row without a name that fits
+        several is none of them: it could be anyone of the family."""
         phone, nick = v.get("phone"), (v.get("telegram") or "").casefold() or None
-        if phone and phone in self.by_phone and self._fits(v, self.by_phone[phone]):
-            return self.by_phone[phone]
-        if nick and (same := [c for c in self.by_telegram.get(nick, []) if self._fits(v, c)]):
-            return same[0]
-        remembered = self.memory.get(key) if key else None
-        if remembered is not None and "contact" in remembered.entities:
-            cid = uuid.UUID(remembered.entities["contact"])
-            if cid in self.contacts and self._fits(v, cid):
-                return cid
+        remembered = self._remembered(key)
+        for cards in (
+            self.by_phone.get(phone, []) if phone else [],
+            self.by_telegram.get(nick, []) if nick else [],
+        ):
+            if not (same := [c for c in cards if self._fits(v, c)]):
+                continue
+            if remembered in same:
+                return remembered
+            if len(same) > 1 and not (v.get("last_name") or v.get("first_name")):
+                return None
+            return min(same, key=self.made_order.__getitem__)
+        if remembered is not None and self._fits(v, remembered):
+            return remembered
         name = joined(v.get("last_name"), v.get("first_name"), v.get("middle_name"))
         if name is None:
             return None
@@ -911,6 +934,14 @@ class WorkbookImport:
             and self._born(v, c)
         ]
         return same[0] if len(same) == 1 else None
+
+    def _remembered(self, key: str | None) -> uuid.UUID | None:
+        """The card the same client row became in an earlier upload, if it is still here."""
+        row = self.memory.get(key) if key else None
+        if row is None or "contact" not in row.entities:
+            return None
+        cid = uuid.UUID(row.entities["contact"])
+        return cid if cid in self.contacts else None
 
     def _fits(self, v: dict[str, Any], contact_id: uuid.UUID) -> bool:
         return self._given(v, contact_id) and self._born(v, contact_id)
@@ -956,6 +987,9 @@ class WorkbookImport:
                 tenant_id=self.tenant_id,
                 **name_fields(v.get("last_name"), v.get("first_name"), v.get("middle_name")),
                 created_by=self.user_id,
+                # The moment of the row, not of the run's transaction: the cards of one run
+                # keep the order of their rows (made_order in load).
+                created_at=func.clock_timestamp(),
             )
             self._write(r, contact, "contacts")
             self._index_contact(contact)
@@ -965,6 +999,8 @@ class WorkbookImport:
         if r.snapshot:
             changed |= self._names(r, contact)
         fields: dict[str, tuple[str, Any]] = {
+            # A family's number goes on each of its cards (backlog 1.24).
+            "phone": ("phone", v.get("phone")),
             "telegram": ("telegram", v.get("telegram")),
             "messenger": ("messenger", Messenger(v["messenger"]) if "messenger" in v else None),
             "messenger_contact": ("messenger_contact", v.get("messenger_contact")),
@@ -976,18 +1012,12 @@ class WorkbookImport:
             "contract_number": ("contract_number", v.get("contract_number")),
             "contract_signed_on": ("contract_signed_on", v.get("contract_signed_on")),
         }
-        if (phone := v.get("phone")) is not None and self.by_phone.get(phone, contact.id) != (
-            contact.id
-        ):
-            r.warn("phone", "phone_taken")
-            phone = None
-        fields["phone"] = ("phone", phone)
         if not r.snapshot and not made:
             # A file from the AI only fills what the card does not have yet.
             fields = {a: f for a, f in fields.items() if getattr(contact, a) is None}
+        was = contact.phone
         changed |= self._assign(r, contact, fields)
-        if contact.phone:
-            self.by_phone[contact.phone] = contact.id
+        self._index_phone(contact, was)
         self._index_telegram(contact)
         changed |= self._latin(r, contact, made)
         changed |= self._passport(r, contact, made)

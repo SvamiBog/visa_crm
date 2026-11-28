@@ -484,6 +484,96 @@ async def test_people_are_found_by_phone_nick_or_a_unique_name_and_their_card_ke
     ]
 
 
+async def test_a_person_is_found_among_every_card_of_a_shared_phone(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog 1.24: a family's number may be on several cards. A row with it goes to the
+    card whose given name and date of birth fit, whichever of them it is, as by a shared
+    nick; a member of the family without a card gets one with the number; a repeated file
+    changes nothing."""
+    tenant = await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+    family = "+375291112233"
+    for person in (
+        {"last_name": "Петрова", "first_name": "Анна", "birth_date": "1988-03-12"},
+        {"last_name": "Петров", "first_name": "Миша", "birth_date": "2015-07-05"},
+    ):
+        saved = await client.post(
+            "/api/contacts", params={"allow_shared_phone": True}, json=person | {"phone": family}
+        )
+        await ok(saved)
+    book = {
+        "Клиенты": [
+            ["Код клиента", "Фамилия", "Имя", "Телефон", "Email", "Дата рождения"],
+            # Another surname: only the phone finds the son's card, the second of the number.
+            ["1", "Иванов", "Миша", family, "misha@example.com", date(2015, 7, 5)],
+            ["2", "Петрова", "Анна", family, "anna@example.com", None],
+            ["3", "Петров", "Олег", family, None, date(1985, 1, 20)],
+        ]
+    }
+
+    first = await run(client, book)
+    again = await run(client, book)
+
+    assert (first["created"], first["updated"]) == ({"contacts": 1}, {"contacts": 2})
+    assert first["warnings"] == []
+    assert (again["created"], again["updated"]) == ({}, {})
+    contacts = await rows(
+        owner_engine,
+        "SELECT full_name, phone, email FROM contacts WHERE tenant_id = :t ORDER BY birth_date",
+        t=tenant,
+    )
+    assert contacts == [
+        {"full_name": "Петров Олег", "phone": family, "email": None},
+        {"full_name": "Петрова Анна", "phone": family, "email": "anna@example.com"},
+        {"full_name": "Петров Миша", "phone": family, "email": "misha@example.com"},
+    ]
+
+
+async def test_a_row_without_a_name_is_not_guessed_among_a_family(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """A row with the family's number but no name could be anyone of the family: it is
+    skipped as a row without a name instead of filling some card of theirs. With one card
+    on the number it still goes to that card, as before 1.24."""
+    tenant = await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+    family, own = "+375291112233", "+375297778899"
+    for first_name, phone in (("Анна", family), ("Миша", family), ("Ольга", own)):
+        saved = await client.post(
+            "/api/contacts",
+            params={"allow_shared_phone": True},
+            json={"last_name": "Петрова", "first_name": first_name, "phone": phone},
+        )
+        await ok(saved)
+
+    report = await run(
+        client,
+        {
+            "Клиенты": [
+                ["Код клиента", "Фамилия", "Имя", "Телефон", "Email"],
+                ["1", None, None, family, "who@example.com"],
+                ["2", None, None, own, "olga@example.com"],
+            ]
+        },
+    )
+
+    assert report["skipped"] == [
+        {"sheet": "Клиенты", "row": 2, "column": None, "reason": "no_name"}
+    ]
+    assert report["updated"] == {"contacts": 1}
+    emails = await rows(
+        owner_engine,
+        "SELECT first_name, email FROM contacts WHERE tenant_id = :t ORDER BY first_name",
+        t=tenant,
+    )
+    assert emails == [
+        {"first_name": "Анна", "email": None},
+        {"first_name": "Миша", "email": None},
+        {"first_name": "Ольга", "email": "olga@example.com"},
+    ]
+
+
 async def test_an_empty_cell_of_a_file_from_the_ai_changes_nothing(
     client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):

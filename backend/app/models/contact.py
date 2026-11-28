@@ -58,12 +58,12 @@ class Contact(Base):
     __tablename__ = "contacts"
     __table_args__ = (
         UniqueConstraint("id", "tenant_id", name="uq_contacts_id_tenant"),
-        # One card per phone number in a workspace: the duplicate guard.
+        # A number may be on several cards, a family's (backlog 1.24): the duplicate warning
+        # and the import look cards up by it.
         Index(
-            "uq_contacts_tenant_phone",
+            "ix_contacts_tenant_phone",
             "tenant_id",
             "phone",
-            unique=True,
             postgresql_where=text("phone IS NOT NULL"),
         ),
         _same_tenant("contacts", "lead_channel_id", "lead_channels", "RESTRICT"),

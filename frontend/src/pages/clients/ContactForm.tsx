@@ -90,6 +90,46 @@ export function initialPassport(passport?: Passport): PassportFields {
   ) as PassportFields;
 }
 
+/** The query of «Всё равно сохранить»: a phone and a nick of other cards are one warning
+ * and one button (backlog 1.24), so both are let through together. */
+export const SAVE_ANYWAY = { allow_shared_phone: "true", allow_shared_telegram: "true" };
+
+/** A phone or a nick another card has is only a warning (backlog 1.24): its message under
+ * the field offers that card and saving anyway. When both are taken the API names the
+ * phone. An employee is told a phone is taken without a link to a card they do not see. */
+export function useTakenMessages(
+  error: unknown,
+  at: (field: string) => string | undefined,
+  saveAnyway: () => void,
+  pending: boolean,
+): { phoneError: ReactNode; telegramError: ReactNode } {
+  const { t } = useTranslation();
+  const taken =
+    error instanceof ApiError && (error.code === "phone_taken" || error.code === "telegram_taken")
+      ? error
+      : null;
+  const duplicate = taken ? String(taken.data.contact_id ?? "") : "";
+  const message = (field: "phone" | "telegram"): ReactNode => {
+    const text = at(field);
+    if (!text || taken?.code !== `${field}_taken`) return text;
+    return (
+      <>
+        {text}
+        {duplicate && (
+          <>
+            {" "}
+            <Link to={`/app/clients/${duplicate}`}>{t("contacts.openExisting")}</Link>
+          </>
+        )}{" "}
+        <button type="button" className="btn btn-sm" disabled={pending} onClick={saveAnyway}>
+          {t("contacts.saveAnyway")}
+        </button>
+      </>
+    );
+  };
+  return { phoneError: message("phone"), telegramError: message("telegram") };
+}
+
 /** Empty inputs are sent as null: the API clears the field. */
 export function nullable(fields: Record<string, string>) {
   const body: Record<string, string | null> = {};
@@ -125,12 +165,11 @@ export function ContactForm({
     setDocument((current) => ({ ...current, [key]: value }));
   const named = Boolean(fields.last_name.trim() || fields.first_name.trim());
 
-  // A nick another card has is only a warning: the specialist may save anyway.
+  // A phone or a nick another card has is only a warning: the specialist may save anyway.
   const save = useMutation({
-    mutationFn: (allowSharedTelegram: boolean) => {
+    mutationFn: (anyway: boolean) => {
       const body = { ...nullable(fields), passport: nullable(document) };
-      const params = new URLSearchParams();
-      if (allowSharedTelegram) params.set("allow_shared_telegram", "true");
+      const params = new URLSearchParams(anyway ? SAVE_ANYWAY : {});
       if (contact && openedAt) params.set("card_updated_at", openedAt);
       const query = params.toString() ? `?${params}` : "";
       return contact
@@ -162,43 +201,11 @@ export function ContactForm({
       "passport.passport_expires_on": "day_out_of_range",
     },
   });
-  const taken =
-    save.error instanceof ApiError &&
-    (save.error.code === "phone_taken" || save.error.code === "telegram_taken")
-      ? save.error
-      : null;
-  // An employee is told the phone is taken without a link to a card they do not see.
-  const duplicate = taken ? String(taken.data.contact_id ?? "") : null;
-  const openExisting = duplicate && (
-    <>
-      {" "}
-      <Link to={`/app/clients/${duplicate}`}>{t("contacts.openExisting")}</Link>
-    </>
-  );
-  const phoneError = errors.at("phone") && (
-    <>
-      {errors.at("phone")}
-      {taken?.code === "phone_taken" && openExisting}
-    </>
-  );
-  // A nick another card has: that card, or saving anyway.
-  const telegramError = errors.at("telegram") && (
-    <>
-      {errors.at("telegram")}
-      {taken?.code === "telegram_taken" && (
-        <>
-          {openExisting}{" "}
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={save.isPending}
-            onClick={() => save.mutate(true)}
-          >
-            {t("contacts.saveAnyway")}
-          </button>
-        </>
-      )}
-    </>
+  const { phoneError, telegramError } = useTakenMessages(
+    save.error,
+    errors.at,
+    () => save.mutate(true),
+    save.isPending,
   );
   return (
     <form ref={errors.form} className="card form-card" onSubmit={submit}>

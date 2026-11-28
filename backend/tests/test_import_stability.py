@@ -12,6 +12,7 @@ from datetime import date
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -281,7 +282,8 @@ async def test_a_phone_shared_by_a_family_does_not_merge_its_people(
     client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     """The row of a person with another given name is not the phone's card: the person
-    gets a card of their own, without the phone, and the report says so."""
+    gets a card of their own with the same phone (backlog 1.24; before, without it), and a
+    repeated file finds each."""
     await make_user("spec@example.com")
     await login(client, "spec@example.com")
     book_ = {
@@ -296,14 +298,14 @@ async def test_a_phone_shared_by_a_family_does_not_merge_its_people(
     again = await run(client, book_)
 
     assert first["created"] == {"contacts": 2}
-    assert lines(first, "warnings") == [("phone_taken", "Клиенты", 3, "Телефон")]
+    assert first["warnings"] == []
     assert again["created"] == {} and again["updated"] == {}
     contacts = await rows(
         owner_engine, "SELECT full_name, phone, email FROM contacts ORDER BY full_name"
     )
     assert contacts == [
         {"full_name": "Петрова Анна", "phone": "+375291112233", "email": None},
-        {"full_name": "Петрова Мария", "phone": None, "email": "maria@example.com"},
+        {"full_name": "Петрова Мария", "phone": "+375291112233", "email": "maria@example.com"},
     ]
 
 
@@ -311,9 +313,9 @@ async def test_a_telegram_shared_by_a_family_does_not_merge_its_people(
     client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     """Owner's decision 2026-11-18: a family shares the Telegram account as it shares the
-    phone, so the nick is checked the same way. A child with the parent's phone and nick
-    gets a card of their own instead of going into the parent's, and a repeated file
-    finds both."""
+    phone, so the nick is checked the same way. A child with the mother's phone and nick
+    gets a card of their own, with both (backlog 1.24), instead of going into the
+    mother's, and a repeated file finds both."""
     await make_user("spec@example.com")
     await login(client, "spec@example.com")
     book_ = {
@@ -328,14 +330,14 @@ async def test_a_telegram_shared_by_a_family_does_not_merge_its_people(
     again = await run(client, book_)
 
     assert first["created"] == {"contacts": 2}
-    assert lines(first, "warnings") == [("phone_taken", "Клиенты", 3, "Телефон")]
+    assert first["warnings"] == []
     assert again["created"] == {} and again["updated"] == {}
     contacts = await rows(
         owner_engine, "SELECT full_name, phone, telegram FROM contacts ORDER BY birth_date"
     )
     assert contacts == [
         {"full_name": "Петрова Анна", "phone": "+375291112233", "telegram": "petrova_fam"},
-        {"full_name": "Петров Миша", "phone": None, "telegram": "petrova_fam"},
+        {"full_name": "Петров Миша", "phone": "+375291112233", "telegram": "petrova_fam"},
     ]
 
 
@@ -356,27 +358,71 @@ async def test_people_born_on_different_days_are_not_merged(
             ["K-4", "Петров", "Игорь", None, "+375291112233", None, date(1992, 4, 4)],
             ["K-5", "Сидоренко", "Ольга", None, None, "@olga_s", date(1970, 5, 5)],
             ["K-6", "Сидоренко", "Ольга", None, None, "@olga_s", date(1999, 6, 6)],
-            # A row without a date of birth is still found by the phone: the father's card.
+            # A row without a date of birth fits both cards of the phone: it goes to the
+            # earliest, the father's, and a repeated file keeps it there.
             ["K-7", "Петров", "Игорь", None, "+375291112233", None, None],
         ]
     }
+    book_["Клиенты"][0].append("Email")
+    book_["Клиенты"][-1].append("igor@example.com")
 
     first = await run(client, book_)
     again = await run(client, book_)
 
     assert first["created"] == {"contacts": 6}, first
-    assert lines(first, "warnings") == [("phone_taken", "Клиенты", 5, "Телефон")]
+    assert first["warnings"] == []
     assert again["created"] == {} and again["updated"] == {}
     contacts = await rows(
-        owner_engine, "SELECT full_name, phone, telegram FROM contacts ORDER BY birth_date"
+        owner_engine, "SELECT full_name, phone, telegram, email FROM contacts ORDER BY birth_date"
     )
+    igor = "+375291112233"
     assert contacts == [
-        {"full_name": "Петров Игорь", "phone": "+375291112233", "telegram": None},
-        {"full_name": "Сидоренко Ольга", "phone": None, "telegram": "olga_s"},
-        {"full_name": "Иванов Иван Петрович", "phone": None, "telegram": None},
-        {"full_name": "Петров Игорь", "phone": None, "telegram": None},
-        {"full_name": "Иванов Иван Петрович", "phone": None, "telegram": None},
-        {"full_name": "Сидоренко Ольга", "phone": None, "telegram": "olga_s"},
+        {"full_name": "Петров Игорь", "phone": igor, "telegram": None, "email": "igor@example.com"},
+        {"full_name": "Сидоренко Ольга", "phone": None, "telegram": "olga_s", "email": None},
+        {"full_name": "Иванов Иван Петрович", "phone": None, "telegram": None, "email": None},
+        {"full_name": "Петров Игорь", "phone": igor, "telegram": None, "email": None},
+        {"full_name": "Иванов Иван Петрович", "phone": None, "telegram": None, "email": None},
+        {"full_name": "Сидоренко Ольга", "phone": None, "telegram": "olga_s", "email": None},
+    ]
+
+
+async def test_a_row_that_fits_several_cards_of_a_family_keeps_to_the_earliest(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog 1.24: a row without a date of birth fits a father and a son of one name and
+    one phone. It goes to the earliest card, the one made from the file's earlier row, and
+    keeps to it when the file comes again without the import's memory of its rows (an AI
+    run that spelled the row anew): «earliest» is the order the cards were made in, not
+    the luck of their ids. Five families, so a guess would not pass by chance."""
+    await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+    header = ["Код клиента", "Фамилия", "Имя", "Телефон", "Email", "Дата рождения"]
+    sheet: list[list] = [header]
+    for n in range(5):
+        phone = f"+37529111220{n}"
+        sheet += [
+            [f"F-{n}", f"Петров{n}", "Игорь", phone, None, date(1965, 3, n + 1)],
+            [f"S-{n}", f"Петров{n}", "Игорь", phone, None, date(1992, 4, n + 1)],
+            [f"X-{n}", f"Петров{n}", "Игорь", phone, f"igor{n}@example.com", None],
+        ]
+    book_ = {"Клиенты": sheet}
+
+    first = await run(client, book_)
+    async with owner_engine.begin() as conn:
+        await conn.execute(text("DELETE FROM import_rows"))
+    again = await run(client, book_)
+
+    assert first["created"] == {"contacts": 10} and first["warnings"] == []
+    assert (again["created"], again["updated"]) == ({}, {})
+    emails = await rows(
+        owner_engine,
+        "SELECT extract(year FROM birth_date)::int AS born, email FROM contacts "
+        "ORDER BY full_name, birth_date",
+    )
+    assert emails == [
+        {"born": born, "email": f"igor{n}@example.com" if born == 1965 else None}
+        for n in range(5)
+        for born in (1965, 1992)
     ]
 
 
