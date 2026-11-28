@@ -707,7 +707,7 @@
   "newClient.consultationMore": "Decision, trip and fee",
   "newClient.note": "Note",
   "newClient.paperwork": "Passport, consent and contract",
-  "newClient.discardQuestion": "Close the form? What you typed will not be saved.",
+  "newClient.discardQuestion": "Close the form? What you typed won't be saved.",
   "newClient.discard": "Close without saving",
   "newClient.keepTyping": "Back to the form",
   "errors.currency_not_accepted": "This currency is not turned on in Lists → Currencies and tax.",
