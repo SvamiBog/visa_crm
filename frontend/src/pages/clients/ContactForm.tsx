@@ -257,10 +257,16 @@ export function ContactInputs({
   const { t } = useTranslation();
   const lists = useContactLists();
   return (
+    // Three rows by meaning: who it is, how to reach them by phone and messengers, the
+    // rest. In one grid the phone with its long hint ended the row of the name and the rows
+    // broke wherever they fell. The messenger's contact has its place kept beside the list.
+    <>
       <div className="form-grid">
-        <TextField label={t("contacts.lastName")} value={fields.last_name} error={at("last_name")} onChange={set("last_name")} maxLength={100} autoFocus={autoFocus} />
-        <TextField label={t("contacts.firstName")} value={fields.first_name} error={at("first_name")} onChange={set("first_name")} maxLength={100} hint={t("contacts.nameHint")} />
+        <TextField label={t("contacts.lastName")} value={fields.last_name} error={at("last_name")} onChange={set("last_name")} maxLength={100} autoFocus={autoFocus} hint={t("contacts.nameHint")} />
+        <TextField label={t("contacts.firstName")} value={fields.first_name} error={at("first_name")} onChange={set("first_name")} maxLength={100} />
         <TextField label={t("contacts.middleName")} value={fields.middle_name} error={at("middle_name")} onChange={set("middle_name")} maxLength={100} />
+      </div>
+      <div className="form-grid form-grid-4">
         <TextField label={t("contacts.phone")} value={fields.phone} error={phoneError} onChange={set("phone")} type="tel" hint={t("contacts.phoneHint")} />
         <TextField label={t("contacts.telegram")} value={fields.telegram} error={telegramError} onChange={set("telegram")} hint={t("contacts.telegramHint")} />
         <label className="field">
@@ -277,6 +283,8 @@ export function ContactInputs({
         {fields.messenger && (
           <TextField label={t("contacts.messengerContact")} value={fields.messenger_contact} error={at("messenger_contact")} onChange={set("messenger_contact")} />
         )}
+      </div>
+      <div className="form-grid form-grid-4">
         <TextField label={t("auth.email")} value={fields.email} error={at("email")} onChange={set("email")} type="email" />
         <TextField label={t("contacts.birthDate")} value={fields.birth_date} error={at("birth_date")} onChange={set("birth_date")} type="date" />
         <label className="field">
@@ -302,6 +310,7 @@ export function ContactInputs({
           </select>
         </label>
       </div>
+    </>
   );
 }
 

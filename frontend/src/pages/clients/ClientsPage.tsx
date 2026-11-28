@@ -177,6 +177,9 @@ export function ClientsPage() {
       )}
     </>
   );
+  // The new client's form stands alone: the list under a form of five blocks only made
+  // the page longer, and it comes back with «Отмена».
+  if (formOpen) return <div className="page">{top}</div>;
   // The modules decide whether «Список / Доска» stands next to the search (on a phone, a row
   // of its own) and which of them shows: the list waits for them, so it does not jump down.
   if (workspace.isPending) {
