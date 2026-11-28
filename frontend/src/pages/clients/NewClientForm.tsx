@@ -132,6 +132,8 @@ export function NewClientForm({
       phone: "phone_invalid",
       "passport.passport_number": "document_number_invalid",
       "passport.personal_number": "document_number_invalid",
+      "passport.passport_issued_on": "day_out_of_range",
+      "passport.passport_expires_on": "day_out_of_range",
     },
   });
 
@@ -150,7 +152,7 @@ export function NewClientForm({
     }
     // Only a new error opens a part: the user may fold it again.
   }, [save.error]);
-  // The browser's own check (a passport number with a dash) stops the submit on a field
+  // The browser's own check (a required field, an email) stops the submit on a field
   // it cannot show while its part is folded: the part opens and the browser says it there.
   type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const unshown = useRef<Control | null>(null);

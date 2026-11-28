@@ -2059,9 +2059,12 @@ a:not(.btn, .kpi, .nav-a, .settings-a):active,
 }
 
 /* Two fields to a row even in the narrow column of the card; the long ones take a whole row */
+/* Two columns at most: every list of a visa takes a whole row, and its dates share one
+   in halves, however wide the block (a new client's form gives it more room than the
+   card); one column where two of 130px do not fit */
 .q-edit .form-grid {
   width: 100%;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 130px), calc(50% - 6px)), 1fr));
   gap: 12px;
 }
 

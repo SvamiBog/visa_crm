@@ -158,6 +158,8 @@ export function ContactForm({
       phone: "phone_invalid",
       "passport.passport_number": "document_number_invalid",
       "passport.personal_number": "document_number_invalid",
+      "passport.passport_issued_on": "day_out_of_range",
+      "passport.passport_expires_on": "day_out_of_range",
     },
   });
   const taken =
@@ -324,8 +326,8 @@ export function PassportInputs({
       <div className="form-grid">
         <TextField label={t("contacts.lastNameLatin")} value={fields.last_name_latin} error={at("last_name_latin")} onChange={set("last_name_latin")} maxLength={100} />
         <TextField label={t("contacts.firstNameLatin")} value={fields.first_name_latin} error={at("first_name_latin")} onChange={set("first_name_latin")} maxLength={100} />
-        <TextField label={t("contacts.passportNumber")} value={document.passport_number} error={at("passport.passport_number")} onChange={setPassport("passport_number")} maxLength={20} pattern="[A-Za-z0-9 ]*" />
-        <TextField label={t("contacts.personalNumber")} value={document.personal_number} error={at("passport.personal_number")} onChange={setPassport("personal_number")} maxLength={20} pattern="[A-Za-z0-9 ]*" />
+        <TextField label={t("contacts.passportNumber")} value={document.passport_number} error={at("passport.passport_number")} onChange={setPassport("passport_number")} maxLength={20} />
+        <TextField label={t("contacts.personalNumber")} value={document.personal_number} error={at("passport.personal_number")} onChange={setPassport("personal_number")} maxLength={20} />
         <label className="field">
           <span>{t("contacts.nationality")}</span>
           <select value={document.nationality} onChange={(e) => setPassport("nationality")(e.target.value)}>
@@ -379,7 +381,6 @@ export function TextField({
   hint,
   error,
   maxLength,
-  pattern,
   autoFocus,
 }: {
   label: string;
@@ -389,7 +390,6 @@ export function TextField({
   hint?: string;
   error?: ReactNode;
   maxLength?: number;
-  pattern?: string;
   autoFocus?: boolean;
 }) {
   return (
@@ -400,7 +400,6 @@ export function TextField({
           type={type}
           value={value}
           maxLength={maxLength}
-          pattern={pattern}
           autoFocus={autoFocus}
           onChange={(e) => onChange(e.target.value)}
         />

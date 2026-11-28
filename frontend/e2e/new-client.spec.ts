@@ -159,6 +159,9 @@ for (const [lang, width] of [
         const valid = (key: string) => visas.getByLabel(t(key), { exact: true }).boundingBox();
         const [from, to] = [(await valid("contacts.validFrom"))!, (await valid("contacts.validTo"))!];
         expect(Math.abs(from.y - to.y), "«valid from» and «valid to» share a row").toBeLessThan(2);
+        // And share it in halves: no empty column after «valid to», as in the card.
+        const grid = (await visas.locator(".q-edit .form-grid").boundingBox())!;
+        expect(grid.x + grid.width - (to.x + to.width), "«valid to» ends at the row's edge").toBeLessThan(2);
       }
 
       await form.getByRole("button", { name: t("newClient.consultationMore"), exact: true }).click();
@@ -185,17 +188,23 @@ for (const [lang, width] of [
       await expect(papers).toHaveAttribute("aria-expanded", "true");
       await expect(issued).toHaveAttribute("aria-invalid", "true");
       await expect(issued).toBeFocused();
-      await expect(form.getByText(t("errors.field_invalid"), { exact: true })).toBeVisible();
+      // Under the field it says what is wrong, not just «check this field».
+      await expect(form.getByText(t("errors.day_out_of_range"), { exact: true })).toBeVisible();
 
-      // The browser's own check: a number with a dash.
+      // A number in the Russian layout («МР» looks Latin): the API says so under the field,
+      // not the browser's «match the requested format» bubble.
       await issued.fill("");
       const number = form.getByLabel(t("contacts.passportNumber"), { exact: true });
-      await number.fill("MP-123");
+      await number.fill("МР1234567");
       await papers.click();
       await expect(number).toBeHidden();
       await form.getByRole("button", { name: t("contacts.create"), exact: true }).click();
       await expect(papers).toHaveAttribute("aria-expanded", "true");
+      await expect(number).toHaveAttribute("aria-invalid", "true");
       await expect(number).toBeFocused();
+      await expect(
+        form.getByText(t("errors.document_number_invalid"), { exact: true }),
+      ).toBeVisible();
       await expect(page, "nothing was created").not.toHaveURL(/\/app\/clients\/[0-9a-f-]{36}$/);
     });
 

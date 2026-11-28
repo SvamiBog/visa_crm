@@ -113,6 +113,7 @@
   "errors.field_invalid": "Check this field.",
   "errors.phone_invalid": "The number needs 8 to 15 digits, country code included.",
   "errors.document_number_invalid": "Latin letters and digits only, as in the passport.",
+  "errors.day_out_of_range": "The year must be between 1900 and 2100. Check for a typo.",
   "errors.invalid_period": "The period can be 10 years at most.",
   "errors.outcome_required": "Enter the visa outcome first: without it the case cannot move to «Result».",
   "errors.network": "No connection to the server. Check your internet.",

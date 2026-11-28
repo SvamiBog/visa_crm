@@ -371,6 +371,8 @@ function ConsultationForm({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: contactKey(card.contact.id) });
+      // «Связаться о решении» is a reminder: the card's «Требует внимания» shows it at once.
+      void queryClient.invalidateQueries({ queryKey: ["reminders"] });
       onDone();
     },
   });
