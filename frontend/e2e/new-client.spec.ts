@@ -269,13 +269,17 @@ for (const [lang, width] of [
       });
       const top = async (key: string) =>
         (await form.getByLabel(t(key), { exact: true }).boundingBox())!.y;
+      // A list is found by its role: the text of its label takes in the list's own lines
+      // (the partners of the demo), so «by label, exact» misses it.
+      const listTop = async (key: string) =>
+        (await form.getByRole("combobox", { name: t(key), exact: true }).boundingBox())!.y;
       const [last, middle, phone, telegram, email, partner] = [
         await top("contacts.lastName"),
         await top("contacts.middleName"),
         await top("contacts.phone"),
         await top("contacts.telegram"),
         await top("auth.email"),
-        await top("contacts.partner"),
+        await listTop("contacts.partner"),
       ];
       expect(phone, "the phone starts the row after the name").toBeGreaterThan(middle);
       expect(email, "the email starts the row after the messengers").toBeGreaterThan(telegram);
@@ -294,7 +298,7 @@ for (const [lang, width] of [
           "the contact stands in the phone's row",
         ).toBeLessThan(2);
         expect(
-          Math.abs((await top("auth.email")) - (await top("contacts.partner"))),
+          Math.abs((await top("auth.email")) - (await listTop("contacts.partner"))),
           "the last row is still four in a line",
         ).toBeLessThan(2);
       }
