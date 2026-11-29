@@ -276,17 +276,22 @@ export function ContactInputs({
       <div className="form-grid form-grid-4">
         <TextField label={t("contacts.phone")} value={fields.phone} error={phoneError} onChange={set("phone")} type="tel" hint={t("contacts.phoneHint")} />
         <TextField label={t("contacts.telegram")} value={fields.telegram} error={telegramError} onChange={set("telegram")} hint={t("contacts.telegramHint")} />
-        <label className="field">
-          <span>{t("contacts.messenger")}</span>
-          <select value={fields.messenger} onChange={(e) => set("messenger")(e.target.value)}>
-            <option value="">{t("contacts.noMessenger")}</option>
-            {MESSENGERS.map((m) => (
-              <option key={m} value={m}>
-                {t(`contacts.messengers.${m}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("contacts.messenger")}>
+          {(control) => (
+            <select
+              {...control}
+              value={fields.messenger}
+              onChange={(e) => set("messenger")(e.target.value)}
+            >
+              <option value="">{t("contacts.noMessenger")}</option>
+              {MESSENGERS.map((m) => (
+                <option key={m} value={m}>
+                  {t(`contacts.messengers.${m}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         {fields.messenger && (
           <TextField label={t("contacts.messengerContact")} value={fields.messenger_contact} error={at("messenger_contact")} onChange={set("messenger_contact")} />
         )}
@@ -294,28 +299,38 @@ export function ContactInputs({
       <div className="form-grid form-grid-4">
         <TextField label={t("auth.email")} value={fields.email} error={at("email")} onChange={set("email")} type="email" />
         <TextField label={t("contacts.birthDate")} value={fields.birth_date} error={at("birth_date")} onChange={set("birth_date")} type="date" />
-        <label className="field">
-          <span>{t("contacts.channel")}</span>
-          <select value={fields.lead_channel_id} onChange={(e) => set("lead_channel_id")(e.target.value)}>
-            <option value="" />
-            {activeOr(lists.channels, fields.lead_channel_id).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("contacts.partner")}</span>
-          <select value={fields.partner_id} onChange={(e) => set("partner_id")(e.target.value)}>
-            <option value="" />
-            {activeOr(lists.partners, fields.partner_id).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("contacts.channel")}>
+          {(control) => (
+            <select
+              {...control}
+              value={fields.lead_channel_id}
+              onChange={(e) => set("lead_channel_id")(e.target.value)}
+            >
+              <option value="" />
+              {activeOr(lists.channels, fields.lead_channel_id).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t("contacts.partner")}>
+          {(control) => (
+            <select
+              {...control}
+              value={fields.partner_id}
+              onChange={(e) => set("partner_id")(e.target.value)}
+            >
+              <option value="" />
+              {activeOr(lists.partners, fields.partner_id).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       </div>
     </>
   );
@@ -344,31 +359,41 @@ export function PassportInputs({
         <TextField label={t("contacts.firstNameLatin")} value={fields.first_name_latin} error={at("first_name_latin")} onChange={set("first_name_latin")} maxLength={100} />
         <TextField label={t("contacts.passportNumber")} value={document.passport_number} error={at("passport.passport_number")} onChange={setPassport("passport_number")} maxLength={20} />
         <TextField label={t("contacts.personalNumber")} value={document.personal_number} error={at("passport.personal_number")} onChange={setPassport("personal_number")} maxLength={20} />
-        <label className="field">
-          <span>{t("contacts.nationality")}</span>
-          <select value={document.nationality} onChange={(e) => setPassport("nationality")(e.target.value)}>
-            <option value="" />
-            {countries.map((c) => (
-              <option key={c.id} value={c.code}>
-                {name.country(c)}
-              </option>
-            ))}
-            {document.nationality && !countries.some((c) => c.code === document.nationality) && (
-              <option value={document.nationality}>{document.nationality}</option>
-            )}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("contacts.sex")}</span>
-          <select value={document.sex} onChange={(e) => setPassport("sex")(e.target.value)}>
-            <option value="" />
-            {SEXES.map((value) => (
-              <option key={value} value={value}>
-                {t(`contacts.sexValue.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("contacts.nationality")}>
+          {(control) => (
+            <select
+              {...control}
+              value={document.nationality}
+              onChange={(e) => setPassport("nationality")(e.target.value)}
+            >
+              <option value="" />
+              {countries.map((c) => (
+                <option key={c.id} value={c.code}>
+                  {name.country(c)}
+                </option>
+              ))}
+              {document.nationality && !countries.some((c) => c.code === document.nationality) && (
+                <option value={document.nationality}>{document.nationality}</option>
+              )}
+            </select>
+          )}
+        </Field>
+        <Field label={t("contacts.sex")}>
+          {(control) => (
+            <select
+              {...control}
+              value={document.sex}
+              onChange={(e) => setPassport("sex")(e.target.value)}
+            >
+              <option value="" />
+              {SEXES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`contacts.sexValue.${value}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <TextField label={t("contacts.passportIssuedOn")} value={document.passport_issued_on} error={at("passport.passport_issued_on")} onChange={setPassport("passport_issued_on")} type="date" />
         <TextField label={t("contacts.passportExpiresOn")} value={document.passport_expires_on} error={at("passport.passport_expires_on")} onChange={setPassport("passport_expires_on")} type="date" />
         <TextField label={t("contacts.passportIssuedBy")} value={document.passport_issued_by} error={at("passport.passport_issued_by")} onChange={setPassport("passport_issued_by")} maxLength={200} />

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiPost } from "../../api";
+import { Field } from "../../components/Field";
 import { formatPhone, type ContactListItem } from "../../contacts";
 
 const SHOWN = 8;
@@ -29,10 +30,16 @@ export function ContactSearch({
 
   return (
     <div className="contact-search">
-      <label className="field">
-        <span>{t("contacts.findContact")}</span>
-        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      <Field label={t("contacts.findContact")}>
+        {(control) => (
+          <input
+            {...control}
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+      </Field>
       {found.data && items.length === 0 && <p className="muted small">{t("contacts.notFound")}</p>}
       {items.length > 0 && (
         <ul className="plain-list">
