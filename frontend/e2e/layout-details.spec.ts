@@ -63,6 +63,23 @@ async function inEachTheme(page: Page, check: (theme: string) => Promise<void>) 
   }
 }
 
+type ShotReader = { readShot: (png: string) => Promise<ImageData> };
+
+/** A blank page of the same browser that reads the pixels of a screenshot (base64 PNG). */
+async function shotReader(page: Page): Promise<Page> {
+  const reader = await page.context().newPage();
+  await reader.evaluate(() => {
+    (window as unknown as ShotReader).readShot = async (png) => {
+      const blob = await (await fetch(`data:image/png;base64,${png}`)).blob();
+      const bitmap = await createImageBitmap(blob);
+      const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      return context.getImageData(0, 0, bitmap.width, bitmap.height);
+    };
+  });
+  return reader;
+}
+
 test("the cities offered for a new direction are in the theme's font", async ({ page }) => {
   await page.goto("/app/countries");
   // The form takes the submission country of the list: it is opened once the list is in.
@@ -141,13 +158,41 @@ test.describe("on a sharp screen", () => {
       await expect(wrap.getByRole("row").nth(1)).toBeVisible();
       expect(await wrap.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-      await inEachTheme(page, async (theme) => {
-        const withCue = await wrap.screenshot();
-        await wrap.evaluate((el) => (el.style.background = "none"));
-        const without = await wrap.screenshot();
-        await wrap.evaluate((el) => (el.style.background = ""));
-        expect(withCue.equals(without), theme).toBe(true);
-      });
+      const reader = await shotReader(page);
+      try {
+        await inEachTheme(page, async (theme) => {
+          const withCue = (await wrap.screenshot()).toString("base64");
+          await wrap.evaluate((el) => (el.style.background = "none"));
+          const without = (await wrap.screenshot()).toString("base64");
+          await wrap.evaluate((el) => (el.style.background = ""));
+          // The band over the card is a gradient, which some systems draw a level or two
+          // off a plain fill; the hairline was 16 (dark) to 128 (blue) levels off.
+          const changed = await reader.evaluate(
+            async ([a, b]) => {
+              const { readShot } = window as unknown as ShotReader;
+              const [x, y] = [await readShot(a), await readShot(b)];
+              if (x.width !== y.width || x.height !== y.height) return { pixels: -1, worst: 0, at: "" };
+              let pixels = 0;
+              let worst = 0;
+              let at = "";
+              for (let i = 0; i < x.data.length; i += 4) {
+                const level = Math.max(
+                  Math.abs(x.data[i] - y.data[i]),
+                  Math.abs(x.data[i + 1] - y.data[i + 1]),
+                  Math.abs(x.data[i + 2] - y.data[i + 2]),
+                );
+                worst = Math.max(worst, level);
+                if (level > 6 && pixels++ === 0) at = `${(i / 4) % x.width},${Math.floor(i / 4 / x.width)}`;
+              }
+              return { pixels, worst, at };
+            },
+            [withCue, without] as const,
+          );
+          expect(changed.pixels, `${theme}: ${JSON.stringify(changed)}`).toBe(0);
+        });
+      } finally {
+        await reader.close();
+      }
     });
   }
 });
@@ -186,22 +231,20 @@ test.describe("on a phone", () => {
     expect(await wrap.evaluate((el) => el.scrollWidth > el.clientWidth + 40)).toBe(true);
 
     // The brightness of the box's outermost pixel columns, read from a shot of it.
-    const decoder = await page.context().newPage();
+    const reader = await shotReader(page);
     const edges = async () => {
       const png = (await wrap.screenshot()).toString("base64");
-      return decoder.evaluate(async (data) => {
-        const blob = await (await fetch(`data:image/png;base64,${data}`)).blob();
-        const bitmap = await createImageBitmap(blob);
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext("2d")!;
-        context.drawImage(bitmap, 0, 0);
+      return reader.evaluate(async (data) => {
+        const shot = await (window as unknown as ShotReader).readShot(data);
         const column = (x: number) => {
-          const { data: pixels } = context.getImageData(x, 0, 1, bitmap.height);
           let sum = 0;
-          for (let i = 0; i < pixels.length; i += 4) sum += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3;
-          return sum / (pixels.length / 4);
+          for (let y = 0; y < shot.height; y++) {
+            const i = (y * shot.width + x) * 4;
+            sum += (shot.data[i] + shot.data[i + 1] + shot.data[i + 2]) / 3;
+          }
+          return sum / shot.height;
         };
-        return { left: column(1), right: column(bitmap.width - 2) };
+        return { left: column(1), right: column(shot.width - 2) };
       }, png);
     };
 
@@ -217,7 +260,7 @@ test.describe("on a phone", () => {
         expect(end.left, theme).toBeLessThan(end.right * 0.8);
       });
     } finally {
-      await decoder.close();
+      await reader.close();
     }
   });
 });
