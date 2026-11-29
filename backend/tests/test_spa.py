@@ -126,3 +126,17 @@ def test_a_file_of_an_old_build_is_not_found(spa_app) -> None:
     status, headers, _ = raw_response(spa_app, "/assets/AnalyticsPage-OldHash1.js")
     assert status == 404
     assert "cache-control" not in headers
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/u/" + "t" * 43,
+        "/api/portal/" + "t" * 43,
+    ],
+)
+def test_an_old_client_page_link_is_not_found(spa_app, path: str) -> None:
+    # The client's upload page (backlog 2.9) was removed (2.16): a link a client kept from
+    # it is a plain 404, not the specialist's login page.
+    status, _ = raw_get(spa_app, path)
+    assert status == 404

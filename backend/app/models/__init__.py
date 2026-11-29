@@ -34,18 +34,6 @@ from app.models.finance import (
     RegistrarPaymentMethod,
 )
 from app.models.package import PackageItem, PackageItemState
-from app.models.portal import (
-    ClientLink,
-    ClientSession,
-    CodeChannel,
-    ConsentGivenBy,
-    FileSource,
-    FileStatus,
-    PackageFile,
-    PortalConsent,
-    PortalNotice,
-    ReturnReason,
-)
 from app.models.queue import ApplicationAttempt, AttemptOutcome, WaitingListEntry
 from app.models.recovery_code import RecoveryCode
 from app.models.reference import (
@@ -89,10 +77,6 @@ __all__ = [
     "CasePayment",
     "CaseStage",
     "ChecklistItem",
-    "ClientLink",
-    "ClientSession",
-    "CodeChannel",
-    "ConsentGivenBy",
     "Consultation",
     "Contact",
     "ContactDocument",
@@ -107,8 +91,6 @@ __all__ = [
     "EmailOwner",
     "EmployeeCase",
     "ExchangeRate",
-    "FileSource",
-    "FileStatus",
     "Hall",
     "ImportKind",
     "ImportRow",
@@ -116,14 +98,11 @@ __all__ = [
     "LeadChannel",
     "Messenger",
     "OwnChecklistItem",
-    "PackageFile",
     "PackageItem",
     "PackageItemState",
     "Partner",
     "PartnerTerms",
     "PartnerTermsType",
-    "PortalConsent",
-    "PortalNotice",
     "Prepayment",
     "PurposeKind",
     "RecoveryCode",
@@ -133,7 +112,6 @@ __all__ = [
     "RegistrarPaymentMethod",
     "RegistrarPrice",
     "ReminderDismissal",
-    "ReturnReason",
     "SubmissionGroup",
     "SubscriptionPayment",
     "Tariff",

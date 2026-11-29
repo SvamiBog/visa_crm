@@ -41,7 +41,6 @@ from app.core.audit import record
 from app.core.bookings import LIVE
 from app.core.bookings import deadline as booking_deadline_of
 from app.core.cases import appeal_until
-from app.core.config import get_settings as app_settings
 from app.core.consultation_checks import add_months
 from app.core.employee_limits import LimitKind, day_start, open_card
 from app.core.queues import open_attempt
@@ -57,9 +56,6 @@ from app.models import (
     Contact,
     CountryRule,
     Decision,
-    FileSource,
-    FileStatus,
-    PackageFile,
     ReminderDismissal,
     Tenant,
     User,
@@ -112,12 +108,8 @@ class ReminderOut(BaseModel):
     # whether the day is the specialist's «Документы до» (else the submission).
     missing: int | None = None
     documents_due: bool | None = None
-    # The passport's removal: the names of the fields that will go (no values), and how
-    # many files at checklist items go with them.
+    # The passport's removal: the names of the fields that will go (no values).
     passport_fields: list[str] | None = None
-    uploaded_files: int | None = None
-    # Files the client uploaded that wait for «Принять» or «Вернуть» (backlog 2.9).
-    pending_files: int | None = None
 
 
 class DismissIn(BaseModel):
@@ -661,45 +653,7 @@ async def _passport_purges(
                 contact_id=due.contact_id,
                 contact_name=due.contact_name,
                 passport_fields=due.fields,
-                uploaded_files=due.files,
             )
-
-
-async def _portal_uploads(
-    session: AsyncSession, out: _Collector, timezone: str, contact_id: uuid.UUID | None
-) -> None:
-    """«Клиент загрузил документы — проверить» (backlog 2.9): a case with files from the
-    client waiting for review, until each is accepted or returned. «Готово» hides it until
-    the client uploads again (the key names the day of the latest upload)."""
-    query = (
-        select(
-            VisaCase,
-            Contact.full_name,
-            func.count(PackageFile.id),
-            func.max(PackageFile.created_at),
-        )
-        .join(PackageFile, PackageFile.case_id == VisaCase.id)
-        .join(Contact, Contact.id == VisaCase.contact_id)
-        .where(
-            PackageFile.source == FileSource.CLIENT,
-            PackageFile.status == FileStatus.PENDING,
-        )
-        .group_by(VisaCase.id, Contact.full_name)
-    )
-    zone = ZoneInfo(timezone)
-    for case, name, count, latest in await session.execute(
-        _for_contact(query, VisaCase.contact_id, contact_id)
-    ):
-        day = latest.astimezone(zone).date()
-        out.add(
-            ReminderKind.PORTAL_UPLOADS,
-            case.id,
-            day,
-            day,
-            deadline=False,
-            pending_files=count,
-            **_case_fields(case, name),
-        )
 
 
 async def _registrars(session: AsyncSession, out: _Collector) -> None:
@@ -774,8 +728,6 @@ async def collect(
         await _passport_purges(session, out, tenant.timezone, contact_id)
         if "package_check" in modules:
             await _packages(session, out, s, contact_id)
-            if app_settings().client_portal_enabled:
-                await _portal_uploads(session, out, tenant.timezone, contact_id)
         if money:
             await _queued_balances(session, out, s, contact_id, tenant.base_currency)
         # A registrar's balance covers every case: the specialist's, not an employee's.
@@ -911,14 +863,13 @@ async def postpone_passport_purge(
 async def purge_passport_now(contact_id: uuid.UUID, user: Cases, session: TenantSession) -> None:
     """«Удалить сейчас»: the same removal as the daily run's, before its day."""
     contact, _, _ = await _due(session, user, contact_id)
-    purged = await passport_purge.purge_contact(session, contact)
+    fields = await passport_purge.purge_contact(session, contact)
     record(
         session,
         AuditAction.PASSPORT_PURGED_MANUALLY,
         actor=user,
         target_type="contact",
         target_id=contact.id,
-        details={"fields": purged.fields, "files": len(purged.objects)},
+        details={"fields": fields},
     )
     await session.commit()
-    await passport_purge.remove_objects(purged.objects)

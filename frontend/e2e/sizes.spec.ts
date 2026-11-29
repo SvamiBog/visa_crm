@@ -7,7 +7,6 @@ import { readFileSync } from "node:fs";
 //   row's buttons: compact on a desktop, a finger's 44px on a touch screen;
 // - the month switch of the funnel keeps the 8px gap of every row of buttons;
 // - bold text weighs 600, not the browser's 700 (the funnel's numbers);
-// - the portal's link field is a form field, as tall as the fields of «+ Платёж»;
 // - on a touch screen the links «Все клиенты», «Все очереди», the queues of the home
 //   page and «← Все клиенты» are finger-sized targets;
 // - a card's heading is 16px in the themes warm and minimal (it was 15 and 13).
@@ -45,25 +44,13 @@ async function logIn(page: Page): Promise<void> {
   expect(login.ok(), await login.text()).toBe(true);
 }
 
-/** A demo card whose case shows «Страница для клиента»: the portal is open and the
-    case has a checklist. The demo's own cards, not ones another test makes. */
-async function demoCardWithPortal(page: Page): Promise<string> {
+/** A demo card: the demo's own, not one another test makes. */
+async function demoCard(page: Page): Promise<string> {
   const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
   expect(found.ok()).toBe(true);
-  for (const { id } of ((await found.json()).items as { id: string }[]).reverse()) {
-    const card = (await (await page.request.get(`/api/contacts/${id}`)).json()) as {
-      cases: { id: string }[] | null;
-    };
-    for (const c of card.cases ?? []) {
-      const portal = await page.request.get(`/api/cases/${c.id}/portal`);
-      if (!portal.ok() || !(await portal.json()).token) continue;
-      const pack = (await (await page.request.get(`/api/cases/${c.id}/package`)).json()) as {
-        items: unknown[];
-      };
-      if (pack.items.length > 0) return id;
-    }
-  }
-  throw new Error("The demo has no case with an open portal and a checklist");
+  const items = (await found.json()).items as { id: string }[];
+  expect(items.length, "the demo has cards").toBeGreaterThan(0);
+  return items[items.length - 1].id;
 }
 
 const height = (el: Locator) => el.evaluate((e) => Math.round(e.getBoundingClientRect().height));
@@ -177,29 +164,17 @@ for (const lang of ["ru", "en"] as const) {
         }
       });
 
-      test("a client's card: the portal's link is a form field, «← Все клиенты» finger-sized", async ({
-        page,
-      }) => {
-        const client = await demoCardWithPortal(page);
-        await page.goto(`/app/clients/${client}?tab=cases`);
-        const link = page.getByRole("textbox", { name: t("portal.link"), exact: true });
-        await expect(link).toBeVisible();
-        await page.getByRole("button", { name: t("finance.addPayment"), exact: true }).first().click();
-        const amount = page.locator("form.finance-form .field input").first();
-        await expect(amount).toBeVisible();
+      test("a client's card: «← Все клиенты» is finger-sized", async ({ page }) => {
+        test.skip(!device.hasTouch, "a mouse needs no finger-sized target");
+        const client = await demoCard(page);
+        await page.goto(`/app/clients/${client}`);
         const back = page.getByRole("link", { name: `← ${t("contacts.backToList")}`, exact: true });
+        await expect(back).toBeVisible();
         for (const theme of THEMES) {
           await setTheme(page, theme);
           expect
-            .soft(await height(link), `the link field is as tall as a payment's field (${theme})`)
-            .toBe(await height(amount));
-          if (device.hasTouch) {
-            expect
-              .soft(await height(back), `«← ${t("contacts.backToList")}» is finger-sized (${theme})`)
-              .toBeGreaterThanOrEqual(FINGER);
-            const font = await link.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
-            expect.soft(font, `the link field does not zoom the phone (${theme})`).toBeGreaterThanOrEqual(16);
-          }
+            .soft(await height(back), `«← ${t("contacts.backToList")}» is finger-sized (${theme})`)
+            .toBeGreaterThanOrEqual(FINGER);
         }
       });
     });
