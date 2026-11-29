@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { apiPatch, apiPost } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { Field } from "../../components/Field";
 import {
   formatDate,
   type Attempt,
@@ -116,10 +117,17 @@ function DateField({
   required?: boolean;
 }) {
   return (
-    <label className="field">
-      <span>{label}</span>
-      <input type="date" required={required} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
+    <Field label={label}>
+      {(control) => (
+        <input
+          {...control}
+          type="date"
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -266,10 +274,16 @@ function WaitingList({ visaCase: c }: { visaCase: VisaCase }) {
           submitLabel={t("queues.remove")}
         >
           <DateField label={t("queues.removedOn")} value={day} onChange={setDay} required />
-          <label className="field">
-            <span>{t("queues.removedReason")}</span>
-            <input maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
+          <Field label={t("queues.removedReason")}>
+            {(control) => (
+              <input
+                {...control}
+                maxLength={500}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            )}
+          </Field>
         </InlineForm>
       )}
       {action === null && (

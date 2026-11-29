@@ -773,16 +773,21 @@ function FinanceForm({
             onChange={setFeeAmount}
             error={errors.at("registrar_fee_amount")}
           />
-          <label className="field">
-            <span>{t("finance.currency")}</span>
-            <select value={feeCurrency} onChange={(e) => setFeeCurrency(e.target.value)}>
-              {currencies.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("finance.currency")}>
+            {(control) => (
+              <select
+                {...control}
+                value={feeCurrency}
+                onChange={(e) => setFeeCurrency(e.target.value)}
+              >
+                {currencies.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           <Field
             label={t("finance.talonOn")}
             hint={t("finance.talonOnHint")}
@@ -830,17 +835,22 @@ function FinanceForm({
       <fieldset className="module-block">
         <legend>{t("finance.partner")}</legend>
         <div className="form-grid">
-          <label className="field">
-            <span>{t("finance.partnerTerms")}</span>
-            <select value={terms} onChange={(e) => setTerms(e.target.value as Terms | "")}>
-              <option value="">—</option>
-              {TERMS.map((value) => (
-                <option key={value} value={value}>
-                  {t(`dict.terms.${value}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("finance.partnerTerms")}>
+            {(control) => (
+              <select
+                {...control}
+                value={terms}
+                onChange={(e) => setTerms(e.target.value as Terms | "")}
+              >
+                <option value="">—</option>
+                {TERMS.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`dict.terms.${value}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           {terms === "percent" && (
             <MoneyField
               label={t("finance.percent")}
@@ -978,24 +988,25 @@ function MoneyFields({
         required
         error={errors.at("amount")}
       />
-      <label className="field">
-        <span>{t("finance.currency")}</span>
-        <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-          {currencies.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        {currency !== base && Number.isFinite(total) && total > 0 && (
-          <small className="muted">
-            {t("finance.inBase", {
-              amount: money(String(Math.round(total * 100) / 100)),
-              base,
-            })}
-          </small>
+      <Field
+        label={t("finance.currency")}
+        // The sum in the base currency is read after the currency's name, not as a part of it.
+        hint={
+          currency !== base && Number.isFinite(total) && total > 0
+            ? t("finance.inBase", { amount: money(String(Math.round(total * 100) / 100)), base })
+            : undefined
+        }
+      >
+        {(control) => (
+          <select {...control} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            {currencies.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
         )}
-      </label>
+      </Field>
       {currency !== base && (
         <RateField
           value={rate}

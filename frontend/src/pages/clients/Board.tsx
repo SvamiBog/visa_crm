@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { apiGet, apiPost, errorCode } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useDisclosure } from "../../components/Disclosure";
+import { Field } from "../../components/Field";
 import {
   CASE_STAGES,
   CREATE_CASE,
@@ -318,16 +319,21 @@ function PeriodBar({
     onChange({ period, from, to: choice.to || today });
   };
   const date = (field: "from" | "to") => (
-    <label className="field board-date">
-      <span>{t(field === "from" ? "index.resultFrom" : "index.resultTo")}</span>
-      <input
-        type="date"
-        min={FIRST_DAY}
-        max={LAST_DAY}
-        value={choice[field]}
-        onChange={(e) => onChange({ ...choice, [field]: e.target.value })}
-      />
-    </label>
+    <Field
+      className="field board-date"
+      label={t(field === "from" ? "index.resultFrom" : "index.resultTo")}
+    >
+      {(control) => (
+        <input
+          {...control}
+          type="date"
+          min={FIRST_DAY}
+          max={LAST_DAY}
+          value={choice[field]}
+          onChange={(e) => onChange({ ...choice, [field]: e.target.value })}
+        />
+      )}
+    </Field>
   );
 
   return (

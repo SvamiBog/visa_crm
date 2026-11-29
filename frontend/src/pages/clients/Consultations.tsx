@@ -458,20 +458,22 @@ export function ConsultationInputs({
     </Field>
   );
   const decision = (
-    <label className="field">
-      <span>{t("contacts.decisionLabel")}</span>
-      <select
-        value={draft.decision}
-        onChange={(e) => set("decision", e.target.value as Decision | "")}
-      >
-        <option value="">{t("contacts.decision.none")}</option>
-        {DECISIONS.map((d) => (
-          <option key={d} value={d}>
-            {t(`contacts.decision.${d}`)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Field label={t("contacts.decisionLabel")}>
+      {(control) => (
+        <select
+          {...control}
+          value={draft.decision}
+          onChange={(e) => set("decision", e.target.value as Decision | "")}
+        >
+          <option value="">{t("contacts.decision.none")}</option>
+          {DECISIONS.map((d) => (
+            <option key={d} value={d}>
+              {t(`contacts.decision.${d}`)}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
   );
   const followUp = (
     <Field
@@ -490,22 +492,24 @@ export function ConsultationInputs({
     </Field>
   );
   const channel = (
-    <label className="field">
-      <span>{t("contacts.channel")}</span>
-      <select
-        value={draft.lead_channel_id}
-        onChange={(e) => set("lead_channel_id", e.target.value)}
-      >
-        <option value="" />
-        {lists.channels
-          .filter((c) => c.is_active || c.id === draft.lead_channel_id)
-          .map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-      </select>
-    </label>
+    <Field label={t("contacts.channel")}>
+      {(control) => (
+        <select
+          {...control}
+          value={draft.lead_channel_id}
+          onChange={(e) => set("lead_channel_id", e.target.value)}
+        >
+          <option value="" />
+          {lists.channels
+            .filter((c) => c.is_active || c.id === draft.lead_channel_id)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+        </select>
+      )}
+    </Field>
   );
   const trip = (
     <Field label={t("contacts.tripPlannedOn")} error={at("trip_planned_on")}>
@@ -941,44 +945,50 @@ export function AnswersInputs<T extends Answers>({
             <div className="form-grid">
               {/* Lists on a whole row each: «Великобритания» does not fit a narrow one (a
                   country, and a kind too); the dates go as a pair below. */}
-              <label className="field q-wide">
-                <span>{t("dict.country")}</span>
-                <select
-                  value={v.country ?? ""}
-                  onChange={(e) => setVisa(i, { country: e.target.value || null })}
-                >
-                  {countryOptions}
-                </select>
-              </label>
-              <label className="field q-wide">
-                <span>{t("contacts.visaPurpose")}</span>
-                <select
-                  value={v.purpose ?? ""}
-                  onChange={(e) =>
-                    setVisa(i, { purpose: (e.target.value || null) as VisaRecord["purpose"] })
-                  }
-                >
-                  <option value="">{t("contacts.purposeNone")}</option>
-                  {PURPOSE_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {t(`purposeKind.${k}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field q-wide">
-                <span>{t("contacts.visaKindLabel")}</span>
-                <select
-                  value={v.kind}
-                  onChange={(e) => setVisa(i, { kind: e.target.value as VisaRecord["kind"] })}
-                >
-                  {VISA_KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {t(`contacts.visaKind.${k}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Field className="field q-wide" label={t("dict.country")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={v.country ?? ""}
+                    onChange={(e) => setVisa(i, { country: e.target.value || null })}
+                  >
+                    {countryOptions}
+                  </select>
+                )}
+              </Field>
+              <Field className="field q-wide" label={t("contacts.visaPurpose")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={v.purpose ?? ""}
+                    onChange={(e) =>
+                      setVisa(i, { purpose: (e.target.value || null) as VisaRecord["purpose"] })
+                    }
+                  >
+                    <option value="">{t("contacts.purposeNone")}</option>
+                    {PURPOSE_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {t(`purposeKind.${k}`)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field className="field q-wide" label={t("contacts.visaKindLabel")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={v.kind}
+                    onChange={(e) => setVisa(i, { kind: e.target.value as VisaRecord["kind"] })}
+                  >
+                    {VISA_KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {t(`contacts.visaKind.${k}`)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
               <Field label={t("contacts.validFrom")} error={at(`visas.${i}.valid_from`)}>
                 {(control) => (
                   <input
@@ -1041,16 +1051,18 @@ export function AnswersInputs<T extends Answers>({
         {q.refusals.map((r, i) => (
           <div key={i} className="q-edit">
             <div className="form-grid">
-              <label className="field">
-                <span>{t("dict.country")}</span>
-                <select
-                  required
-                  value={r.country}
-                  onChange={(e) => setRefusal(i, { country: e.target.value })}
-                >
-                  {countryOptions}
-                </select>
-              </label>
+              <Field label={t("dict.country")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    required
+                    value={r.country}
+                    onChange={(e) => setRefusal(i, { country: e.target.value })}
+                  >
+                    {countryOptions}
+                  </select>
+                )}
+              </Field>
               <Field label={t("contacts.year")} error={at(`refusals.${i}.year`)}>
                 {(control) => (
                   <input

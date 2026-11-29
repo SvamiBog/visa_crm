@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiGet, apiPost } from "../../api";
 import { useDisclosure } from "../../components/Disclosure";
+import { Field } from "../../components/Field";
 import { SortHeader } from "../../components/SortHeader";
 import {
   CASE_STAGES,
@@ -270,13 +271,14 @@ function FilterBar({
   const caseLists = useCaseLists();
   const set = (changes: Partial<Filters>) => onChange({ ...filters, ...changes });
   const select = (label: string, value: string, setValue: (v: string) => void, options: ReactNode) => (
-    <label className="field">
-      <span>{label}</span>
-      <select value={value} onChange={(e) => setValue(e.target.value)}>
-        <option value="">{t("index.any")}</option>
-        {options}
-      </select>
-    </label>
+    <Field label={label}>
+      {(control) => (
+        <select {...control} value={value} onChange={(e) => setValue(e.target.value)}>
+          <option value="">{t("index.any")}</option>
+          {options}
+        </select>
+      )}
+    </Field>
   );
 
   return (
@@ -417,16 +419,21 @@ function ListView({
           </button>
         ))}
       </div>
-      <label className="field index-sort">
-        <span>{t("index.sort.label")}</span>
-        <select value={formatSort(sort)} onChange={(e) => setSort(parseSort(e.target.value, SORTS))}>
-          {Object.entries(SORT_CHOICES).map(([value, label]) => (
-            <option key={value} value={value}>
-              {t(label)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <Field className="field index-sort" label={t("index.sort.label")}>
+        {(control) => (
+          <select
+            {...control}
+            value={formatSort(sort)}
+            onChange={(e) => setSort(parseSort(e.target.value, SORTS))}
+          >
+            {Object.entries(SORT_CHOICES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
       <section className="card">
         {contacts.isPending && <p className="muted">{t("common.loading")}</p>}
         {contacts.isError && <p className="alert alert-error">{t("errors.unknown")}</p>}

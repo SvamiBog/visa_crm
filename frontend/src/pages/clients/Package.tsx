@@ -119,25 +119,27 @@ function Item({ caseId, item }: { caseId: string; item: PackageItem }) {
         </p>
       )}
       <div className="package-mark">
-        <label className="field">
-          <span>{t("package.state")}</span>
-          <select
-            value={item.state ?? ""}
-            disabled={mark.isPending}
-            onChange={(e) => setState(e.target.value as PackageState)}
-          >
-            {item.state === null && (
-              <option value="" disabled>
-                {t("package.notMarked")}
-              </option>
-            )}
-            {PACKAGE_STATES.map((s) => (
-              <option key={s} value={s}>
-                {t(`package.stateValue.${s}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("package.state")}>
+          {(control) => (
+            <select
+              {...control}
+              value={item.state ?? ""}
+              disabled={mark.isPending}
+              onChange={(e) => setState(e.target.value as PackageState)}
+            >
+              {item.state === null && (
+                <option value="" disabled>
+                  {t("package.notMarked")}
+                </option>
+              )}
+              {PACKAGE_STATES.map((s) => (
+                <option key={s} value={s}>
+                  {t(`package.stateValue.${s}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         {item.state === "present" && (
           <Field label={t("package.documentDate")} error={errors.at("document_date")}>
             {(control) => (

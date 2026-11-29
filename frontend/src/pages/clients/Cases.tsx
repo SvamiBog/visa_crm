@@ -911,43 +911,58 @@ function PlaceFields({
           </select>
         )}
       </Field>
-      <label className="field">
-        <span>{t("cases.purpose")}</span>
-        <select value={place.purpose} onChange={(e) => set({ purpose: e.target.value })}>
-          <option value="" />
-          {lists.purposes
-            .filter((p) => p.is_active || p.id === place.purpose)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
+      <Field label={t("cases.purpose")}>
+        {(control) => (
+          <select
+            {...control}
+            value={place.purpose}
+            onChange={(e) => set({ purpose: e.target.value })}
+          >
+            <option value="" />
+            {lists.purposes
+              .filter((p) => p.is_active || p.id === place.purpose)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+        )}
+      </Field>
+      <Field label={t("cases.registrarField")}>
+        {(control) => (
+          <select
+            {...control}
+            value={place.registrar}
+            onChange={(e) => set({ registrar: e.target.value })}
+          >
+            <option value="" />
+            {lists.registrars
+              .filter((r) => r.is_active || r.id === place.registrar)
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+          </select>
+        )}
+      </Field>
+      <Field label={t("dict.hallLabel")}>
+        {(control) => (
+          <select
+            {...control}
+            value={place.hall}
+            onChange={(e) => set({ hall: e.target.value as Hall | "" })}
+          >
+            <option value="" />
+            {HALLS.map((h) => (
+              <option key={h} value={h}>
+                {t(`dict.hall.${h}`)}
               </option>
             ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>{t("cases.registrarField")}</span>
-        <select value={place.registrar} onChange={(e) => set({ registrar: e.target.value })}>
-          <option value="" />
-          {lists.registrars
-            .filter((r) => r.is_active || r.id === place.registrar)
-            .map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>{t("dict.hallLabel")}</span>
-        <select value={place.hall} onChange={(e) => set({ hall: e.target.value as Hall | "" })}>
-          <option value="" />
-          {HALLS.map((h) => (
-            <option key={h} value={h}>
-              {t(`dict.hall.${h}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+          </select>
+        )}
+      </Field>
       <Field label={t("cases.submissionOn")} error={errors.at("submission_on")}>
         {(control) => (
           <input
@@ -1163,14 +1178,16 @@ function CaseCreateForm({
         {added.map((a) => (
           <div key={a.key} className="applicant-row">
             {NEW_APPLICANT_NAME.map((part) => (
-              <label key={part} className="field">
-                <span>{t(PART_LABELS[part])}</span>
-                <input
-                  maxLength={100}
-                  value={a[part]}
-                  onChange={(e) => change(a.key, { [part]: e.target.value })}
-                />
-              </label>
+              <Field key={part} label={t(PART_LABELS[part])}>
+                {(control) => (
+                  <input
+                    {...control}
+                    maxLength={100}
+                    value={a[part]}
+                    onChange={(e) => change(a.key, { [part]: e.target.value })}
+                  />
+                )}
+              </Field>
             ))}
             <button
               type="button"
@@ -1339,10 +1356,16 @@ function CaseEditForm({
       <fieldset className="module-block">
         <legend>{t("queues.numberAndEmail")}</legend>
         <div className="form-grid">
-          <label className="field">
-            <span>{numberLabel(c)}</span>
-            <input maxLength={64} value={vacNumber} onChange={(e) => setVacNumber(e.target.value)} />
-          </label>
+          <Field label={numberLabel(c)}>
+            {(control) => (
+              <input
+                {...control}
+                maxLength={64}
+                value={vacNumber}
+                onChange={(e) => setVacNumber(e.target.value)}
+              />
+            )}
+          </Field>
           <Field label={t("queues.email")} error={errors.at("application_email")}>
             {(control) => (
               <input
@@ -1354,20 +1377,22 @@ function CaseEditForm({
               />
             )}
           </Field>
-          <label className="field">
-            <span>{t("queues.ownerLabel")}</span>
-            <select
-              value={emailOwner}
-              onChange={(e) => setEmailOwner(e.target.value as EmailOwner | "")}
-            >
-              <option value="" />
-              {EMAIL_OWNERS.map((o) => (
-                <option key={o} value={o}>
-                  {t(`queues.owner.${o}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("queues.ownerLabel")}>
+            {(control) => (
+              <select
+                {...control}
+                value={emailOwner}
+                onChange={(e) => setEmailOwner(e.target.value as EmailOwner | "")}
+              >
+                <option value="" />
+                {EMAIL_OWNERS.map((o) => (
+                  <option key={o} value={o}>
+                    {t(`queues.owner.${o}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           {c.group.length > 0 && (
             <label className="checkbox">
               <input
@@ -1437,21 +1462,23 @@ function CaseEditForm({
           </p>
         )}
         <div className="form-grid">
-          <label className="field">
-            <span>{t("cases.outcomeLabel")}</span>
-            <select
-              ref={outcomeRef}
-              value={outcome}
-              onChange={(e) => setOutcome(e.target.value as Outcome | "")}
-            >
-              <option value="">{t("cases.noOutcome")}</option>
-              {OUTCOMES.map((o) => (
-                <option key={o} value={o}>
-                  {t(`cases.outcome.${o}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("cases.outcomeLabel")}>
+            {(control) => (
+              <select
+                {...control}
+                ref={outcomeRef}
+                value={outcome}
+                onChange={(e) => setOutcome(e.target.value as Outcome | "")}
+              >
+                <option value="">{t("cases.noOutcome")}</option>
+                {OUTCOMES.map((o) => (
+                  <option key={o} value={o}>
+                    {t(`cases.outcome.${o}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
           {outcome && (
             <Field label={t("cases.decidedOn")} error={errors.at("decided_on")}>
               {(control) => (
@@ -1466,20 +1493,22 @@ function CaseEditForm({
           )}
           {isVisa && (
             <>
-              <label className="field">
-                <span>{t("cases.entriesLabel")}</span>
-                <select
-                  value={entries}
-                  onChange={(e) => setEntries(e.target.value as VisaEntries | "")}
-                >
-                  <option value="" />
-                  {VISA_ENTRIES.map((v) => (
-                    <option key={v} value={v}>
-                      {t(`cases.entries.${v}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Field label={t("cases.entriesLabel")}>
+                {(control) => (
+                  <select
+                    {...control}
+                    value={entries}
+                    onChange={(e) => setEntries(e.target.value as VisaEntries | "")}
+                  >
+                    <option value="" />
+                    {VISA_ENTRIES.map((v) => (
+                      <option key={v} value={v}>
+                        {t(`cases.entries.${v}`)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
               <Field label={t("contacts.validFrom")} error={errors.at("visa_valid_from")}>
                 {(control) => (
                   <input

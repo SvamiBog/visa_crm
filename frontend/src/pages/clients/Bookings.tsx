@@ -321,16 +321,21 @@ function BookingForm({
         {t(booking ? "caseBlocks.bookingEdit" : "caseBlocks.bookingTo", { case: caseName })}
       </h5>
       <div className="form-grid">
-        <label className="field">
-          <span>{t("bookings.kindLabel")}</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as BookingKind)}>
-            {BOOKING_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`bookings.kind.${k}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("bookings.kindLabel")}>
+          {(control) => (
+            <select
+              {...control}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as BookingKind)}
+            >
+              {BOOKING_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`bookings.kind.${k}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <Field label={t(hotel ? "bookings.hotel" : "bookings.flight")} error={errors.at("place")}>
           {(control) => (
             <input
@@ -399,16 +404,21 @@ function BookingForm({
           </Field>
         )}
         {booking && (
-          <label className="field">
-            <span>{t("bookings.statusLabel")}</span>
-            <select value={status} onChange={(e) => setStatus(e.target.value as BookingStatus)}>
-              {BOOKING_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {t(`bookings.status.${s}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("bookings.statusLabel")}>
+            {(control) => (
+              <select
+                {...control}
+                value={status}
+                onChange={(e) => setStatus(e.target.value as BookingStatus)}
+              >
+                {BOOKING_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`bookings.status.${s}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
         )}
       </div>
       <Field label={t("vault.note")} error={errors.at("note")}>
