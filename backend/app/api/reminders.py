@@ -105,9 +105,11 @@ class ReminderOut(BaseModel):
     employee_name: str | None = None
     limit: int | None = None
     # Documents not collected (package): how many required ones are still to collect, and
-    # whether the day is the specialist's «Документы до» (else the submission).
+    # whether the day is the specialist's «Документы до» (else the submission). A case with
+    # no checklist (2.17) has nothing to count: `missing` is None and `no_checklist` true.
     missing: int | None = None
     documents_due: bool | None = None
+    no_checklist: bool | None = None
     # The passport's removal: the names of the fields that will go (no values).
     passport_fields: list[str] | None = None
 
@@ -564,11 +566,11 @@ async def _queued_balances(
 async def _packages(
     session: AsyncSession, out: _Collector, s: rules.Settings, contact_id: uuid.UUID | None
 ) -> None:
-    """Documents still to collect before the submission (the package check, 2.3); a case
-    whose country has no checklist has nothing to collect. The day is the specialist's
-    «Документы до» when set (question 26), overdue after it, or the submission when it
-    comes sooner (rules.package_due_on; LEAST skips a missing date). Over with the
-    submission."""
+    """Documents still to collect before the submission (the package check, 2.3). The day
+    is the specialist's «Документы до» when set (question 26), overdue after it, or the
+    submission when it comes sooner (rules.package_due_on; LEAST skips a missing date).
+    Over with the submission. A case with no checklist has nothing to count, so it
+    reminds only of the day agreed with the client for the documents (2.17)."""
     due_on = func.least(VisaCase.documents_due_on, VisaCase.submission_on)
     query = (
         select(VisaCase, Contact.full_name)
@@ -583,14 +585,14 @@ async def _packages(
     summaries = await package_summaries(session, [case for case, _ in rows], out.today)
     for case, name in rows:
         summary = summaries.get(case.id)
-        if summary is None:
-            continue
         day = rules.package(
             case.submission_on,
-            summary.ready,
+            summary is not None and summary.ready,
             out.today,
             s,
             documents_due_on=case.documents_due_on,
+            checklist=summary is not None,
+            decided=case.outcome is not None,
         )
         if day is not None:
             due_on = rules.package_due_on(case.submission_on, case.documents_due_on)
@@ -599,8 +601,9 @@ async def _packages(
                 case.id,
                 day,
                 due_on,
-                missing=summary.missing,
+                missing=summary.missing if summary is not None else None,
                 documents_due=due_on == case.documents_due_on,
+                no_checklist=summary is None,
                 **_case_fields(case, name),
             )
 

@@ -471,6 +471,101 @@ async def test_the_documents_due_date_moves_the_package_reminder(
     assert [i["case_id"] for i in await package_reminders(client)] == [early["id"]]
 
 
+async def test_the_documents_due_date_reminds_without_a_checklist(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog 2.17 (decisions.md → «Ответы визовика (2026-11-26)»): the day agreed with
+    the client for the documents reminds even when the case has no checklist, only with
+    no count of what is missing. Without that day such a case stays quiet; once the
+    checklist has items, the usual reminder with its count takes over."""
+    anna = await as_specialist(client, make_user, owner_engine)
+    codes = await countries(client)
+    # Germany has no checklist. The documents are due in five days, the submission later.
+    due = await open_case(client, "DE", submission_on=day(21))
+    await documents_due(client, due, day(5))
+    # The submission in two days and no day for the documents: nothing to remind of.
+    quiet = await open_case(client, "DE", submission_on=day(2))
+    # The documents were due two days ago; no submission date yet.
+    late = await open_case(client, "DE")
+    await documents_due(client, late, day(-2))
+    # The slot came sooner than the day named for the documents: the submission rules.
+    sooner = await open_case(client, "DE", submission_on=day(3))
+    await documents_due(client, sooner, day(20))
+
+    found = {i["case_id"]: i for i in await package_reminders(client)}
+    assert set(found) == {due["id"], late["id"], sooner["id"]}
+    item = found[due["id"]]
+    assert (item["due_on"], item["days_left"], item["documents_due"]) == (day(5), 5, True)
+    assert (item["missing"], item["no_checklist"]) == (None, True)
+    assert item["key"] == f"package:{due['id']}:{day(-2)}"
+    overdue = found[late["id"]]
+    assert (overdue["due_on"], overdue["days_left"], overdue["documents_due"]) == (
+        day(-2),
+        -2,
+        True,
+    )
+    assert (overdue["missing"], overdue["no_checklist"]) == (None, True)
+    slot = found[sooner["id"]]
+    assert (slot["due_on"], slot["documents_due"], slot["no_checklist"]) == (day(3), False, True)
+    # In the client's card too.
+    assert len(await package_reminders(client, contact_id=due["contact_id"])) == 1
+    assert await package_reminders(client, contact_id=quiet["contact_id"]) == []
+
+    # A result ends the overdue one.
+    decided = await client.patch(
+        f"/api/cases/{late['id']}", json={"outcome": "refusal", "decided_on": day(0)}
+    )
+    assert decided.status_code == 200, decided.text
+    assert {i["case_id"] for i in await package_reminders(client)} == {due["id"], sooner["id"]}
+
+    # «Готово» hides it until its next day: the day before the documents are due.
+    done = await client.post("/api/reminders/dismiss", json={"key": item["key"]})
+    assert done.status_code == 204
+    assert {i["case_id"] for i in await package_reminders(client)} == {sooner["id"]}
+    await documents_due(client, due, day(1))
+    item = {i["case_id"]: i for i in await package_reminders(client)}[due["id"]]
+    assert (item["key"], item["no_checklist"]) == (f"package:{due['id']}:{day(0)}", True)
+
+    # Another workspace does not see it.
+    await as_specialist(client, make_user, owner_engine, "boris@example.com")
+    assert await package_reminders(client) == []
+
+    # An employee sees only the cases given to them, and only with the module.
+    client.cookies.clear()
+    await make_user("olga@example.com", "employee", tenant_id=anna)
+    await run(
+        owner_engine,
+        "UPDATE users SET modules = '{clients,cases,tasks,package_check}' "
+        "WHERE email = 'olga@example.com'",
+    )
+    await give_cases(owner_engine, "olga@example.com", due["id"])
+    await login(client, "olga@example.com")
+    assert [i["case_id"] for i in await package_reminders(client)] == [due["id"]]
+    await run(
+        owner_engine,
+        "UPDATE users SET modules = '{clients,cases,tasks}' WHERE email = 'olga@example.com'",
+    )
+    assert await package_reminders(client) == []
+
+    # Without the module in the workspace there is no day for the documents to remind of.
+    await relogin(client, "anna@example.com")
+    await run(
+        owner_engine,
+        "UPDATE tenants SET modules = array_remove(modules, 'package_check') WHERE id = :t",
+        t=anna,
+    )
+    assert await package_reminders(client) == []
+    await turn_on(owner_engine, anna)
+
+    # The checklist gets an item: the usual reminder with its count, and the case without
+    # a day for the documents now counts from its submission like any other.
+    await own(client, codes["DE"], name="Анкета")
+    found = {i["case_id"]: i for i in await package_reminders(client)}
+    assert set(found) == {due["id"], sooner["id"], quiet["id"]}
+    assert (found[due["id"]]["missing"], found[due["id"]]["no_checklist"]) == (1, False)
+    assert (found[quiet["id"]]["missing"], found[quiet["id"]]["no_checklist"]) == (1, False)
+
+
 async def test_upcoming_submissions_show_package_readiness(
     client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
