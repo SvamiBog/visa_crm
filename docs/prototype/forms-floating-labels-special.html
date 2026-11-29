@@ -1,0 +1,1321 @@
+<!doctype html>
+<!-- Mockup addition for backlog 2.19.4 «Подписи внутри полей: переход»: the special cases
+     the accepted mockup (forms-floating-labels.html, 28.11.2026) leaves open. Static HTML on
+     the app's own stylesheet; every client, file and code here is made up. For each case,
+     «Сейчас» is the app's markup on origin/main and «Будет» the new one, then its states. -->
+<html lang="ru" data-ui-theme="blue" data-width="desktop">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: подписи внутри полей, особые случаи (2.19.4)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* copied from forms-floating-labels.html (accepted 28.11.2026), without changes */
+/* NEW: goes to styles.css — everything in this block except the rules marked
+   MOCKUP ONLY. */
+/* ---- Proposal: a field with its label inside (floating label) ----------------------
+   The label sits where the text goes while the field is empty; on focus or once there
+   is a value it shrinks to the field's top edge and stays there. A list and a date
+   always show something (a value, «нет», «дд.мм.гггг»), so their label is always up.
+   The hint and the error stay under the field, as now (components/Field.tsx). */
+.ff {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ff-box {
+  position: relative;
+  display: flex;
+}
+
+.ff-box > input,
+.ff-box > select,
+.ff-box > textarea {
+  flex: 1;
+  min-width: 0;
+  height: 54px;
+  padding: 22px 12px 6px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+
+.ff-box > textarea {
+  height: auto;
+  min-height: 104px;
+  padding-top: 26px;
+  resize: vertical;
+}
+
+.ff-box > label {
+  position: absolute;
+  top: 17px;
+  left: 13px;
+  right: 13px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--c-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ff-box > label {
+    transition:
+      top 160ms var(--ease-out),
+      font-size 160ms var(--ease-out),
+      line-height 160ms var(--ease-out),
+      color 160ms var(--ease-out);
+  }
+}
+
+/* Up: focus, a value, the browser's autofill, a list, a date or a month. Each sign is a
+   rule of its own: a browser that does not know one selector of a list drops the whole
+   rule (old Safari knows only :-webkit-autofill), and the label would lie on the text. */
+.ff-box:focus-within > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> :is(input, textarea):not(:placeholder-shown)) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> input:autofill) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> input:-webkit-autofill) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:has(> :is(select, input[type="date"], input[type="month"])) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box:focus-within > label {
+  color: var(--c-primary);
+}
+
+/* An example in the field («Отель, Краков») shows only under a raised label, on focus */
+.ff-box > :is(input, textarea)::placeholder {
+  color: transparent;
+}
+
+.ff-box:focus-within > :is(input, textarea)::placeholder {
+  color: var(--c-muted);
+}
+
+/* MOCKUP ONLY, not for styles.css: shows the focused look without a real focus */
+.ff-box.is-focus > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--c-primary);
+}
+
+.ff-box.is-focus > :is(input, select, textarea) {
+  outline: 1px solid var(--c-primary);
+  outline-offset: 0;
+  border-color: var(--c-primary);
+}
+
+/* A mistake: the border and the label in red, the message under the field */
+.ff-box > [aria-invalid="true"],
+.ff-box > [aria-invalid="true"]:focus {
+  border-color: var(--c-red);
+}
+
+.ff-box:has(> [aria-invalid="true"]) > label {
+  color: var(--c-red);
+}
+
+.ff-box > :disabled {
+  background: var(--c-row);
+  color: var(--c-muted);
+  cursor: default;
+}
+
+/* The eye button of a password: the label stops before it */
+.ff-box.password-input > input {
+  padding-right: 48px;
+}
+
+.ff-box.password-input > label {
+  right: 48px;
+}
+
+/* A form grid: two rows per field (the field, its notes); every other item of the grid
+   (a checkbox, a file picker) takes two rows too, or the rows drift apart. In styles.css
+   this replaces `.form-grid > * { grid-row: span 3 }`; here it is scoped to the new
+   forms, so the «Сейчас» column keeps the current look. */
+.form-grid:has(> .ff) > * {
+  grid-row: span 2;
+}
+
+.form-grid > .ff {
+  display: grid;
+  grid-row: span 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  row-gap: 4px;
+  align-items: start;
+}
+
+/* A phone: 16px text (no zoom into the field) and a taller field */
+@media (pointer: coarse) {
+  .ff-box > input,
+  .ff-box > select,
+  .ff-box > textarea {
+    height: 56px;
+    padding-top: 24px;
+    font-size: 16px;
+  }
+
+  .ff-box > textarea {
+    height: auto;
+    padding-top: 28px;
+  }
+
+  .ff-box > label {
+    top: 16px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+}
+</style>
+<style>
+/* NEW (special cases): goes to styles.css. The special cases of backlog 2.19.4 on top of
+   the accepted block above; theme variables and the 4px scale only. The rules marked
+   MOCKUP ONLY stay here. Where a rule replaces one of styles.css, its comment says so. */
+
+/* ---- 0. Found while drawing the states: a phone's Chrome dims a disabled list with
+   opacity 0.7, and an element with opacity is painted over the label before it, so the
+   label of a disabled list fades under the list's fill. The label goes above its field,
+   and a disabled list looks like a disabled date beside it (the fill and the muted text of
+   the accepted block, no extra dimming). */
+.ff-box > label {
+  z-index: 1;
+}
+
+.ff-box > select:disabled {
+  opacity: 1;
+}
+
+/* ---- 1. Several countries in the questionnaire (pages/clients/Consultations.tsx) -----
+   The list «+ Добавить страну» is a field like any other: 54px, its label always up (it is
+   a list), so two pickers side by side line up whether one of them has countries or not.
+   The chips of the chosen countries come under the frame, the hint under them. A frame
+   that grew with its chips would make two neighbours of different heights the moment one
+   of them got a country. */
+.ff > .chips {
+  margin-top: 4px;
+}
+
+/* ---- 2. A file: a field's frame with «Выбрать» inside, at its right end ----------------
+   Import, a template, a passport's photo. Where the text goes stands the file's name, cut
+   with an ellipsis, or «Файл не выбран»: something is always shown, so the label is always
+   up, as at a list. «Выбрать» is not a .btn: as tall as the frame, it never puts a button of
+   a third height beside the fields. The file input itself is hidden (.visually-hidden); the
+   button opens it (input.click()), the field's <label for> names the button, and a press
+   anywhere on the frame opens it too. The name and the label stay in the first column, so
+   the label, positioned in that column, stops before the button. */
+.ff-box.ff-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.ff-box.ff-file > * {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.ff-file-name {
+  display: block;
+  height: 54px;
+  padding: 22px 12px 6px;
+  border: 1px solid var(--c-field-border);
+  border-right: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--c-surface);
+  line-height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ff-file-name.is-empty {
+  color: var(--c-muted);
+}
+
+.ff-box.ff-file > .ff-file-pick {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--c-field-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--c-btn);
+  color: var(--c-text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ff-box:has(> .ff-file-name) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ff-box.ff-file > .ff-file-pick:active:not(:disabled) {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ff-box.ff-file > .ff-file-pick:hover:not(:disabled) {
+    background: var(--c-primary-soft);
+    color: var(--c-primary-hover);
+  }
+}
+
+/* Focus frames the name and the button together, as a focused field is framed */
+.ff-box.ff-file:focus-within {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--c-primary);
+}
+
+.ff-box.ff-file:focus-within > :is(.ff-file-name, .ff-file-pick) {
+  border-color: var(--c-primary);
+}
+
+.ff-box.ff-file > .ff-file-pick:focus-visible {
+  outline: none;
+}
+
+.ff-box.ff-file:has(> [aria-invalid="true"]) > :is(.ff-file-name, .ff-file-pick) {
+  border-color: var(--c-red);
+}
+
+.ff-box.ff-file:has(> .ff-file-pick:disabled) {
+  cursor: default;
+}
+
+.ff-box.ff-file:has(> .ff-file-pick:disabled) > .ff-file-name {
+  background: var(--c-row);
+  color: var(--c-muted);
+}
+
+.ff-box.ff-file > .ff-file-pick:disabled {
+  color: var(--c-muted);
+  cursor: default;
+}
+
+/* MOCKUP ONLY, not for styles.css: the focused look without a real focus */
+.ff-box.ff-file.is-focus {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--c-primary);
+}
+
+.ff-box.ff-file.is-focus > :is(.ff-file-name, .ff-file-pick) {
+  border-color: var(--c-primary);
+}
+
+/* ---- 3. The code from the app: sign-in and switching two-factor login on ------------
+   An ordinary field with its label inside; only the digits are large, as now (22px, 6px
+   apart), on a 24px line that fits under the raised label. They start at the left edge,
+   under the label, not in the middle: a label at the left over digits in the middle reads
+   as two separate things. Replaces `.field .code-input`. */
+.ff-box > input.code-input {
+  font-family: var(--font-num);
+  font-size: 22px;
+  line-height: 24px;
+  letter-spacing: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The code of a new email: a short field, its label and notes as wide as its frame.
+   The max-width moves from `.code-field input` to the field. */
+.ff.code-field {
+  max-width: 200px;
+}
+
+/* ---- 4. «Сгенерировать» of a vault password: a link under the field, first in its notes.
+   Inside the frame it would leave 8 of a password's 12 characters in sight in the form's
+   226px column; beside the frame it is a button of another height. Under the field it is a
+   small action of one field, as «выбрать другого» is (`.form-grid > .field > .link-button`). */
+.ff > .field-notes > .link-button {
+  align-self: flex-start;
+  padding: 4px 0;
+}
+
+/* While the password is being made the link waits, dimmed as a waiting .btn is (a
+   .link-button has no look of its own for that yet) */
+.ff > .field-notes > .link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ---- 5. The mark of a document in a case's package (pages/clients/Package.tsx) -------
+   The list and the date are fields like the others, 14px lower than a label over a 44px
+   field; two of 140px fit one line in the card's 318px on a phone, so a marked document is
+   one line of fields there too, not two. Replaces `.package-mark .field` (160px). */
+.package-mark .ff {
+  flex: 1 1 140px;
+  max-width: 220px;
+}
+
+/* ---- 6. «Снять с очереди»: its fields are a form grid, its buttons under it — no rule of
+   its own (the accepted block covers it). */
+
+/* ---- 7. Rows of filters -------------------------------------------------------------
+   Fields line up by the top of their frames (was: by the bottom): a message under one of
+   them («По месяц» of «Аналитики») grows down and does not lift it over its neighbours. A
+   button keeps the size it has everywhere (.btn, 44px; ui-audit «one kind, one size») and
+   stands on the bottom line of the frames, so its word is on the line of the values.
+   «Сбросить фильтры» becomes a .btn, as «Фильтры» beside the search is, not a .btn-sm:
+   36px would need an 18px step, off the 4px scale. In styles.css `.filter-bar` gets
+   `align-items: start` instead of `end`; here it is scoped to the new rows. */
+.filter-bar:has(> .ff) {
+  align-items: start;
+}
+
+.filter-bar > .btn {
+  align-self: end;
+}
+
+/* A field of a toolbar («Чек-листы») keeps its width: `.ff { min-width: 0 }` must not
+   undo `.field-inline`'s, or the lists shrink to their words and drift apart */
+.ff.field-inline {
+  min-width: min(100%, 260px);
+}
+
+/* The board's «Результаты за» with own dates: the switch and the dates' frames on one
+   bottom line, the words before the switch in the middle of the switch. */
+.board-period:has(.ff) {
+  align-items: flex-end;
+}
+
+.board-period:has(.ff) > .board-period-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* A set width: a flexible one lets the pair fold into a column beside the switch.
+   Two of them fit a phone's row (348 of 358px). */
+.board-dates > .ff {
+  flex: none;
+  width: 168px;
+}
+
+/* A phone: 16px and 56px, as every field with a label inside */
+@media (pointer: coarse) {
+  .ff-file-name {
+    height: 56px;
+    padding-top: 24px;
+    font-size: 16px;
+  }
+}
+</style>
+<style>
+/* The mockup page itself (MOCKUP ONLY) */
+.mk {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  color: var(--c-text);
+}
+.mk-head p { margin: 4px 0 0; max-width: 88ch; }
+.mk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  padding: 12px 0;
+  background: var(--c-bg);
+}
+.mk-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mk-group > span { margin-right: 4px; }
+.mk-bar .btn[aria-pressed="true"] {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: var(--c-on-primary);
+}
+.mk-case { display: flex; flex-direction: column; gap: 16px; }
+.mk-case > .h2 { margin: 0; }
+.mk-case > p { margin: 0; max-width: 92ch; }
+.mk-sub { margin: 8px 0 0; }
+.mk-compare { display: grid; gap: 24px; align-items: start; }
+html[data-width="desktop"] .mk-compare {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+}
+html[data-width="desktop"] .mk-compare.mk-wide {
+  grid-template-columns: minmax(0, 992px);
+}
+html[data-width="phone"] .mk-compare {
+  grid-template-columns: repeat(auto-fit, min(100%, 390px));
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .mk { padding-inline: 12px; }
+  .mk-bar { position: static; }
+}
+.mk-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.mk-col > .mk-label { margin: 0; font-weight: 600; }
+.mk-col > .mk-label span { font-weight: 400; }
+.mk-col > .muted { margin: 0; }
+html[data-width="phone"] .mk-states { max-width: 804px; margin-inline: auto; width: 100%; }
+.mk-states .h3 { margin: 0 0 12px; }
+.mk-states .states {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px 16px;
+  align-items: start;
+}
+.mk-states .states.mk-two { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.mk-states figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mk-states figure p { margin: 0; }
+.mk-ctx { margin: 0 0 12px; }
+.mk-states figcaption { color: var(--c-muted); font-size: 12px; }
+.mk-states .narrow { max-width: 220px; }
+.mk-auth { max-width: 400px; width: 100%; }
+.mk-phone { max-width: 390px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.mk-notes ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.mk-notes .h3 { margin: 0 0 12px; }
+.eye { width: 20px; height: 20px; }
+</style>
+</head>
+<body>
+<main class="mk">
+  <header class="mk-head">
+    <h1>Подписи внутри полей: особые случаи</h1>
+    <p class="muted">Дополнение к принятому макету <code>forms-floating-labels.html</code> (28.11.2026). Семь мест, где поле стоит не в обычной форме: выбор стран с чипами, файл, код из приложения, пароль сейфа, отметка документа, снятие с очереди и ряды фильтров. В каждом случае слева или сверху то, что есть сейчас, справа или снизу то, что будет, а под ними все состояния. Данные выдуманные.</p>
+  </header>
+
+  <div class="mk-bar" role="toolbar">
+    <div class="mk-group" data-set="ui-theme">
+      <span class="muted">Тема</span>
+      <button class="btn btn-sm" type="button" data-value="blue" aria-pressed="true">Синяя</button>
+      <button class="btn btn-sm" type="button" data-value="dark" aria-pressed="false">Тёмная</button>
+      <button class="btn btn-sm" type="button" data-value="warm" aria-pressed="false">Тёплая</button>
+      <button class="btn btn-sm" type="button" data-value="minimal" aria-pressed="false">Минимал</button>
+    </div>
+    <div class="mk-group" data-set="width">
+      <span class="muted">Ширина</span>
+      <button class="btn btn-sm" type="button" data-value="phone" aria-pressed="false">Телефон</button>
+      <button class="btn btn-sm" type="button" data-value="desktop" aria-pressed="true">Компьютер</button>
+    </div>
+  </div>
+
+  <section class="card mk-notes">
+    <h2 class="h3">Коротко</h2>
+    <ul>
+      <li><strong>Страны в анкете.</strong> Список «+ Добавить страну» становится обычным полем 54 px с подписью сверху, чипы стран под ним. Подписи короче, полный вопрос уходит в подсказку.</li>
+      <li><strong>Файл.</strong> Рамка как у поля: подпись сверху, на месте текста имя файла или «Файл не выбран», справа внутри рамки «Выбрать». Стоит в ряд с полями ровно.</li>
+      <li><strong>Код из приложения.</strong> Обычное поле с подписью внутри, цифры крупные, как сейчас, но начинаются слева, под подписью.</li>
+      <li><strong>Пароль сейфа.</strong> «Сгенерировать» уходит ссылкой под поле. Тогда пароль виден целиком, а рядом с полем нет кнопки другой высоты.</li>
+      <li><strong>Отметка документа.</strong> Поля 54 px вместо подписи и поля 68 px. Список становится ниже, а на телефоне отметка и дата встают в одну строку.</li>
+      <li><strong>Снятие с очереди.</strong> Это обычная форма: поля в сетке, кнопки под ними. Своего правила не нужно.</li>
+      <li><strong>Фильтры.</strong> Поиск и кнопки над списком остаются в своём ряду, 44 px. В ряду фильтров поля выравниваются по верху рамки, а «Сбросить фильтры» (обычная кнопка 44 px) стоит по нижнему краю рамок.</li>
+    </ul>
+  </section>
+
+  <!-- ===================================================================== 1 -->
+  <section class="mk-case" aria-labelledby="c1">
+    <h2 class="h2" id="c1">1. Несколько стран в анкете</h2>
+    <p class="muted">Выбрано: список-поле 54 px с подписью сверху, чипы под рамкой, подсказка под чипами. Поле-«токены» с чипами внутри рамки росло бы в высоту, и два соседних поля разъезжались бы, как только в одном появилась страна. Сейчас разъезжаются сами списки: чипы стоят над списком и сдвигают его вниз. Так выглядит форма «Новый клиент», на карточке поля идут друг под другом.</p>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас <span class="muted">· подпись над полем, чипы между подписью и списком</span></p>
+        <div class="card form-card">
+          <h3 class="h3">Анкета</h3>
+          <div class="form-pair">
+            <div class="field">
+              <span>Родственники или друзья за границей</span>
+              <div class="chips">
+                <span class="chip st-gray chip-removable">Польша<button type="button" aria-label="Убрать Польша">×</button></span>
+                <span class="chip st-gray chip-removable">Литва<button type="button" aria-label="Убрать Литва">×</button></span>
+              </div>
+              <select aria-label="Родственники или друзья за границей"><option value="">+ Добавить страну</option><option>Германия</option><option>Италия</option></select>
+            </div>
+            <div class="field">
+              <span>Поездки в детстве по гуманитарным программам</span>
+              <select aria-label="Поездки в детстве по гуманитарным программам"><option value="">+ Добавить страну</option><option>Италия</option><option>Ирландия</option></select>
+            </div>
+          </div>
+        </div>
+        <p class="muted small">Правый список стоит выше левого: над левым два чипа.</p>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· список 54 px, чипы и подсказка под ним</span></p>
+        <div class="card form-card">
+          <h3 class="h3">Анкета</h3>
+          <div class="form-pair">
+            <div class="ff">
+              <div class="ff-box">
+                <label for="c1-n1">Близкие за границей</label><!-- key: contacts.relativesAbroad (changed, 19/24) -->
+                <select id="c1-n1" aria-describedby="c1-n1h"><option value="">+ Добавить страну</option><option>Германия</option><option>Италия</option></select><!-- key: contacts.addCountry -->
+              </div>
+              <div class="chips">
+                <span class="chip st-gray chip-removable">Польша<button type="button" aria-label="Убрать Польша">×</button></span>
+                <span class="chip st-gray chip-removable">Литва<button type="button" aria-label="Убрать Литва">×</button></span>
+              </div>
+              <div class="field-notes"><small id="c1-n1h" class="muted small">В каких странах живут родственники или друзья клиента.</small><!-- key: contacts.relativesAbroadHint (new) --></div>
+            </div>
+            <div class="ff">
+              <div class="ff-box">
+                <label for="c1-n2">Гуманитарные поездки</label><!-- key: contacts.humanitarianTrips (changed, 20/18) -->
+                <select id="c1-n2" aria-describedby="c1-n2h"><option value="">+ Добавить страну</option><option>Италия</option><option>Ирландия</option></select>
+              </div>
+              <div class="field-notes"><small id="c1-n2h" class="muted small">Поездки в детстве по гуманитарным программам.</small><!-- key: contacts.humanitarianTripsHint (new) --></div>
+            </div>
+          </div>
+        </div>
+        <p class="muted small">Списки на одной линии. Чипы и подсказки идут под ними и сдвигают только то, что ниже.</p>
+      </div>
+    </div>
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states">
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c1-s1">Гуманитарные поездки</label><select id="c1-s1" aria-describedby="c1-s1h"><option value="">+ Добавить страну</option><option>Италия</option></select></div><div class="field-notes"><small id="c1-s1h" class="muted small">Поездки в детстве по гуманитарным программам.</small></div></div>
+          <figcaption>Пусто: стран нет, под рамкой только подсказка</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c1-s2">Близкие за границей</label><select id="c1-s2" aria-describedby="c1-s2h"><option value="">+ Добавить страну</option><option>Чехия</option></select></div><div class="chips"><span class="chip st-gray chip-removable">Польша<button type="button" aria-label="Убрать Польша">×</button></span><span class="chip st-gray chip-removable">Германия<button type="button" aria-label="Убрать Германия">×</button></span><span class="chip st-gray chip-removable">Литва<button type="button" aria-label="Убрать Литва">×</button></span></div><div class="field-notes"><small id="c1-s2h" class="muted small">В каких странах живут родственники или друзья клиента.</small></div></div>
+          <figcaption>Выбраны страны: чипы под рамкой, крестик убирает страну</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box is-focus"><label for="c1-s3">Близкие за границей</label><select id="c1-s3" aria-describedby="c1-s3h"><option value="">+ Добавить страну</option><option>Чехия</option></select></div><div class="chips"><span class="chip st-gray chip-removable">Польша<button type="button" aria-label="Убрать Польша">×</button></span></div><div class="field-notes"><small id="c1-s3h" class="muted small">В каких странах живут родственники или друзья клиента.</small></div></div>
+          <figcaption>В фокусе: рамка и подпись цвета темы</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c1-s4">Близкие за границей</label><select id="c1-s4" aria-describedby="c1-s4h"><option value="">+ Добавить страну</option><option>Австрия</option></select></div><div class="chips"><span class="chip st-gray chip-removable">Польша<button type="button" aria-label="Убрать Польша">×</button></span><span class="chip st-gray chip-removable">Германия<button type="button" aria-label="Убрать Германия">×</button></span><span class="chip st-gray chip-removable">Литва<button type="button" aria-label="Убрать Литва">×</button></span><span class="chip st-gray chip-removable">Великобритания<button type="button" aria-label="Убрать Великобритания">×</button></span><span class="chip st-gray chip-removable">Нидерланды<button type="button" aria-label="Убрать Нидерланды">×</button></span><span class="chip st-gray chip-removable">Испания<button type="button" aria-label="Убрать Испания">×</button></span></div><div class="field-notes"><small id="c1-s4h" class="muted small">В каких странах живут родственники или друзья клиента.</small></div></div>
+          <figcaption>Много стран: чипы переносятся, рамка остаётся 54 px</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="ff"><div class="ff-box"><label for="c1-s5">Family or friends abroad</label><select id="c1-s5" aria-describedby="c1-s5h"><option value="">+ Add country</option><option>Austria</option></select></div><div class="chips"><span class="chip st-gray chip-removable">Bosnia and Herzegovina<button type="button" aria-label="Remove Bosnia and Herzegovina">×</button></span><span class="chip st-gray chip-removable">United Kingdom<button type="button" aria-label="Remove United Kingdom">×</button></span></div><div class="field-notes"><small id="c1-s5h" class="muted small">Countries where the client's relatives or friends live.</small></div></div>
+          <figcaption>Английский: самая длинная подпись, 24 знака, и длинное название страны</figcaption>
+        </figure>
+        <figure class="narrow">
+          <div class="ff"><div class="ff-box"><label for="c1-s6">Гуманитарные поездки</label><select id="c1-s6" aria-describedby="c1-s6h"><option value="">+ Добавить страну</option><option>Италия</option></select></div><div class="chips"><span class="chip st-gray chip-removable">Италия<button type="button" aria-label="Убрать Италия">×</button></span></div><div class="field-notes"><small id="c1-s6h" class="muted small">Поездки в детстве по гуманитарным программам.</small></div></div>
+          <figcaption>Узкая колонка, 220 px: подпись помещается целиком</figcaption>
+        </figure>
+      </div>
+      <p class="muted small mk-sub">Ошибки и недоступного состояния у этого поля нет: страну нельзя выбрать неправильно, а при сохранении анкеты поля не блокируются.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================================== 2 -->
+  <section class="mk-case" aria-labelledby="c2">
+    <h2 class="h2" id="c2">2. Выбор файла</h2>
+    <p class="muted">Выбрано: рамка как у поля, 54 px. Подпись всегда сверху, на месте текста имя файла (длинное обрезается многоточием) или «Файл не выбран», справа внутри рамки кнопка «Выбрать». Подпись над отдельной кнопкой вернула бы старый вид подписи над полем, и в ряду с полями такой блок был бы на 6 px выше их. Кнопка «+ Файл согласия» в карточке клиента и ссылка «Заменить файл» у шаблона без подписи и остаются как есть.</p>
+    <div class="mk-compare">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас <span class="muted">· поле браузера или кнопка под подписью</span></p>
+        <section class="card import-step">
+          <h2 class="h2">2. Файл от ИИ</h2>
+          <div class="form-grid import-file">
+            <div class="field"><label for="c2-o1">Файл VisaCRM</label><input id="c2-o1" type="file" accept=".xlsx" aria-describedby="c2-o1h"><div class="field-notes"><small id="c2-o1h" class="muted small">XLSX до 10 МБ и 20 000 строк. До подтверждения в картотеку ничего не попадает.</small></div></div>
+          </div>
+        </section>
+        <form class="card form-card" onsubmit="return false">
+          <h3 class="h3">Новый шаблон</h3>
+          <div class="field">
+            <span>Файл Word (.docx)</span>
+            <label class="btn btn-sm file-button">Выбрать файл<input type="file" class="visually-hidden" accept=".docx"></label>
+            <small class="muted">До 5 МБ. Документ Google сохраните так: «Файл» → «Скачать» → «Microsoft Word (.docx)».</small>
+          </div>
+          <div class="field"><label for="c2-o2">Название</label><input id="c2-o2" aria-describedby="c2-o2h"><div class="field-notes"><small id="c2-o2h" class="muted small">Так шаблон будет называться в списке.</small></div></div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm btn-p" disabled>Загрузить</button>
+            <button type="button" class="btn btn-sm">Отмена</button>
+          </div>
+        </form>
+        <div class="card form-card">
+          <h3 class="h3">Распознать паспорт</h3>
+          <label class="field"><span>Фото паспорта</span><input type="file" accept="image/*"></label>
+          <div class="field"><label for="c2-o3">Строки MRZ</label><textarea id="c2-o3" class="mono mrz-lines" rows="3" spellcheck="false"></textarea></div>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· рамка поля, «Выбрать» внутри</span></p>
+        <section class="card import-step">
+          <h2 class="h2">2. Файл от ИИ</h2>
+          <div class="form-grid import-file">
+            <div class="ff">
+              <div class="ff-box ff-file">
+                <label for="c2-n1">Файл VisaCRM</label>
+                <span class="ff-file-name is-empty" id="c2-n1v">Файл не выбран</span><!-- key: common.noFile (new) -->
+                <button type="button" class="ff-file-pick" id="c2-n1" aria-describedby="c2-n1v c2-n1h">Выбрать</button><!-- key: common.chooseFile (new) -->
+                <input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" accept=".xlsx">
+              </div>
+              <div class="field-notes"><small id="c2-n1h" class="muted small">XLSX до 10 МБ и 20 000 строк. До подтверждения в картотеку ничего не попадает.</small></div>
+            </div>
+          </div>
+        </section>
+        <form class="card form-card" onsubmit="return false">
+          <h3 class="h3">Новый шаблон</h3>
+          <div class="ff">
+            <div class="ff-box ff-file">
+              <label for="c2-n2">Файл Word (.docx)</label>
+              <span class="ff-file-name" id="c2-n2v">Спонсорское письмо.docx</span>
+              <button type="button" class="ff-file-pick" id="c2-n2" aria-describedby="c2-n2v c2-n2h">Выбрать</button>
+              <input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" accept=".docx">
+            </div>
+            <div class="field-notes"><small id="c2-n2h" class="muted small">До 5 МБ. Документ Google сохраните так: «Файл» → «Скачать» → «Microsoft Word (.docx)».</small></div>
+          </div>
+          <div class="ff"><div class="ff-box"><label for="c2-n3">Название</label><input id="c2-n3" placeholder="Спонсорское письмо" aria-describedby="c2-n3h"></div><div class="field-notes"><small id="c2-n3h" class="muted small">Так шаблон будет называться в списке.</small></div></div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm btn-p">Загрузить</button>
+            <button type="button" class="btn btn-sm">Отмена</button>
+          </div>
+        </form>
+        <div class="card form-card">
+          <h3 class="h3">Распознать паспорт</h3>
+          <div class="ff">
+            <div class="ff-box ff-file">
+              <label for="c2-n4">Фото паспорта</label>
+              <span class="ff-file-name is-empty" id="c2-n4v">Файл не выбран</span>
+              <button type="button" class="ff-file-pick" id="c2-n4" aria-describedby="c2-n4v">Выбрать</button>
+              <input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" accept="image/*">
+            </div>
+          </div>
+          <div class="ff"><div class="ff-box"><label for="c2-n5">Строки MRZ</label><textarea id="c2-n5" class="mono mrz-lines" rows="3" spellcheck="false" placeholder=" "></textarea></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states">
+        <figure>
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s1">Файл VisaCRM</label><span class="ff-file-name is-empty" id="c2-s1v">Файл не выбран</span><button type="button" class="ff-file-pick" id="c2-s1" aria-describedby="c2-s1v">Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div></div>
+          <figcaption>До выбора: «Файл не выбран» приглушённым цветом</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s2">Файл VisaCRM</label><span class="ff-file-name" id="c2-s2v">Клиенты_ноябрь.xlsx</span><button type="button" class="ff-file-pick" id="c2-s2" aria-describedby="c2-s2v">Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div></div>
+          <figcaption>После выбора: имя файла</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s3">Файл VisaCRM</label><span class="ff-file-name" id="c2-s3v" title="Анкеты_клиентов_для_переноса_в_VisaCRM_итоговая_версия_29_ноября.xlsx">Анкеты_клиентов_для_переноса_в_VisaCRM_итоговая_версия_29_ноября.xlsx</span><button type="button" class="ff-file-pick" id="c2-s3" aria-describedby="c2-s3v">Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div></div>
+          <figcaption>Длинное имя обрезается многоточием, целиком оно во всплывающей подсказке</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box ff-file is-focus"><label for="c2-s4">Фото паспорта</label><span class="ff-file-name is-empty" id="c2-s4v">Файл не выбран</span><button type="button" class="ff-file-pick" id="c2-s4" aria-describedby="c2-s4v">Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div></div>
+          <figcaption>В фокусе с клавиатуры: рамка вокруг имени и кнопки</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s5">Файл VisaCRM</label><span class="ff-file-name" id="c2-s5v">Клиенты_все_годы.xlsx</span><button type="button" class="ff-file-pick" id="c2-s5" aria-invalid="true" aria-describedby="c2-s5e c2-s5v">Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div><div class="field-notes"><small id="c2-s5e" class="field-error small">Файл больше 10 МБ. Попросите ИИ разделить его на два</small></div></div>
+          <figcaption>Ошибка: рамка и подпись красные, текст под полем</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s6">Файл VisaCRM</label><span class="ff-file-name" id="c2-s6v">Клиенты_ноябрь.xlsx</span><button type="button" class="ff-file-pick" id="c2-s6" aria-describedby="c2-s6v" disabled>Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" disabled></div></div>
+          <figcaption>Недоступно: пока идёт загрузка, другой файл не выбрать</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s7">Фото паспорта</label><span class="ff-file-name" id="c2-s7v">IMG_4071.jpg</span><button type="button" class="ff-file-pick" id="c2-s7" aria-describedby="c2-s7v" disabled>Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true" disabled></div></div>
+          <p class="muted small" role="status">Распознаём… 42%</p>
+          <figcaption>Фото паспорта читается: кнопка недоступна, ход под полем, как сейчас</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s8">Word file (.docx)</label><span class="ff-file-name is-empty" id="c2-s8v">No file chosen</span><button type="button" class="ff-file-pick" id="c2-s8" aria-describedby="c2-s8v">Choose</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div></div>
+          <figcaption>Английский</figcaption>
+        </figure>
+        <figure class="narrow">
+          <div class="ff"><div class="ff-box ff-file"><label for="c2-s9">Файл Word (.docx)</label><span class="ff-file-name" id="c2-s9v">Приглашение от компании Иванова.docx</span><button type="button" class="ff-file-pick" id="c2-s9" aria-describedby="c2-s9v">Выбрать</button><input type="file" class="visually-hidden" tabindex="-1" aria-hidden="true"></div></div>
+          <figcaption>Узкая колонка, 220 px: подпись целиком, имя обрезано</figcaption>
+        </figure>
+        <figure>
+          <div><label class="btn btn-sm file-button">+ Файл согласия<input type="file" class="visually-hidden"></label></div>
+          <figcaption>Кнопка без подписи у файлов согласия и договора: остаётся как есть</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== 3 -->
+  <section class="mk-case" aria-labelledby="c3">
+    <h2 class="h2" id="c3">3. Код из приложения</h2>
+    <p class="muted">Выбрано: обычное поле 54 px (на телефоне 56 px) с подписью внутри. Подпись ведёт себя как у всех полей, крупными остаются только цифры: 22 px, интервал 6 px, как сейчас. Цифры начинаются слева, под подписью, а не по центру: подпись слева и цифры посередине читаются как два отдельных элемента. Код при отключении двухфакторного входа, удалении кабинета и выгрузке с паролями — обычное поле, особых правил у него нет. Поле кода из письма остаётся узким, 200 px.</p>
+    <div class="mk-compare">
+      <div class="mk-col mk-auth">
+        <p class="mk-label">Сейчас <span class="muted">· вход, второй шаг</span></p>
+        <form class="card auth-card" onsubmit="return false">
+          <p class="auth-title">Код подтверждения</p>
+          <p class="muted">Откройте приложение-аутентификатор и введите 6-значный код для VisaCRM.</p>
+          <div class="field"><label for="c3-o1">Код из приложения</label><input id="c3-o1" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913"></div>
+          <button type="button" class="btn btn-p btn-block">Подтвердить</button>
+          <button type="button" class="link-button">Нет доступа к приложению? Ввести код восстановления</button>
+        </form>
+      </div>
+      <div class="mk-col mk-auth">
+        <p class="mk-label">Будет <span class="muted">· подпись внутри, цифры крупные</span></p>
+        <form class="card auth-card" onsubmit="return false">
+          <p class="auth-title">Код подтверждения</p>
+          <p class="muted">Откройте приложение-аутентификатор и введите 6-значный код для VisaCRM.</p>
+          <div class="ff"><div class="ff-box"><label for="c3-n1">Код из приложения</label><!-- key: twoFactor.code --><input id="c3-n1" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder=" " value="482913"></div></div>
+          <button type="button" class="btn btn-p btn-block">Подтвердить</button>
+          <button type="button" class="link-button">Нет доступа к приложению? Ввести код восстановления</button>
+        </form>
+      </div>
+    </div>
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states">
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c3-s1">Код из приложения</label><!-- key: twoFactor.stepCode --><input id="c3-s1" class="code-input" inputmode="numeric" maxlength="6" placeholder=" "></div></div>
+          <figcaption>Пусто (подключение двухфакторного входа): подпись на месте цифр</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box is-focus"><label for="c3-s2">Код из приложения</label><input id="c3-s2" class="code-input" inputmode="numeric" maxlength="6" placeholder=" "></div></div>
+          <figcaption>В фокусе (вход открывается сразу так): подпись наверху</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c3-s3">Код из приложения</label><input id="c3-s3" class="code-input" inputmode="numeric" maxlength="6" placeholder=" " value="482913"></div></div>
+          <figcaption>Введён код: 22 px, интервал 6 px</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c3-s4">Код из приложения</label><input id="c3-s4" class="code-input" inputmode="numeric" maxlength="6" placeholder=" " value="482913" aria-invalid="true" aria-describedby="c3-s4e"></div><div class="field-notes"><small id="c3-s4e" class="field-error small">Неверный или уже использованный код.</small></div></div>
+          <figcaption>Ошибка</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c3-s5">Код восстановления</label><input id="c3-s5" placeholder=" " value="k3m9-p2x7-w4q8"></div></div>
+          <figcaption>Код восстановления: обычное поле, цифры не крупные</figcaption>
+        </figure>
+        <figure>
+          <div class="ff code-field"><div class="ff-box"><label for="c3-s6">Код из письма</label><!-- key: settings.code (13/19) --><input id="c3-s6" inputmode="numeric" maxlength="7" placeholder=" " value="583 120"></div></div>
+          <figcaption>Код из письма при смене почты: поле 200 px, подпись до 20 знаков</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="ff code-field"><div class="ff-box"><label for="c3-s7">Code from the email</label><input id="c3-s7" inputmode="numeric" maxlength="7" placeholder=" " value="583 120"></div></div>
+          <figcaption>Английский: 19 знаков в 200 px помещаются</figcaption>
+        </figure>
+      </div>
+      <p class="muted small mk-sub">Недоступного состояния у поля кода нет: пока код не введён целиком, недоступна только кнопка «Подтвердить».</p>
+    </div>
+    <div class="card form-card">
+      <h3 class="h3">Рядом с паролем: «Настройки» → двухфакторный вход → «Выключить» <span class="muted small">(будет)</span></h3>
+      <p class="muted small">Чтобы выключить, введите пароль и код из приложения или один из кодов восстановления.</p>
+      <div class="form-grid">
+        <div class="ff"><div class="ff-box password-input"><label for="c3-p1">Текущий пароль</label><input id="c3-p1" type="password" placeholder=" " value="secretpass" autocomplete="current-password"><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false"><svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+        <div class="ff"><div class="ff-box"><label for="c3-p2">Код из приложения</label><!-- key: settings.twoFactorCode --><input id="c3-p2" placeholder=" " autocomplete="one-time-code"></div></div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-p">Выключить</button>
+        <button type="button" class="btn">Отмена</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== 4 -->
+  <section class="mk-case" aria-labelledby="c4">
+    <h2 class="h2" id="c4">4. Пароль сейфа и «Сгенерировать»</h2>
+    <p class="muted">Выбрано: «Сгенерировать» становится ссылкой под полем, первой в строке подсказки. Поле пароля занимает всю колонку, и придуманный пароль из 12 знаков виден целиком. Рядом с полем 54 px не оказывается кнопки другой высоты, а подсказка не уезжает под кнопку. Глаза у этого поля нет и не будет: пароль сейфа вводят открытым текстом, а показ пароля пишется в журнал (<code>PasswordField</code> здесь не используется).</p>
+    <div class="mk-compare">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас <span class="muted">· кнопка справа от поля</span></p>
+        <form class="card form-card vault-form" onsubmit="return false">
+          <div class="form-grid">
+            <label class="field"><span>Система</span><select><option>VFS Global Польша</option></select></label>
+            <label class="field"><span>Чья почта</span><select><option>—</option><option selected>клиента</option></select></label>
+            <label class="field"><span>Логин или email</span><input value="anna.ivanova.visa@example.test"></label>
+            <div class="field">
+              <label for="c4-o1">Пароль</label>
+              <div class="input-action"><input id="c4-o1" class="mono" autocomplete="off" spellcheck="false" value="Vq7#mR2kpT9x"><button type="button" class="btn btn-sm">Сгенерировать</button></div>
+              <small class="muted">Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small>
+            </div>
+            <label class="field"><span>Доп. идентификатор</span><input></label>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm btn-p">Сохранить</button>
+            <button type="button" class="btn btn-sm">Отмена</button>
+          </div>
+        </form>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· «Сгенерировать» ссылкой под полем</span></p>
+        <form class="card form-card vault-form" onsubmit="return false">
+          <div class="form-grid">
+            <div class="ff"><div class="ff-box"><label for="c4-n1">Система</label><select id="c4-n1"><option>VFS Global Польша</option></select></div></div>
+            <div class="ff"><div class="ff-box"><label for="c4-n2">Чья почта</label><select id="c4-n2"><option>—</option><option selected>клиента</option></select></div></div>
+            <div class="ff"><div class="ff-box"><label for="c4-n3">Логин или email</label><input id="c4-n3" placeholder=" " value="anna.ivanova.visa@example.test"></div></div>
+            <div class="ff">
+              <div class="ff-box"><label for="c4-n4">Пароль</label><!-- key: vault.password --><input id="c4-n4" class="mono" autocomplete="off" spellcheck="false" placeholder=" " value="Vq7#mR2kpT9x" aria-describedby="c4-n4h"></div>
+              <div class="field-notes"><button type="button" class="link-button">Сгенерировать</button><!-- key: vault.generate --><small id="c4-n4h" class="muted small">Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small></div>
+            </div>
+            <div class="ff"><div class="ff-box"><label for="c4-n5">Доп. идентификатор</label><input id="c4-n5" placeholder=" "></div></div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-sm btn-p">Сохранить</button>
+            <button type="button" class="btn btn-sm">Отмена</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states">
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c4-s1">Пароль</label><input id="c4-s1" class="mono" placeholder=" " aria-describedby="c4-s1h"></div><div class="field-notes"><button type="button" class="link-button">Сгенерировать</button><small id="c4-s1h" class="muted small">Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small></div></div>
+          <figcaption>Пусто: подпись на месте текста</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box is-focus"><label for="c4-s2">Пароль</label><input id="c4-s2" class="mono" placeholder=" " aria-describedby="c4-s2h"></div><div class="field-notes"><button type="button" class="link-button">Сгенерировать</button><small id="c4-s2h" class="muted small">Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small></div></div>
+          <figcaption>В фокусе</figcaption>
+        </figure>
+        <figure class="narrow">
+          <div class="ff"><div class="ff-box"><label for="c4-s3">Пароль</label><input id="c4-s3" class="mono" placeholder=" " value="Vq7#mR2kpT9x" aria-describedby="c4-s3h"></div><div class="field-notes"><button type="button" class="link-button">Сгенерировать</button><small id="c4-s3h" class="muted small">Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small></div></div>
+          <figcaption>Сгенерирован, колонка 220 px: все 12 знаков видны</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c4-s4">Новый пароль</label><!-- key: vault.newPassword --><input id="c4-s4" class="mono" placeholder=" " aria-describedby="c4-s4h"></div><div class="field-notes"><button type="button" class="link-button">Сгенерировать</button><small id="c4-s4h" class="muted small">Оставьте пустым, чтобы не менять пароль. Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small></div></div>
+          <figcaption>Правка учётной записи: «Новый пароль», пустое поле не меняет пароль</figcaption>
+        </figure>
+        <figure>
+          <div class="ff"><div class="ff-box"><label for="c4-s5">Пароль</label><input id="c4-s5" class="mono" placeholder=" " value="Vq7#mR2kpT9x" aria-describedby="c4-s5h"></div><div class="field-notes"><button type="button" class="link-button" disabled>Сгенерировать</button><small id="c4-s5h" class="muted small">Правила сайта: 12 · a–z A–Z 0–9 !@#$.</small></div></div>
+          <figcaption>Пароль придумывается: ссылка недоступна до ответа</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="ff"><div class="ff-box"><label for="c4-s6">New password</label><input id="c4-s6" class="mono" placeholder=" " aria-describedby="c4-s6h"></div><div class="field-notes"><button type="button" class="link-button">Generate</button><small id="c4-s6h" class="muted small">Leave empty to keep the current password. Site rules: 12 · a–z A–Z 0–9 !@#$.</small></div></div>
+          <figcaption>Английский</figcaption>
+        </figure>
+        <figure class="narrow">
+          <div class="ff"><div class="ff-box ff-file"><label for="c4-s7">Пароль</label><span class="ff-file-name mono" id="c4-s7v">Vq7#mR2kpT9x</span><button type="button" class="ff-file-pick" id="c4-s7" aria-describedby="c4-s7v">Сгенерировать</button></div></div>
+          <figcaption>Отклонено: кнопка внутри рамки, как у файла. В колонке 220 px от пароля видно меньше половины</figcaption>
+        </figure>
+      </div>
+      <p class="muted small mk-sub">Ошибка придумывания пароля приходит, как сейчас, в общее сообщение формы над кнопками, а не под поле.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================================== 5 -->
+  <section class="mk-case" aria-labelledby="c5">
+    <h2 class="h2" id="c5">5. Отметка документа в пакете</h2>
+    <p class="muted">Выбрано: «Документ» и «Дата документа» — обычные поля 54 px, подпись всегда сверху (список и дата). Подпись и поле сейчас занимают 68 px, теперь 54, поэтому список становится ниже, а не выше. На телефоне два поля по 140 px помещаются в одну строку карточки, и отметка «есть» с датой занимает одну строку полей вместо двух.</p>
+    <div class="mk-compare">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас <span class="muted">· подпись над списком и датой</span></p>
+        <div class="card">
+          <section class="package">
+            <div class="card-head"><h3 class="h3">Документы</h3><span class="chip st-red">Не хватает: 3</span></div>
+            <p class="muted small">Свежесть документов считается на дату подачи, 12.12.2026</p>
+            <button type="button" class="link-button" aria-expanded="true">Скрыть документы</button>
+            <ul class="package-list" id="pk-now">
+              <li class="package-item">
+                <div class="package-line"><span><strong>Загранпаспорт</strong></span><span class="chip st-green">в порядке</span></div>
+                <div class="package-mark">
+                  <label class="field"><span>Документ</span><select><option selected>есть</option><option>нет</option><option>не нужен</option></select></label>
+                  <div class="field"><label for="c5-o1">Дата документа</label><input id="c5-o1" type="date" value="2022-03-14"></div>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Справка с работы</strong></span><span class="chip st-red">просрочен</span></div>
+                <p class="muted small">не старше 30 дн. к подаче</p>
+                <div class="package-mark">
+                  <label class="field"><span>Документ</span><select><option selected>есть</option><option>нет</option><option>не нужен</option></select></label>
+                  <div class="field"><label for="c5-o2">Дата документа</label><input id="c5-o2" type="date" value="2026-10-20"></div>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Бронь отеля</strong></span><span class="chip st-red">не хватает</span></div>
+                <div class="package-mark">
+                  <label class="field"><span>Документ</span><select><option>есть</option><option selected>нет</option><option>не нужен</option></select></label>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Приглашение</strong><span class="muted small"> · по ситуации</span></span><span class="chip st-gray">не нужен</span></div>
+                <div class="package-mark">
+                  <label class="field"><span>Документ</span><select><option>есть</option><option>нет</option><option selected>не нужен</option></select></label>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Страховка</strong></span><span class="chip st-red">не хватает</span></div>
+                <div class="package-mark">
+                  <label class="field"><span>Документ</span><select><option value="" selected disabled>не отмечен</option><option>есть</option><option>нет</option><option>не нужен</option></select></label>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <p class="muted small">Высота пяти документов: <span data-measure-of="pk-now">…</span></p>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· подписи внутри</span></p>
+        <div class="card">
+          <section class="package">
+            <div class="card-head"><h3 class="h3">Документы</h3><span class="chip st-red">Не хватает: 3</span></div>
+            <p class="muted small">Свежесть документов считается на дату подачи, 12.12.2026</p>
+            <button type="button" class="link-button" aria-expanded="true">Скрыть документы</button>
+            <ul class="package-list" id="pk-new">
+              <li class="package-item">
+                <div class="package-line"><span><strong>Загранпаспорт</strong></span><span class="chip st-green">в порядке</span></div>
+                <div class="package-mark">
+                  <div class="ff"><div class="ff-box"><label for="c5-n1">Документ</label><!-- key: package.state --><select id="c5-n1"><option selected>есть</option><option>нет</option><option>не нужен</option></select></div></div>
+                  <div class="ff"><div class="ff-box"><label for="c5-n2">Дата документа</label><!-- key: package.documentDate --><input id="c5-n2" type="date" value="2022-03-14"></div></div>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Справка с работы</strong></span><span class="chip st-red">просрочен</span></div>
+                <p class="muted small">не старше 30 дн. к подаче</p>
+                <div class="package-mark">
+                  <div class="ff"><div class="ff-box"><label for="c5-n3">Документ</label><select id="c5-n3"><option selected>есть</option><option>нет</option><option>не нужен</option></select></div></div>
+                  <div class="ff"><div class="ff-box"><label for="c5-n4">Дата документа</label><input id="c5-n4" type="date" value="2026-10-20"></div></div>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Бронь отеля</strong></span><span class="chip st-red">не хватает</span></div>
+                <div class="package-mark">
+                  <div class="ff"><div class="ff-box"><label for="c5-n5">Документ</label><select id="c5-n5"><option>есть</option><option selected>нет</option><option>не нужен</option></select></div></div>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Приглашение</strong><span class="muted small"> · по ситуации</span></span><span class="chip st-gray">не нужен</span></div>
+                <div class="package-mark">
+                  <div class="ff"><div class="ff-box"><label for="c5-n6">Документ</label><select id="c5-n6"><option>есть</option><option>нет</option><option selected>не нужен</option></select></div></div>
+                </div>
+              </li>
+              <li class="package-item">
+                <div class="package-line"><span><strong>Страховка</strong></span><span class="chip st-red">не хватает</span></div>
+                <div class="package-mark">
+                  <div class="ff"><div class="ff-box"><label for="c5-n7">Документ</label><select id="c5-n7"><option value="" selected disabled>не отмечен</option><option>есть</option><option>нет</option><option>не нужен</option></select></div></div>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <p class="muted small">Высота пяти документов: <span data-measure-of="pk-new">…</span></p>
+      </div>
+    </div>
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states mk-two">
+        <figure>
+          <div class="package-mark"><div class="ff"><div class="ff-box"><label for="c5-s1">Документ</label><select id="c5-s1"><option selected>есть</option></select></div></div><div class="ff"><div class="ff-box"><label for="c5-s2">Дата документа</label><input id="c5-s2" type="date"></div></div></div>
+          <figcaption>Есть, даты нет: дата всё равно показывает подпись сверху и маску</figcaption>
+        </figure>
+        <figure>
+          <div class="package-mark"><div class="ff"><div class="ff-box"><label for="c5-s3">Документ</label><select id="c5-s3"><option selected>есть</option></select></div></div><div class="ff"><div class="ff-box is-focus"><label for="c5-s4">Дата документа</label><input id="c5-s4" type="date" value="2026-11-02"></div></div></div>
+          <figcaption>Дата в фокусе</figcaption>
+        </figure>
+        <figure>
+          <div class="package-mark"><div class="ff"><div class="ff-box"><label for="c5-s5">Документ</label><select id="c5-s5"><option selected>есть</option></select></div></div><div class="ff"><div class="ff-box"><label for="c5-s6">Дата документа</label><input id="c5-s6" type="date" value="2027-01-15" aria-invalid="true" aria-describedby="c5-s6e"></div><div class="field-notes"><small id="c5-s6e" class="field-error small">Дата документа не может быть позже сегодняшней.</small></div></div></div>
+          <figcaption>Ошибка даты: текст под датой, список рядом не сдвигается</figcaption>
+        </figure>
+        <figure>
+          <div class="package-mark"><div class="ff"><div class="ff-box"><label for="c5-s7">Документ</label><select id="c5-s7" disabled><option selected>есть</option></select></div></div><div class="ff"><div class="ff-box"><label for="c5-s8">Дата документа</label><input id="c5-s8" type="date" value="2026-11-02" disabled></div></div></div>
+          <figcaption>Отметка сохраняется: оба поля недоступны</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="package-mark"><div class="ff"><div class="ff-box"><label for="c5-s9">Document</label><select id="c5-s9"><option selected>not marked</option></select></div></div></div>
+          <figcaption>Английский</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== 6 -->
+  <section class="mk-case" aria-labelledby="c6">
+    <h2 class="h2" id="c6">6. «Снять с очереди» и «Причина»</h2>
+    <p class="muted">По коду на origin/main это не строка «поле и кнопка». Форма «Снять с очереди» в кейсе устроена как остальные короткие формы очереди: «Дата снятия» и «Причина» стоят в сетке формы, кнопки — под ними (<code>InlineForm</code> в <code>Appointment.tsx</code>). Поля становятся 54 px, кнопки остаются маленькими (<code>btn-sm</code>) и стоят под полями, поэтому кнопки другой высоты в одном ряду с полем не бывает. Своего правила не нужно. Класс <code>.inline-form</code> есть только у переименования строки справочника, а там поле без видимой подписи, оно остаётся 36 px, на телефоне 44 px.</p>
+    <div class="mk-compare">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас</p>
+        <div class="card">
+          <p class="muted small mk-ctx">В очереди с 17.10.2026, дней: 43</p>
+          <form class="form-card" onsubmit="return false">
+            <div class="form-grid">
+              <label class="field"><span>Дата снятия</span><input type="date" required value="2026-11-29"></label>
+              <label class="field"><span>Причина</span><input maxlength="500" value="Клиент передумал ехать"></label>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-sm btn-p">Снять с очереди</button>
+              <button type="button" class="btn btn-sm">Отмена</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет</p>
+        <div class="card">
+          <p class="muted small mk-ctx">В очереди с 17.10.2026, дней: 43</p>
+          <form class="form-card" onsubmit="return false">
+            <div class="form-grid">
+              <div class="ff"><div class="ff-box"><label for="c6-n1">Дата снятия</label><!-- key: queues.removedOn --><input id="c6-n1" type="date" required value="2026-11-29"></div></div>
+              <div class="ff"><div class="ff-box"><label for="c6-n2">Причина</label><!-- key: queues.removedReason --><input id="c6-n2" maxlength="500" placeholder=" " value="Клиент передумал ехать"></div></div>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-sm btn-p">Снять с очереди</button>
+              <button type="button" class="btn btn-sm">Отмена</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states mk-two">
+        <figure>
+          <div class="form-grid"><div class="ff"><div class="ff-box"><label for="c6-s1">Дата снятия</label><input id="c6-s1" type="date" value="2026-11-29"></div></div><div class="ff"><div class="ff-box"><label for="c6-s2">Причина</label><input id="c6-s2" placeholder=" "></div></div></div>
+          <figcaption>Причина не указана: подпись на месте текста</figcaption>
+        </figure>
+        <figure>
+          <div class="form-grid"><div class="ff"><div class="ff-box"><label for="c6-s3">Дата снятия</label><input id="c6-s3" type="date" value="2026-11-29"></div></div><div class="ff"><div class="ff-box is-focus"><label for="c6-s4">Причина</label><input id="c6-s4" placeholder=" "></div></div></div>
+          <figcaption>Причина в фокусе</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="form-grid"><div class="ff"><div class="ff-box"><label for="c6-s5">Taken off on</label><input id="c6-s5" type="date" value="2026-11-29"></div></div><div class="ff"><div class="ff-box"><label for="c6-s6">Reason</label><input id="c6-s6" placeholder=" " value="Changed the travel plans"></div></div></div>
+          <figcaption>Английский</figcaption>
+        </figure>
+      </div>
+      <p class="muted small mk-sub">Ошибки у полей этой формы нет: сервер может отказать только целиком, и сообщение встаёт над кнопками, как сейчас. Недоступна во время сохранения только кнопка.</p>
+    </div>
+  </section>
+
+  <!-- ===================================================================== 7 -->
+  <section class="mk-case" aria-labelledby="c7">
+    <h2 class="h2" id="c7">7. Ряды фильтров</h2>
+    <p class="muted">Поиск без подписи (44 px), «Фильтры» и «Список / Канбан» стоят в своём ряду над списком и не меняются. С полями 54 px они в одном ряду не встречаются. В ряду фильтров поля выравниваются по верху рамки, поэтому ошибка под одним полем не поднимает его над соседями. Кнопка «Сбросить фильтры» становится обычной кнопкой 44 px, как «Фильтры» рядом с поиском, и встаёт по нижнему краю рамок: её слово оказывается на одной линии со значениями в полях. Размер кнопки не меняется ради ряда, поэтому правило «один вид — один размер» не нарушается.</p>
+
+    <h3 class="h3">7.1. Клиенты → Фильтры</h3>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас</p>
+        <div class="toolbar">
+          <div class="toolbar-start">
+            <label class="field field-inline search-field"><span class="visually-hidden">Поиск</span><input type="search" placeholder="Имя, телефон, Telegram, номер в ВЦ или логин"></label>
+            <button type="button" class="btn" aria-expanded="true">Фильтры: 2</button>
+          </div>
+          <div class="view-switch" role="group" aria-label="Вид"><button type="button" class="on" aria-pressed="true">Список</button><button type="button" aria-pressed="false">Канбан</button></div>
+        </div>
+        <div class="filter-bar">
+          <label class="field"><span>Страна</span><select><option>Все</option><option selected>Польша</option></select></label>
+          <label class="field"><span>Этап</span><select><option selected>Все</option><option>Подача</option></select></label>
+          <label class="field"><span>Канал прихода</span><select><option>Все</option><option selected>Instagram</option></select></label>
+          <label class="field"><span>Регистратор</span><select><option selected>Все</option><option>Регистратор Минск</option></select></label>
+          <button type="button" class="btn btn-sm">Сбросить фильтры</button>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет</p>
+        <div class="toolbar">
+          <div class="toolbar-start">
+            <label class="field field-inline search-field"><span class="visually-hidden">Поиск</span><input type="search" placeholder="Имя, телефон, Telegram, номер в ВЦ или логин"></label>
+            <button type="button" class="btn" aria-expanded="true">Фильтры: 2</button>
+          </div>
+          <div class="view-switch" role="group" aria-label="Вид"><button type="button" class="on" aria-pressed="true">Список</button><button type="button" aria-pressed="false">Канбан</button></div>
+        </div>
+        <div class="filter-bar">
+          <div class="ff"><div class="ff-box"><label for="c7-n1">Страна</label><select id="c7-n1"><option>Все</option><option selected>Польша</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-n2">Этап</label><select id="c7-n2"><option selected>Все</option><option>Подача</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-n3">Канал прихода</label><select id="c7-n3"><option>Все</option><option selected>Instagram</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-n4">Регистратор</label><select id="c7-n4"><option selected>Все</option><option>Регистратор Минск</option></select></div></div>
+          <button type="button" class="btn">Сбросить фильтры</button><!-- key: index.reset; btn-sm → btn -->
+        </div>
+      </div>
+    </div>
+
+    <h3 class="h3">7.2. Картотека на телефоне: порядок</h3>
+    <div class="mk-compare">
+      <div class="mk-col mk-phone">
+        <p class="mk-label">Сейчас <span class="muted">· только на телефоне</span></p>
+        <div class="tabs" role="tablist" aria-label="Вкладки"><button type="button" role="tab" aria-selected="true" class="tab active">Все<span class="tab-count">312</span></button><button type="button" role="tab" aria-selected="false" class="tab">В работе<span class="tab-count">48</span></button><button type="button" role="tab" aria-selected="false" class="tab">Думают<span class="tab-count">27</span></button></div>
+        <label class="field"><span>Порядок</span><select><option>Сначала новые</option><option>По имени, от А до Я</option></select></label>
+      </div>
+      <div class="mk-col mk-phone">
+        <p class="mk-label">Будет <span class="muted">· только на телефоне</span></p>
+        <div class="tabs" role="tablist" aria-label="Вкладки"><button type="button" role="tab" aria-selected="true" class="tab active">Все<span class="tab-count">312</span></button><button type="button" role="tab" aria-selected="false" class="tab">В работе<span class="tab-count">48</span></button><button type="button" role="tab" aria-selected="false" class="tab">Думают<span class="tab-count">27</span></button></div>
+        <div class="ff"><div class="ff-box"><label for="c7-p1">Порядок</label><!-- key: index.sort.label --><select id="c7-p1"><option>Сначала новые</option><option>По имени, от А до Я</option></select></div></div>
+      </div>
+    </div>
+
+    <h3 class="h3">7.3. Журнал действий</h3>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас</p>
+        <div class="filter-bar">
+          <label class="field"><span>Кто</span><select><option>Все</option><option selected>o.petrova@example.test</option></select></label>
+          <label class="field"><span>Раздел</span><select><option>Все</option><option selected>Сейф</option></select></label>
+          <label class="field"><span>Событие</span><select><option selected>Все</option></select></label>
+          <label class="field"><span>С</span><input type="date" value="2026-11-01"></label>
+          <label class="field"><span>По</span><input type="date"></label>
+          <label class="field"><span>Порядок</span><select><option>Сначала новые</option></select></label>
+          <button type="button" class="btn btn-sm">Сбросить фильтры</button>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет</p>
+        <div class="filter-bar">
+          <div class="ff"><div class="ff-box"><label for="c7-j1">Кто</label><select id="c7-j1"><option>Все</option><option selected>o.petrova@example.test</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-j2">Раздел</label><select id="c7-j2"><option>Все</option><option selected>Сейф</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-j3">Событие</label><select id="c7-j3"><option selected>Все</option></select></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-j4">С</label><input id="c7-j4" type="date" value="2026-11-01"></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-j5">По</label><input id="c7-j5" type="date"></div></div>
+          <div class="ff"><div class="ff-box"><label for="c7-j6">Порядок</label><select id="c7-j6"><option>Сначала новые</option></select></div></div>
+          <button type="button" class="btn">Сбросить фильтры</button>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="h3">7.4. Аналитика</h3>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас <span class="muted">· с ошибкой периода «По месяц» поднимается над соседями</span></p>
+        <div class="card analytics-filters">
+          <div class="tabs" role="tablist" aria-label="Период"><button type="button" role="tab" aria-selected="false" class="tab">Этот месяц</button><button type="button" role="tab" aria-selected="false" class="tab">3 месяца</button><button type="button" role="tab" aria-selected="false" class="tab">6 месяцев</button><button type="button" role="tab" aria-selected="false" class="tab">12 месяцев</button></div>
+          <div class="filter-bar">
+            <label class="field"><span>С месяца</span><input type="month" value="2014-01"></label>
+            <div class="field"><label for="c7-a0">По месяц</label><input id="c7-a0" type="month" value="2026-11" aria-invalid="true" aria-describedby="c7-a0e"><div class="field-notes"><small id="c7-a0e" class="field-error small">Период не может быть длиннее 10 лет.</small></div></div>
+            <label class="field"><span>Страна</span><select><option>Все страны</option></select></label>
+          </div>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· рамки на одной линии, ошибка растёт вниз</span></p>
+        <div class="card analytics-filters">
+          <div class="tabs" role="tablist" aria-label="Период"><button type="button" role="tab" aria-selected="false" class="tab">Этот месяц</button><button type="button" role="tab" aria-selected="false" class="tab">3 месяца</button><button type="button" role="tab" aria-selected="false" class="tab">6 месяцев</button><button type="button" role="tab" aria-selected="false" class="tab">12 месяцев</button></div>
+          <div class="filter-bar">
+            <div class="ff"><div class="ff-box"><label for="c7-a1">С месяца</label><input id="c7-a1" type="month" value="2014-01"></div></div>
+            <div class="ff"><div class="ff-box"><label for="c7-a2">По месяц</label><input id="c7-a2" type="month" value="2026-11" aria-invalid="true" aria-describedby="c7-a2e"></div><div class="field-notes"><small id="c7-a2e" class="field-error small">Период не может быть длиннее 10 лет.</small></div></div>
+            <div class="ff"><div class="ff-box"><label for="c7-a3">Страна</label><select id="c7-a3"><option>Все страны</option></select></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="h3">7.5. Брони</h3>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас</p>
+        <div class="filter-bar"><label class="field"><span>Страна</span><select><option>Все</option><option selected>Польша</option></select></label></div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· одно поле, без особенностей</span></p>
+        <div class="filter-bar"><div class="ff"><div class="ff-box"><label for="c7-b1">Страна</label><select id="c7-b1"><option>Все</option><option selected>Польша</option></select></div></div></div>
+      </div>
+    </div>
+
+    <h3 class="h3">7.6. Чек-листы</h3>
+    <p class="muted small">Нарисовано по origin/main. Экран сейчас меняет задача 2.18, поэтому при переходе ряд берётся из её разметки, а правило остаётся тем же: поля одной высоты в строке, без кнопок.</p>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас</p>
+        <div class="toolbar">
+          <label class="field field-inline"><span>Страна визы</span><select><option>Польша</option></select></label>
+          <label class="field field-inline"><span>Страна подачи</span><select><option>Все страны подачи</option></select></label>
+          <label class="field field-inline"><span>Цель</span><select><option>Все цели</option></select></label>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет</p>
+        <div class="toolbar">
+          <div class="ff field-inline"><div class="ff-box"><label for="c7-c1">Страна визы</label><select id="c7-c1"><option>Польша</option></select></div></div>
+          <div class="ff field-inline"><div class="ff-box"><label for="c7-c2">Страна подачи</label><select id="c7-c2"><option>Все страны подачи</option></select></div></div>
+          <div class="ff field-inline"><div class="ff-box"><label for="c7-c3">Цель</label><select id="c7-c3"><option>Все цели</option></select></div></div>
+        </div>
+      </div>
+    </div>
+
+    <h3 class="h3">7.7. Доска: «Результаты за» → «Период»</h3>
+    <div class="mk-compare mk-wide">
+      <div class="mk-col">
+        <p class="mk-label">Сейчас <span class="muted">· «С» и «По» словами перед полем</span></p>
+        <div class="board-period">
+          <span class="board-period-label" id="c7-r0">Результаты за</span>
+          <div class="view-switch" role="group" aria-labelledby="c7-r0"><button type="button" aria-pressed="false">Месяц</button><button type="button" aria-pressed="false">Полгода</button><button type="button" aria-pressed="false">Год</button><button type="button" aria-pressed="false">Всё время</button><button type="button" class="on" aria-pressed="true">Период</button></div>
+          <div class="board-dates">
+            <label class="field board-date"><span>С</span><input type="date" value="2026-06-01"></label>
+            <label class="field board-date"><span>По</span><input type="date" value="2026-11-29"></label>
+          </div>
+        </div>
+      </div>
+      <div class="mk-col">
+        <p class="mk-label">Будет <span class="muted">· даты с подписью внутри, всё по нижнему краю</span></p>
+        <div class="board-period">
+          <span class="board-period-label" id="c7-r1">Результаты за</span>
+          <div class="view-switch" role="group" aria-labelledby="c7-r1"><button type="button" aria-pressed="false">Месяц</button><button type="button" aria-pressed="false">Полгода</button><button type="button" aria-pressed="false">Год</button><button type="button" aria-pressed="false">Всё время</button><button type="button" class="on" aria-pressed="true">Период</button></div>
+          <div class="board-dates">
+            <div class="ff"><div class="ff-box"><label for="c7-r2">С</label><!-- key: index.resultFrom --><input id="c7-r2" type="date" value="2026-06-01"></div></div>
+            <div class="ff"><div class="ff-box"><label for="c7-r3">По</label><!-- key: index.resultTo --><input id="c7-r3" type="date" value="2026-11-29"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mk-states">
+      <h3 class="h3">Состояния</h3>
+      <div class="states mk-two">
+        <figure>
+          <div class="filter-bar"><div class="ff"><div class="ff-box"><label for="c7-s1">Страна</label><select id="c7-s1"><option selected>Все</option></select></div></div><div class="ff"><div class="ff-box"><label for="c7-s2">Этап</label><select id="c7-s2"><option selected>Все</option></select></div></div></div>
+          <figcaption>Фильтры не выбраны: «Сбросить фильтры» нет, как сейчас</figcaption>
+        </figure>
+        <figure>
+          <div class="filter-bar"><div class="ff"><div class="ff-box is-focus"><label for="c7-s3">Страна</label><select id="c7-s3"><option selected>Польша</option></select></div></div><button type="button" class="btn">Сбросить фильтры</button></div>
+          <figcaption>Фильтр в фокусе, рядом кнопка: её низ на нижнем краю рамки</figcaption>
+        </figure>
+        <figure lang="en">
+          <div class="toolbar"><div class="ff field-inline"><div class="ff-box"><label for="c7-s4">Submission country</label><select id="c7-s4"><option>All submission countries</option></select></div></div></div>
+          <figcaption>Английский: самая длинная подпись фильтров, 18 знаков</figcaption>
+        </figure>
+      </div>
+      <p class="muted small mk-sub">Недоступных фильтров нет. Ошибка бывает только у «По месяц» в «Аналитике» (выше).</p>
+    </div>
+  </section>
+</main>
+<script>
+  // MOCKUP ONLY: the theme and width switches, the eye of a password, the measured heights
+  const measure = () =>
+    requestAnimationFrame(() =>
+      document.querySelectorAll("[data-measure-of]").forEach((out) => {
+        const el = document.getElementById(out.dataset.measureOf);
+        if (el) out.textContent = Math.round(el.getBoundingClientRect().height) + " px";
+      }),
+    );
+  document.querySelectorAll(".mk-group").forEach((group) => {
+    group.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-value]");
+      if (!button) return;
+      document.documentElement.setAttribute("data-" + group.dataset.set, button.dataset.value);
+      group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      measure();
+    });
+  });
+  document.querySelectorAll(".password-toggle").forEach((toggle) => {
+    toggle.addEventListener("click", () => {
+      const input = toggle.parentElement.querySelector("input");
+      const shown = input.type === "text";
+      input.type = shown ? "password" : "text";
+      toggle.setAttribute("aria-pressed", String(!shown));
+    });
+  });
+  window.addEventListener("resize", measure);
+  measure();
+</script>
+</body>
+</html>
