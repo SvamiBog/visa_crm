@@ -10,6 +10,7 @@ import {
   type ChecklistItem,
   type PurposeKind,
 } from "../../checklists";
+import { Field, type ControlProps } from "../../components/Field";
 import { byId, useCountries, useLocalName, type Country } from "../../reference";
 import { ErrorAlert } from "../clients/ui";
 
@@ -51,10 +52,13 @@ export function ChecklistCountrySelect({
   admin,
   value,
   onChange,
+  control,
 }: {
   admin: boolean;
   value: string;
   onChange: (id: string) => void;
+  // From a Field: its id and, with an error, the link to the message.
+  control?: ControlProps;
 }) {
   const { t } = useTranslation();
   const name = useLocalName();
@@ -73,7 +77,7 @@ export function ChecklistCountrySelect({
   );
   const listed = sorted.filter((c) => count.has(c.id));
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <select {...control} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="" disabled>
         {t("checklists.chooseCountry")}
       </option>
@@ -316,60 +320,71 @@ export function ItemForm({
   const place = item ? "booking-form" : "checklist-form";
   return (
     <form className={`form-card ${place}`} onSubmit={submit}>
-      <label className="field">
-        <span>{t("checklists.name")}</span>
-        <input
-          required
-          autoFocus
-          maxLength={200}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </label>
-      <div className="form-grid">
-        <label className="field">
-          <span>{t("checklists.need")}</span>
-          <select
-            value={required ? "required" : "conditional"}
-            onChange={(e) => setRequired(e.target.value === "required")}
-          >
-            <option value="required">{t("checklists.required")}</option>
-            <option value="conditional">{t("checklists.conditional")}</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("checklists.maxAgeLabel")}</span>
+      <Field label={t("checklists.name")}>
+        {(control) => (
           <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={365}
-            value={maxAge}
-            onChange={(e) => setMaxAge(e.target.value)}
+            {...control}
+            required
+            autoFocus
+            maxLength={200}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
           />
-          <small className="muted">{t("checklists.maxAgeHint")}</small>
-        </label>
-        <label className="field">
-          <span>{t("checklists.submission")}</span>
-          <select value={submission} onChange={(e) => setSubmission(e.target.value)}>
-            <option value="">{t("checklists.anySubmission")}</option>
-            {countries
-              .filter((c) => c.id !== countryId)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {name.country(c)}
-                </option>
-              ))}
-          </select>
-          <small className="muted">{t("checklists.submissionHint")}</small>
-        </label>
+        )}
+      </Field>
+      <div className="form-grid">
+        <Field label={t("checklists.need")}>
+          {(control) => (
+            <select
+              {...control}
+              value={required ? "required" : "conditional"}
+              onChange={(e) => setRequired(e.target.value === "required")}
+            >
+              <option value="required">{t("checklists.required")}</option>
+              <option value="conditional">{t("checklists.conditional")}</option>
+            </select>
+          )}
+        </Field>
+        <Field label={t("checklists.maxAgeLabel")} hint={t("checklists.maxAgeHint")}>
+          {(control) => (
+            <input
+              {...control}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={365}
+              value={maxAge}
+              onChange={(e) => setMaxAge(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label={t("checklists.submission")} hint={t("checklists.submissionHint")}>
+          {(control) => (
+            <select {...control} value={submission} onChange={(e) => setSubmission(e.target.value)}>
+              <option value="">{t("checklists.anySubmission")}</option>
+              {countries
+                .filter((c) => c.id !== countryId)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {name.country(c)}
+                  </option>
+                ))}
+            </select>
+          )}
+        </Field>
       </div>
       <PurposeKinds value={purposes} onChange={setPurposes} hint={t("checklists.purposesHint")} />
-      <label className="field">
-        <span>{t("checklists.note")}</span>
-        <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-        <small className="muted">{t("checklists.noteHint")}</small>
-      </label>
+      <Field label={t("checklists.note")} hint={t("checklists.noteHint")}>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={2}
+            maxLength={1000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+      </Field>
       {save.isError && <ErrorAlert error={save.error} />}
       <div className="form-actions">
         <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending || !title.trim()}>

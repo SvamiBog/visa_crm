@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Field } from "../../components/Field";
 import { formatDate } from "../../contacts";
 import {
   promptLanguage,
@@ -167,33 +168,37 @@ export function CardList({ uploadId }: { uploadId: string }) {
   return (
     <div className="import-cards">
       <div className="form-grid import-card-filters">
-        <label className="field">
-          <span>{t("import.card.search")}</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setShown(LIST_PAGE);
-            }}
-          />
-        </label>
-        <label className="field">
-          <span>{t("import.card.filter")}</span>
-          <select
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value as Filter);
-              setShown(LIST_PAGE);
-            }}
-          >
-            {FILTERS.map((f) => (
-              <option key={f} value={f}>
-                {t(`import.card.filter.${f}`, { n: counts[f] })}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("import.card.search")}>
+          {(control) => (
+            <input
+              {...control}
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setShown(LIST_PAGE);
+              }}
+            />
+          )}
+        </Field>
+        <Field label={t("import.card.filter")}>
+          {(control) => (
+            <select
+              {...control}
+              value={filter}
+              onChange={(e) => {
+                setFilter(e.target.value as Filter);
+                setShown(LIST_PAGE);
+              }}
+            >
+              {FILTERS.map((f) => (
+                <option key={f} value={f}>
+                  {t(`import.card.filter.${f}`, { n: counts[f] })}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       </div>
       {found.length === 0 && <p className="muted">{t("import.card.nothingFound")}</p>}
       <ul className="plain-list import-card-list">

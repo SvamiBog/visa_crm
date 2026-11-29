@@ -487,30 +487,36 @@ function DirectionForm({
             )}
           </Field>
         )}
-        <label className="field">
-          <span>{t("reference.colOperator")}</span>
-          <select value={operatorId} onChange={(e) => setOperatorId(e.target.value)}>
-            <option value="">{t("reference.embassy")}</option>
-            {operators.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("reference.representedBy")}</span>
-          <select value={representedId} onChange={(e) => setRepresentedId(e.target.value)}>
-            <option value="">{t("reference.notRepresented")}</option>
-            {countries
-              .filter((c) => c.id !== submission)
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {name.country(c)}
+        <Field label={t("reference.colOperator")}>
+          {(control) => (
+            <select {...control} value={operatorId} onChange={(e) => setOperatorId(e.target.value)}>
+              <option value="">{t("reference.embassy")}</option>
+              {operators.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
                 </option>
               ))}
-          </select>
-        </label>
+            </select>
+          )}
+        </Field>
+        <Field label={t("reference.representedBy")}>
+          {(control) => (
+            <select
+              {...control}
+              value={representedId}
+              onChange={(e) => setRepresentedId(e.target.value)}
+            >
+              <option value="">{t("reference.notRepresented")}</option>
+              {countries
+                .filter((c) => c.id !== submission)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {name.country(c)}
+                  </option>
+                ))}
+            </select>
+          )}
+        </Field>
       </div>
 
       {existing ? (
@@ -529,28 +535,35 @@ function DirectionForm({
           {t("directions.more")}
         </button>
         <div className="form-grid" {...more.panel}>
-          <label className="field">
-            <span>{t("reference.colIdentifier")}</span>
-            <select
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value as IdentifierType | "")}
-            >
-              <option value="">{t("reference.unknown")}</option>
-              {IDENTIFIER_TYPES.map((i) => (
-                <option key={i} value={i}>
-                  {t(`reference.identifier.${i}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>{t("reference.appealsLabel")}</span>
-            <select value={appeals} onChange={(e) => setAppeals(e.target.value as Tri)}>
-              <option value="unknown">{t("reference.unknown")}</option>
-              <option value="yes">{t("reference.appealsYes")}</option>
-              <option value="no">{t("reference.appealsNo")}</option>
-            </select>
-          </label>
+          <Field label={t("reference.colIdentifier")}>
+            {(control) => (
+              <select
+                {...control}
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value as IdentifierType | "")}
+              >
+                <option value="">{t("reference.unknown")}</option>
+                {IDENTIFIER_TYPES.map((i) => (
+                  <option key={i} value={i}>
+                    {t(`reference.identifier.${i}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label={t("reference.appealsLabel")}>
+            {(control) => (
+              <select
+                {...control}
+                value={appeals}
+                onChange={(e) => setAppeals(e.target.value as Tri)}
+              >
+                <option value="unknown">{t("reference.unknown")}</option>
+                <option value="yes">{t("reference.appealsYes")}</option>
+                <option value="no">{t("reference.appealsNo")}</option>
+              </select>
+            )}
+          </Field>
           {appeals === "yes" && (
             <Field label={t("reference.appealDaysLabel")} error={errors.at("appeal_deadline_days")}>
               {(control) => (
@@ -715,24 +728,28 @@ function CityInput({
         </div>
       )}
       {suggestions.byDirection.length > 0 && (
-        <label className="field field-inline">
-          <span>{t("directions.sameAs")}</span>
-          <select
-            value=""
-            disabled={busy}
-            onChange={(e) => {
-              const from = suggestions.byDirection.find((d) => d.destinationId === e.target.value);
-              if (from) onAdd(from.cities);
-            }}
-          >
-            <option value="" />
-            {suggestions.byDirection.map((d) => (
-              <option key={d.destinationId} value={d.destinationId}>
-                {name.country(countryById.get(d.destinationId))}: {d.cities.join(", ")}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field className="field field-inline" label={t("directions.sameAs")}>
+          {(control) => (
+            <select
+              {...control}
+              value=""
+              disabled={busy}
+              onChange={(e) => {
+                const from = suggestions.byDirection.find(
+                  (d) => d.destinationId === e.target.value,
+                );
+                if (from) onAdd(from.cities);
+              }}
+            >
+              <option value="" />
+              {suggestions.byDirection.map((d) => (
+                <option key={d.destinationId} value={d.destinationId}>
+                  {name.country(countryById.get(d.destinationId))}: {d.cities.join(", ")}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       )}
     </>
   );

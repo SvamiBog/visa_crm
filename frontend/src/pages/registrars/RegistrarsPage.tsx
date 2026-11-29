@@ -529,23 +529,30 @@ function PaymentForm({
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("registrars.methodLabel")}</span>
-          <select value={method} onChange={(e) => setMethod(e.target.value as Method)}>
-            <option value="transfer">{t("registrars.method.transfer")}</option>
-            <option value="cash">{t("registrars.method.cash")}</option>
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("registrars.purpose")}</span>
-          <select
-            value={forTalons ? "talons" : "advance"}
-            onChange={(e) => setForTalons(e.target.value === "talons")}
-          >
-            <option value="talons">{t("registrars.purposeTalons")}</option>
-            <option value="advance">{t("registrars.purposeAdvance")}</option>
-          </select>
-        </label>
+        <Field label={t("registrars.methodLabel")}>
+          {(control) => (
+            <select
+              {...control}
+              value={method}
+              onChange={(e) => setMethod(e.target.value as Method)}
+            >
+              <option value="transfer">{t("registrars.method.transfer")}</option>
+              <option value="cash">{t("registrars.method.cash")}</option>
+            </select>
+          )}
+        </Field>
+        <Field label={t("registrars.purpose")}>
+          {(control) => (
+            <select
+              {...control}
+              value={forTalons ? "talons" : "advance"}
+              onChange={(e) => setForTalons(e.target.value === "talons")}
+            >
+              <option value="talons">{t("registrars.purposeTalons")}</option>
+              <option value="advance">{t("registrars.purposeAdvance")}</option>
+            </select>
+          )}
+        </Field>
         {forTalons && (
           <Field label={t("registrars.talonsCount")} error={errors.at("talons")}>
             {(control) => (

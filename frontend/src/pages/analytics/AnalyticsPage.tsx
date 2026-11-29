@@ -493,17 +493,19 @@ export function AnalyticsPage() {
           ))}
         </div>
         <div className="filter-bar">
-        <label className="field">
-          <span>{t("analytics.from")}</span>
-          <input
-            type="month"
-            value={from}
-            onChange={(e) => {
-              setPreset("custom");
-              if (e.target.value) setFrom(e.target.value);
-            }}
-          />
-        </label>
+        <Field label={t("analytics.from")}>
+          {(control) => (
+            <input
+              {...control}
+              type="month"
+              value={from}
+              onChange={(e) => {
+                setPreset("custom");
+                if (e.target.value) setFrom(e.target.value);
+              }}
+            />
+          )}
+        </Field>
         <Field label={t("analytics.to")} error={errors.at("end")}>
           {(control) => (
             <input
@@ -517,17 +519,18 @@ export function AnalyticsPage() {
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("analytics.country")}</span>
-          <select value={country} onChange={(e) => setCountry(e.target.value)}>
-            <option value="">{t("analytics.allCountries")}</option>
-            {sortedCountries.map((c) => (
-              <option key={c.id} value={c.id}>
-                {name.country(c)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("analytics.country")}>
+          {(control) => (
+            <select {...control} value={country} onChange={(e) => setCountry(e.target.value)}>
+              <option value="">{t("analytics.allCountries")}</option>
+              {sortedCountries.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {name.country(c)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         </div>
       </div>
 

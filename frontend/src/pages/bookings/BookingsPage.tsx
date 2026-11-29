@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { apiGet } from "../../api";
 import { formatDate, type Booking, type CaseStage } from "../../contacts";
+import { Field } from "../../components/Field";
 import { SortHeader } from "../../components/SortHeader";
 import { byId, useCountries, useLocalName } from "../../reference";
 import { useSortedTable, type SortColumns } from "../../sorting";
@@ -88,17 +89,18 @@ export function BookingsPage() {
 
       {destinations.length > 1 && (
         <div className="filter-bar">
-          <label className="field">
-            <span>{t("index.country")}</span>
-            <select value={country} onChange={(e) => setCountry(e.target.value)}>
-              <option value="">{t("index.any")}</option>
-              {destinations.map((id) => (
-                <option key={id} value={id}>
-                  {name.country(countryById.get(id))}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("index.country")}>
+            {(control) => (
+              <select {...control} value={country} onChange={(e) => setCountry(e.target.value)}>
+                <option value="">{t("index.any")}</option>
+                {destinations.map((id) => (
+                  <option key={id} value={id}>
+                    {name.country(countryById.get(id))}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
         </div>
       )}
 

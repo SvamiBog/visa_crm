@@ -309,16 +309,22 @@ export function VaultEntryForm({
   return (
     <form ref={errors.form} className="form-card vault-form" onSubmit={submit}>
       <div className="form-grid">
-        <label className="field">
-          <span>{t("vault.system")}</span>
-          <select required value={chosen} onChange={(e) => setSystemId(e.target.value)}>
-            {choices.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("vault.system")}>
+          {(control) => (
+            <select
+              {...control}
+              required
+              value={chosen}
+              onChange={(e) => setSystemId(e.target.value)}
+            >
+              {choices.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         {contactId !== null && cases.length > 0 && (
           <Field label={t("vault.case")} error={errors.at("case_id")}>
             {(control) => (
@@ -333,36 +339,45 @@ export function VaultEntryForm({
             )}
           </Field>
         )}
-        <label className="field">
-          <span>{t("queues.ownerLabel")}</span>
-          <select value={owner} onChange={(e) => setOwner(e.target.value as EmailOwner | "")}>
-            <option value="">—</option>
-            {EMAIL_OWNERS.map((o) => (
-              <option key={o} value={o}>
-                {t(`queues.owner.${o}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("vault.login")}</span>
-          <input
-            required
-            maxLength={320}
-            autoComplete="off"
-            spellCheck={false}
-            list={onBackup ? listId : undefined}
-            value={login}
-            onChange={(e) => setLogin(e.target.value)}
-          />
-          {onBackup && (
-            <datalist id={listId}>
-              {mailboxes.map((m) => (
-                <option key={m.id} value={m.login} />
+        <Field label={t("queues.ownerLabel")}>
+          {(control) => (
+            <select
+              {...control}
+              value={owner}
+              onChange={(e) => setOwner(e.target.value as EmailOwner | "")}
+            >
+              <option value="">—</option>
+              {EMAIL_OWNERS.map((o) => (
+                <option key={o} value={o}>
+                  {t(`queues.owner.${o}`)}
+                </option>
               ))}
-            </datalist>
+            </select>
           )}
-        </label>
+        </Field>
+        <Field label={t("vault.login")}>
+          {(control) => (
+            <>
+              <input
+                {...control}
+                required
+                maxLength={320}
+                autoComplete="off"
+                spellCheck={false}
+                list={onBackup ? listId : undefined}
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
+              />
+              {onBackup && (
+                <datalist id={listId}>
+                  {mailboxes.map((m) => (
+                    <option key={m.id} value={m.login} />
+                  ))}
+                </datalist>
+              )}
+            </>
+          )}
+        </Field>
         <div className="field">
           <label htmlFor={passwordId}>
             {t(entry?.has_password ? "vault.newPassword" : "vault.password")}
@@ -395,19 +410,32 @@ export function VaultEntryForm({
             {system && t("vault.rules", { rules: rulesSummary(system) })}
           </small>
         </div>
-        <label className="field">
-          <span>{t("vault.extraId")}</span>
-          <input maxLength={100} value={extraId} onChange={(e) => setExtraId(e.target.value)} />
-        </label>
+        <Field label={t("vault.extraId")}>
+          {(control) => (
+            <input
+              {...control}
+              maxLength={100}
+              value={extraId}
+              onChange={(e) => setExtraId(e.target.value)}
+            />
+          )}
+        </Field>
       </div>
       <label className="checkbox">
         <input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} />
         <span>{t("vault.createdManuallyLabel")}</span>
       </label>
-      <label className="field">
-        <span>{t("vault.note")}</span>
-        <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
+      <Field label={t("vault.note")}>
+        {(control) => (
+          <textarea
+            {...control}
+            rows={2}
+            maxLength={1000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+      </Field>
       {general ? <ErrorAlert error={general} /> : null}
       <div className="form-actions">
         <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending || !chosen}>

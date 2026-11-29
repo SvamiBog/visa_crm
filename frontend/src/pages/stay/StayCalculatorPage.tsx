@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Field } from "../../components/Field";
 import { calculateStay, type TripDraft } from "../../stay";
 import { deferDelete, flushPending } from "../../undo";
 import { ErrorAlert } from "../clients/ui";
@@ -77,30 +78,36 @@ export function StayCalculatorPage() {
             {rows.map((row, i) => (
               <div key={row.key} className="stay-trip">
                 <div className="stay-row">
-                  <label className="field">
-                    <span>{t("stay.country")}</span>
-                    <CountrySelect
-                      value={row.country_id}
-                      onChange={(id) => change(row.key, { country_id: id })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>{t("stay.entry")}</span>
-                    <input
-                      type="date"
-                      value={row.entered_on}
-                      onChange={(e) => change(row.key, { entered_on: e.target.value })}
-                    />
-                  </label>
-                  <label className="field">
-                    <span>{t("stay.exit")}</span>
-                    <input
-                      type="date"
-                      min={row.entered_on || undefined}
-                      value={row.left_on ?? ""}
-                      onChange={(e) => change(row.key, { left_on: e.target.value || null })}
-                    />
-                  </label>
+                  <Field label={t("stay.country")}>
+                    {(control) => (
+                      <CountrySelect
+                        control={control}
+                        value={row.country_id}
+                        onChange={(id) => change(row.key, { country_id: id })}
+                      />
+                    )}
+                  </Field>
+                  <Field label={t("stay.entry")}>
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="date"
+                        value={row.entered_on}
+                        onChange={(e) => change(row.key, { entered_on: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                  <Field label={t("stay.exit")}>
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="date"
+                        min={row.entered_on || undefined}
+                        value={row.left_on ?? ""}
+                        onChange={(e) => change(row.key, { left_on: e.target.value || null })}
+                      />
+                    )}
+                  </Field>
                   {rows.length > 1 && (
                     <button
                       type="button"

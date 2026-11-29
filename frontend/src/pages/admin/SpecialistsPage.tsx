@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { apiGet, apiPatch, apiPost, errorCode } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Field, useFieldErrors } from "../../components/Field";
+import { Field, useFieldErrors, type ControlProps } from "../../components/Field";
 import { IssuedPasswordCard, type IssuedPassword } from "../../components/IssuedPasswordCard";
 import { ModulePicker, useModules } from "../../components/ModulePicker";
 import { SubscriptionChip } from "../../components/Subscription";
@@ -335,10 +335,11 @@ function NewSpecialistForm({
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("admin.colCurrency")}</span>
-          <CurrencySelect value={currency} onChange={setCurrency} />
-        </label>
+        <Field label={t("admin.colCurrency")}>
+          {(control) => (
+            <CurrencySelect control={control} value={currency} onChange={setCurrency} />
+          )}
+        </Field>
         <TaxField value={taxRate} onChange={setTaxRate} error={errors.at("tax_rate")} />
       </div>
       <p className="muted small">{t("admin.newSpecialistHint")}</p>
@@ -359,9 +360,18 @@ function NewSpecialistForm({
   );
 }
 
-function CurrencySelect({ value, onChange }: { value: Currency; onChange: (c: Currency) => void }) {
+function CurrencySelect({
+  value,
+  onChange,
+  control,
+}: {
+  value: Currency;
+  onChange: (c: Currency) => void;
+  // From a Field: its id and, with an error, the link to the message.
+  control?: ControlProps;
+}) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value as Currency)}>
+    <select {...control} value={value} onChange={(e) => onChange(e.target.value as Currency)}>
       {CURRENCIES.map((c) => (
         <option key={c} value={c}>
           {c}

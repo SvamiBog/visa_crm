@@ -86,17 +86,19 @@ function ChecklistsTab() {
   return (
     <>
       <div className="toolbar">
-        <label className="field field-inline">
-          <span>{t("checklists.country")}</span>
-          <ChecklistCountrySelect
-            admin
-            value={countryId}
-            onChange={(id) => {
-              setCountryId(id);
-              setAdding(false);
-            }}
-          />
-        </label>
+        <Field className="field field-inline" label={t("checklists.country")}>
+          {(control) => (
+            <ChecklistCountrySelect
+              control={control}
+              admin
+              value={countryId}
+              onChange={(id) => {
+                setCountryId(id);
+                setAdding(false);
+              }}
+            />
+          )}
+        </Field>
         {countryId && !adding && (
           <button type="button" className="btn btn-p" onClick={() => setAdding(true)}>
             {t("checklists.add")}
