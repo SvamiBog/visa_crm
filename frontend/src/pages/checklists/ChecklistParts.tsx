@@ -230,6 +230,39 @@ export function ChecklistItems({
   );
 }
 
+/** The purpose kinds an item (or a whole pasted list) is for; none ticked: any purpose. */
+export function PurposeKinds({
+  value,
+  onChange,
+  hint,
+}: {
+  value: PurposeKind[];
+  onChange: (kinds: PurposeKind[]) => void;
+  hint: string;
+}) {
+  const { t } = useTranslation();
+  const toggle = (kind: PurposeKind, on: boolean) =>
+    onChange(on ? [...value, kind] : value.filter((k) => k !== kind));
+  return (
+    <fieldset className="module-block checklist-purposes">
+      <legend>{t("checklists.purposes")}</legend>
+      <div className="checklist-kinds">
+        {PURPOSE_KINDS.map((kind) => (
+          <label key={kind} className="checkbox">
+            <input
+              type="checkbox"
+              checked={value.includes(kind)}
+              onChange={(e) => toggle(kind, e.target.checked)}
+            />
+            <span>{t(`purposeKind.${kind}`)}</span>
+          </label>
+        ))}
+      </div>
+      <small className="muted">{hint}</small>
+    </fieldset>
+  );
+}
+
 /** A new item at the end of the list, or the changes to one. */
 export function ItemForm({
   admin,
@@ -278,11 +311,11 @@ export function ItemForm({
     event.preventDefault();
     save.mutate();
   };
-  const togglePurpose = (kind: PurposeKind, on: boolean) =>
-    setPurposes(on ? [...purposes, kind] : purposes.filter((k) => k !== kind));
 
+  // The new item's form opens at the top of the list, an item's own in its place.
+  const place = item ? "booking-form" : "checklist-form";
   return (
-    <form className="form-card booking-form" onSubmit={submit}>
+    <form className={`form-card ${place}`} onSubmit={submit}>
       <label className="field">
         <span>{t("checklists.name")}</span>
         <input
@@ -331,22 +364,7 @@ export function ItemForm({
           <small className="muted">{t("checklists.submissionHint")}</small>
         </label>
       </div>
-      <fieldset className="module-block checklist-purposes">
-        <legend>{t("checklists.purposes")}</legend>
-        <div className="checklist-kinds">
-          {PURPOSE_KINDS.map((kind) => (
-            <label key={kind} className="checkbox">
-              <input
-                type="checkbox"
-                checked={purposes.includes(kind)}
-                onChange={(e) => togglePurpose(kind, e.target.checked)}
-              />
-              <span>{t(`purposeKind.${kind}`)}</span>
-            </label>
-          ))}
-        </div>
-        <small className="muted">{t("checklists.purposesHint")}</small>
-      </fieldset>
+      <PurposeKinds value={purposes} onChange={setPurposes} hint={t("checklists.purposesHint")} />
       <label className="field">
         <span>{t("checklists.note")}</span>
         <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />

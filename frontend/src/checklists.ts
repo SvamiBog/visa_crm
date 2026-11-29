@@ -38,7 +38,25 @@ export type ChecklistItem = {
 };
 
 export type Checklist = { shared: ChecklistItem[]; own: ChecklistItem[] };
-export type ItemCount = { country_id: string; count: number };
+// Items in use of a country's list. The workspace also gets how many of them are the
+// specialist's own: the countries she can copy her items from (backlog 2.18).
+export type ItemCount = { country_id: string; count: number; own?: number };
+
+/** What a paste or a copy (backlog 2.18) adds — a preview — or has added. */
+export type FillResult = {
+  // The names of the items to add, in their order.
+  new: string[];
+  // The names the list already has, so they add nothing.
+  existing: string[];
+  // Items of the list that get the ticked purposes they lacked.
+  widened: string[];
+  // Lines (or copied items) that repeat an earlier one.
+  repeated: number;
+  // How many more items the list takes.
+  room: number;
+  // The items added; none in a preview.
+  added: ChecklistItem[];
+};
 
 /** Admin panel: the shared list. Workspace: the shared list and the own items. */
 export function checklistBase(admin: boolean) {
