@@ -379,6 +379,21 @@ h1 {
   white-space: nowrap;
 }
 
+/* A chip that is pressed (a city to add to a direction) is a button, which takes neither
+   the page's font nor its colours by itself: the theme's font, and an outline in the
+   chip's own colour (the minimal theme's chips have one already) instead of the
+   browser's black or white bevel. The outline keeps the chip 24px high for a finger. */
+button.chip {
+  font-family: inherit;
+  border: 1px solid currentColor;
+  cursor: pointer;
+}
+
+button.chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .st-red {
   background: var(--c-red-bg);
   color: var(--c-red);
@@ -394,8 +409,22 @@ h1 {
   color: var(--c-green);
 }
 
+/* A table wider than the screen scrolls sideways, and a shade at the edge that hides more
+   columns says so. The shades stay at the box's edges (scroll); a band of the card's
+   colour at each end of the table (local) covers that end's shade once it is reached,
+   so a table that fits shows none. Every table sits on a card (--c-surface) and paints
+   no cell of its own. The shades are 1px shorter at the top and bottom: the two kinds of
+   layer round to a sharp screen's pixels apart, and a hairline of shade showed above the
+   band. */
 .table-wrap {
   overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--c-surface) 12px, transparent) left / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--c-surface) 12px, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to right, var(--c-backdrop), transparent) left center / 12px
+      calc(100% - 2px) no-repeat scroll,
+    linear-gradient(to left, var(--c-backdrop), transparent) right center / 12px
+      calc(100% - 2px) no-repeat scroll;
 }
 
 .tbl {
@@ -633,15 +662,16 @@ h1 {
 
 /* Pressed. A phone has no hover and the browser's tap flash is off (html above), so
    every control answers the finger itself, at once; letting go fades back. Links and
-   text buttons dim like a phone's own text buttons; rows of a menu take their hover
-   fill; a figure on the home page gives way like a button. */
+   text buttons and chips that are buttons dim like a phone's own text buttons; rows of
+   a menu take their hover fill; a figure on the home page gives way like a button. */
 a:not(.btn, .kpi, .nav-a, .settings-a),
 .link-button,
 .tab,
 .disclosure-title,
 .stepper button,
 .sidebar-link,
-.bar-a {
+.bar-a,
+button.chip {
   transition: opacity 150ms var(--ease-out);
 }
 
@@ -651,7 +681,8 @@ a:not(.btn, .kpi, .nav-a, .settings-a):active,
 .disclosure-title:active,
 .stepper button:active:not(:disabled),
 .sidebar-link:active:not(:disabled),
-.bar-a:active {
+.bar-a:active,
+button.chip:active:not(:disabled) {
   opacity: 0.6;
   transition-duration: 0ms;
 }
@@ -1777,9 +1808,11 @@ a:not(.btn, .kpi, .nav-a, .settings-a):active,
   flex: 0 1 90px;
 }
 
-/* Rows inside a framed block: a gap after the hint and under the «add a row» button */
+/* A framed block's hint stands off the fields under it by the gap of `.city-block`
+   («Расчёты» and «Прайс талонов» of a registrar). */
+.module-block > p + .form-grid,
 .module-block > p + .rows-editor {
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 /* A hint under a row of fields (the fee of a consultation) stands off it */
@@ -1787,6 +1820,7 @@ a:not(.btn, .kpi, .nav-a, .settings-a):active,
   margin-top: 8px;
 }
 
+/* A gap under the «add a row» button of rows inside a framed block */
 .module-block > .rows-editor + .form-actions {
   margin: 4px 0 12px;
 }
@@ -1997,16 +2031,14 @@ html:has(.form-footer) {
 }
 
 /* The client's cases in short under the contact details: the look of `.case-list`,
-   without its gap below, as it ends the card. */
+   without its gap below, as it ends the card. Its heading is the size of the screen's
+   other h3 (the edit form's «Паспорт»). */
 .contact-cases {
   margin-top: 12px;
 }
 
 .contact-cases .h3 {
   margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--c-muted);
 }
 
 .contact-cases ol {
@@ -2024,6 +2056,13 @@ html:has(.form-footer) {
 
 .kv > span:last-child {
   text-align: right;
+}
+
+/* The label breaks between words only: on a phone a long value («в очереди · с 17 окт.…»)
+   squeezed «Лист ожидания» into «Лист / ожидани / я». Its longest word sets its least
+   width; the value still breaks anywhere. */
+.kv > span:first-child {
+  overflow-wrap: break-word;
 }
 
 /* Анкета в карточке: визы и отказы — по строке на каждую, а не одной строкой через «;» */
