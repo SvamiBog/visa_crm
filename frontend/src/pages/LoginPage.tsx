@@ -62,18 +62,20 @@ export function LoginPage() {
           <h1 className="auth-title">{t("auth.loginTitle")}</h1>
           <p className="muted">{t("auth.loginSubtitle")}</p>
 
-          <label className="field">
-            <span>{t("auth.email")}</span>
-            <input
-              type="email"
-              autoComplete="username"
-              inputMode="email"
-              required
-              autoFocus
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </label>
+          <Field label={t("auth.email")}>
+            {(control) => (
+              <input
+                {...control}
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                required
+                autoFocus
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            )}
+          </Field>
           <PasswordField
             label={t("auth.password")}
             autoComplete="current-password"

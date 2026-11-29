@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet } from "../api";
+import { Field } from "../components/Field";
 import { SortHeader } from "../components/SortHeader";
 import { useSortParam, type Sort, type SortDir } from "../sorting";
 
@@ -129,83 +130,106 @@ export function AuditPage({
 
       <div className="filter-bar">
         {admin && (
-          <label className="field">
-            <span>{t("audit.workspace")}</span>
-            <select value={filters.workspace} onChange={(e) => set({ workspace: e.target.value })}>
+          <Field label={t("audit.workspace")}>
+            {(control) => (
+              <select
+                {...control}
+                value={filters.workspace}
+                onChange={(e) => set({ workspace: e.target.value })}
+              >
+                <option value="">{t("index.any")}</option>
+                <option value="platform">{t("audit.platformOnly")}</option>
+                {(workspaces.data ?? []).map((w) => (
+                  <option key={w.tenant_id} value={w.tenant_id}>
+                    {w.name} · {w.email}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        )}
+        <Field label={t("audit.colActor")}>
+          {(control) => (
+            <select
+              {...control}
+              value={filters.actor}
+              onChange={(e) => set({ actor: e.target.value })}
+            >
               <option value="">{t("index.any")}</option>
-              <option value="platform">{t("audit.platformOnly")}</option>
-              {(workspaces.data ?? []).map((w) => (
-                <option key={w.tenant_id} value={w.tenant_id}>
-                  {w.name} · {w.email}
+              {(actors.data ?? []).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.email}
                 </option>
               ))}
             </select>
-          </label>
-        )}
-        <label className="field">
-          <span>{t("audit.colActor")}</span>
-          <select value={filters.actor} onChange={(e) => set({ actor: e.target.value })}>
-            <option value="">{t("index.any")}</option>
-            {(actors.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.email}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("audit.category")}</span>
-          <select
-            value={filters.category}
-            onChange={(e) => set({ category: e.target.value, action: "" })}
-          >
-            <option value="">{t("index.any")}</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {t(`audit.categories.${c}`, { defaultValue: c })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("audit.colAction")}</span>
-          <select value={filters.action} onChange={(e) => set({ action: e.target.value })}>
-            <option value="">{t("index.any")}</option>
-            {shownActions.map((a) => (
-              <option key={a} value={a}>
-                {t(`audit.action.${a}`, { defaultValue: a })}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("audit.from")}</span>
-          <input
-            type="date"
-            value={filters.from}
-            max={filters.to || undefined}
-            onChange={(e) => set({ from: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>{t("audit.to")}</span>
-          <input
-            type="date"
-            value={filters.to}
-            min={filters.from || undefined}
-            onChange={(e) => set({ to: e.target.value })}
-          />
-        </label>
-        <label className="field">
-          <span>{t("audit.order")}</span>
-          <select
-            value={order}
-            onChange={(e) => setSort({ key: "time", dir: e.target.value as SortDir })}
-          >
-            <option value="desc">{t("audit.newestFirst")}</option>
-            <option value="asc">{t("audit.oldestFirst")}</option>
-          </select>
-        </label>
+          )}
+        </Field>
+        <Field label={t("audit.category")}>
+          {(control) => (
+            <select
+              {...control}
+              value={filters.category}
+              onChange={(e) => set({ category: e.target.value, action: "" })}
+            >
+              <option value="">{t("index.any")}</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {t(`audit.categories.${c}`, { defaultValue: c })}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t("audit.colAction")}>
+          {(control) => (
+            <select
+              {...control}
+              value={filters.action}
+              onChange={(e) => set({ action: e.target.value })}
+            >
+              <option value="">{t("index.any")}</option>
+              {shownActions.map((a) => (
+                <option key={a} value={a}>
+                  {t(`audit.action.${a}`, { defaultValue: a })}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label={t("audit.from")}>
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={filters.from}
+              max={filters.to || undefined}
+              onChange={(e) => set({ from: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label={t("audit.to")}>
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              value={filters.to}
+              min={filters.from || undefined}
+              onChange={(e) => set({ to: e.target.value })}
+            />
+          )}
+        </Field>
+        <Field label={t("audit.order")}>
+          {(control) => (
+            <select
+              {...control}
+              value={order}
+              onChange={(e) => setSort({ key: "time", dir: e.target.value as SortDir })}
+            >
+              <option value="desc">{t("audit.newestFirst")}</option>
+              <option value="asc">{t("audit.oldestFirst")}</option>
+            </select>
+          )}
+        </Field>
         {(filtered || order !== NEWEST.dir) && (
           <button
             type="button"

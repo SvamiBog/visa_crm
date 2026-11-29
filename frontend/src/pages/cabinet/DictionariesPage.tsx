@@ -5,7 +5,13 @@ import { Link } from "react-router-dom";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, errorCode } from "../../api";
 import { PURPOSE_KINDS, type PurposeKind } from "../../checklists";
 import { useConfirm } from "../../components/ConfirmDialog";
-import { Field, invalidProps, RowError, useFieldErrors } from "../../components/Field";
+import {
+  Field,
+  invalidProps,
+  RowError,
+  useFieldErrors,
+  type ControlProps,
+} from "../../components/Field";
 import { byId, useCountries, useLocalName, type Country } from "../../reference";
 import { rulesSummary, SYSTEM_KINDS, type SystemKind, type VaultSystem } from "../../vault";
 import { ReminderSettings } from "./Attention";
@@ -321,11 +327,11 @@ function SimpleList({ name }: { name: "purposes" | "channels" }) {
           )}
         </Field>
         {withKind && (
-          <label className="field">
-            <span>{t("dict.purposeKind")}</span>
-            <KindSelect value={newKind} onChange={setNewKind} />
-            <small className="muted">{t("dict.purposeKindHint")}</small>
-          </label>
+          <Field label={t("dict.purposeKind")} hint={t("dict.purposeKindHint")}>
+            {(control) => (
+              <KindSelect control={control} value={newKind} onChange={setNewKind} />
+            )}
+          </Field>
         )}
         {addErrors.general ? <ErrorAlert error={addErrors.general} /> : null}
         <div className="form-actions">
@@ -343,15 +349,20 @@ function KindSelect({
   value,
   disabled,
   onChange,
+  control,
 }: {
   value: PurposeKind | "";
   disabled?: boolean;
   onChange: (kind: PurposeKind | "") => void;
+  // From a Field: its id, and its label names the list. In a row of the list, with no
+  // label of its own, the list is named by aria-label.
+  control?: ControlProps;
 }) {
   const { t } = useTranslation();
   return (
     <select
-      aria-label={t("dict.purposeKind")}
+      {...control}
+      aria-label={control ? undefined : t("dict.purposeKind")}
       value={value}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value as PurposeKind | "")}
@@ -500,16 +511,21 @@ function SystemForm({ system, onClose }: { system?: VaultSystem; onClose: () => 
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("dict.kindLabel")}</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as SystemKind)}>
-            {SYSTEM_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`dict.systemKind.${k}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("dict.kindLabel")}>
+          {(control) => (
+            <select
+              {...control}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as SystemKind)}
+            >
+              {SYSTEM_KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`dict.systemKind.${k}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <Field label={t("dict.siteUrl")} error={errors.at("url")}>
           {(control) => (
             <input
@@ -1270,16 +1286,21 @@ function RegistrarForm({
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("dict.kindLabel")}</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value as Registrar["kind"])}>
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`dict.kind.${k}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("dict.kindLabel")}>
+          {(control) => (
+            <select
+              {...control}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as Registrar["kind"])}
+            >
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {t(`dict.kind.${k}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <Field label={t("dict.contact")} error={errors.at("contact")}>
           {(control) => (
             <input
@@ -1306,14 +1327,15 @@ function RegistrarForm({
         <legend>{t("dict.settlements")}</legend>
         <p className="muted small">{t("dict.settlementsHint")}</p>
         <div className="form-grid">
-          <label className="field">
-            <span>{t("dict.settlementCurrency")}</span>
-            <select value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {CURRENCIES.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
+          <Field label={t("dict.settlementCurrency")}>
+            {(control) => (
+              <select {...control} value={currency} onChange={(e) => setCurrency(e.target.value)}>
+                {CURRENCIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            )}
+          </Field>
           <Field
             label={t("dict.lowBalance", { currency })}
             hint={t("dict.lowBalanceHint")}

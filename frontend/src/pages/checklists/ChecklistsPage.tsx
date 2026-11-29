@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { apiGet } from "../../api";
 import { useMe } from "../../auth";
 import { CHECKLISTS_KEY, useChecklistCounts, type Checklist } from "../../checklists";
+import { Field } from "../../components/Field";
 import { useCountries, useLocalName } from "../../reference";
 import { ErrorAlert } from "../clients/ui";
 import { CopyForm, PasteForm } from "./ChecklistFill";
@@ -93,43 +94,51 @@ export function ChecklistsPage() {
       {header}
 
       <div className="toolbar">
-        <label className="field field-inline">
-          <span>{t("checklists.country")}</span>
-          <ChecklistCountrySelect
-            admin={false}
-            value={countryId}
-            onChange={(id) => {
-              setCountryId(id);
-              close();
-            }}
-          />
-        </label>
+        <Field className="field field-inline" label={t("checklists.country")}>
+          {(control) => (
+            <ChecklistCountrySelect
+              control={control}
+              admin={false}
+              value={countryId}
+              onChange={(id) => {
+                setCountryId(id);
+                close();
+              }}
+            />
+          )}
+        </Field>
         {countryId && (
           <>
-            <label className="field field-inline">
-              <span>{t("checklists.submission")}</span>
-              <select value={submission} onChange={(e) => setSubmission(e.target.value)}>
-                <option value="">{t("checklists.anySubmissionFilter")}</option>
-                {submissions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {name.country(c)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field field-inline">
-              <span>{t("checklists.purpose")}</span>
-              <select value={purpose} onChange={(e) => setPurpose(e.target.value)}>
-                <option value="">{t("checklists.anyPurposeFilter")}</option>
-                {(purposes.data ?? [])
-                  .filter((p) => p.is_active)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
+            <Field className="field field-inline" label={t("checklists.submission")}>
+              {(control) => (
+                <select
+                  {...control}
+                  value={submission}
+                  onChange={(e) => setSubmission(e.target.value)}
+                >
+                  <option value="">{t("checklists.anySubmissionFilter")}</option>
+                  {submissions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {name.country(c)}
                     </option>
                   ))}
-              </select>
-            </label>
+                </select>
+              )}
+            </Field>
+            <Field className="field field-inline" label={t("checklists.purpose")}>
+              {(control) => (
+                <select {...control} value={purpose} onChange={(e) => setPurpose(e.target.value)}>
+                  <option value="">{t("checklists.anyPurposeFilter")}</option>
+                  {(purposes.data ?? [])
+                    .filter((p) => p.is_active)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </Field>
           </>
         )}
       </div>

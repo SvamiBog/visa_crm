@@ -388,20 +388,22 @@ function PaymentForm({ tenantId, tariff }: { tenantId: string; tariff: TariffBri
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("subscription.currency")}</span>
-          <select
-            value={currency}
-            disabled={!amount}
-            onChange={(e) => setCurrency(e.target.value as Currency)}
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("subscription.currency")}>
+          {(control) => (
+            <select
+              {...control}
+              value={currency}
+              disabled={!amount}
+              onChange={(e) => setCurrency(e.target.value as Currency)}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
         <Field label={t("subscription.note")} error={errors.at("note")}>
           {(control) => (
             <input
@@ -565,16 +567,21 @@ function TariffForm({ tariff, onDone }: { tariff: Tariff | null; onDone: () => v
             />
           )}
         </Field>
-        <label className="field">
-          <span>{t("subscription.currency")}</span>
-          <select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
-            {CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Field label={t("subscription.currency")}>
+          {(control) => (
+            <select
+              {...control}
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as Currency)}
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       </div>
       {tariff && (
         <>
