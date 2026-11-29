@@ -1,0 +1,939 @@
+<!doctype html>
+<!-- Mockup of backlog 2.18 «Быстрое наполнение своих чек-листов». Static HTML on the app's own
+     stylesheet; every list, country count and item here is made up for the mockup. The page
+     is ChecklistsPage.tsx, the forms go to ChecklistParts.tsx next to ItemForm. -->
+<html lang="ru" data-ui-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: быстрое наполнение своих чек-листов (2.18)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* NEW: goes to styles.css — a card's head whose buttons do not fit beside the heading on a
+   phone («Мои пункты»: «+ Пункт», «Вставить список», «Скопировать из другой страны»). They
+   go under the heading and start at its edge instead of hanging at the right; on a wide
+   screen the head is one line, as before. */
+.card-head-wrap {
+  flex-wrap: wrap;
+}
+
+.card-head-wrap .card-head-actions {
+  justify-content: flex-start;
+}
+
+/* NEW: goes to styles.css — what a paste or a copy will add, shown in the form before it is
+   saved: the counts, then the names. A name already in the list is muted. */
+.fill-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.fill-preview > * {
+  margin: 0;
+}
+
+.fill-preview .plain-list li {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 12px;
+}
+
+.fill-preview .plain-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.fill-preview .plain-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* «Показать все: 14» under a long preview starts at the names' edge */
+.fill-preview > .link-button {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
+/* NEW: goes to styles.css — a form opened at the top of «Мои пункты» (paste, copy and the
+   new item's form) is closed off from the list under it by a line, as the consultation
+   form is (`.consultation-form`): 12px under «Добавить» the first item read as part of
+   the form. The class replaces `booking-form` on these three forms (not on an item's own
+   edit form inside the list). */
+.checklist-form {
+  margin-bottom: 16px;
+}
+
+.checklist-form:not(:last-child) {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* NEW: goes to styles.css — replaces `.checklist-purposes { margin-bottom: 12px }`: the
+   fieldset only lives in a .form-card, whose gap already spaces it (the margin doubled the
+   space under it in ItemForm too). */
+.form-card > .checklist-purposes {
+  margin-bottom: 0;
+}
+
+/* NEW: goes to styles.css — added to `.checkbox input`: a box whose label wraps onto two
+   lines («Гости (родственники, друзья)» in a 180px column of «Для целей» at 1280px) kept
+   shrinking to 16px; the item's form has the same fault today. */
+.checkbox input {
+  flex: none;
+}
+
+/* Mockup only, not for styles.css: state captions, the wording table. */
+.mock-state {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--c-border-strong);
+}
+
+.mock-state > .mock-caption {
+  margin: 0;
+  color: var(--c-muted);
+}
+
+.mock-state > p.muted {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.mock-table td:nth-child(n + 3) {
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+<main class="content">
+<div class="page">
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="О макете">
+  <h2 class="h2 mock-caption">Макет 2.18: быстрое наполнение своих чек-листов</h2>
+  <p class="muted">Страница «Чек-листы документов». В карточке «Мои пункты» рядом с «+ Пункт» две кнопки: «Вставить список» и «Скопировать из другой страны». Обе открывают форму внутри карточки, как сейчас форма пункта; пока форма открыта, кнопки в шапке карточки скрыты, открыта только одна форма. Перед сохранением форма показывает, что добавится. На телефоне кнопки уходят под заголовок карточки и переносятся рядами.</p>
+  <p class="muted">Подписи полей и кнопки (правило 2.19.1: подпись поля не длиннее 24 знаков в обоих языках; к кнопкам правило не относится):</p>
+  <div class="table-wrap">
+    <table class="tbl mock-table">
+      <thead>
+        <tr><th>Ключ</th><th>Где</th><th>Русский</th><th>Знаков</th><th>English</th><th>Chars</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>checklists.pasteText</td><td>поле вставки</td><td>Список документов</td><td>17</td><td>Document list</td><td>13</td></tr>
+        <tr><td>checklists.purposes</td><td>отметки целей (есть)</td><td>Для целей</td><td>9</td><td>For purposes</td><td>12</td></tr>
+        <tr><td>checklists.copyFrom</td><td>поле копирования</td><td>Из страны</td><td>9</td><td>From country</td><td>12</td></tr>
+        <tr><td>checklists.paste</td><td>кнопка в шапке</td><td>Вставить список</td><td>15</td><td>Paste a list</td><td>12</td></tr>
+        <tr><td>checklists.copy</td><td>кнопка в шапке</td><td>Скопировать из другой страны</td><td>28</td><td>Copy from another country</td><td>25</td></tr>
+        <tr><td>checklists.check</td><td>кнопка формы</td><td>Проверить</td><td>9</td><td>Preview</td><td>7</td></tr>
+        <tr><td>checklists.addCount</td><td>кнопка формы</td><td>Добавить 3 пункта</td><td>17</td><td>Add 3 items</td><td>11</td></tr>
+        <tr><td>checklists.copyCount</td><td>кнопка формы</td><td>Скопировать 4 пункта</td><td>20</td><td>Copy 4 items</td><td>12</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 1">
+  <h2 class="h2 mock-caption">Состояние 1: страна ещё не выбрана (новый визовик: в production общих списков нет, своих пока тоже)</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Чек-листы документов</h1>
+      <div class="muted">Соберите свой список документов для каждой страны визы: по нему проверяется пакет клиента</div><!-- key: checklists.subtitle (new text) -->
+    </div>
+  </header>
+  <div class="toolbar">
+    <label class="field field-inline">
+      <span>Страна визы</span>
+      <select>
+        <option value="" selected disabled>Выберите страну</option>
+        <optgroup label="Без списка">
+          <option>Австрия</option>
+          <option>Германия</option>
+          <option>Испания</option>
+          <option>Италия</option>
+          <option>Польша</option>
+          <option>Франция</option>
+        </optgroup>
+      </select>
+    </label>
+  </div>
+  <p class="muted">Выберите страну визы, чтобы собрать или посмотреть её список.</p><!-- key: checklists.pickCountry (new text) -->
+  <p class="muted small">Список для новой страны быстрее собрать из готового: скопируйте его из похожей страны или вставьте из заметок, а потом поправьте отличия у пунктов. Кейсу подходят пункты по типу его цели, тип задаётся в «Справочниках» → «Цели визы».</p><!-- key: checklists.hint (new text; only the specialist sees it) -->
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 2">
+  <h2 class="h2 mock-caption">Состояние 2: Германия, своих пунктов нет, общего списка нет (карточка «Общий список» не показана)</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Чек-листы документов</h1>
+      <div class="muted">Соберите свой список документов для каждой страны визы: по нему проверяется пакет клиента</div><!-- key: checklists.subtitle -->
+    </div>
+  </header>
+  <div class="toolbar">
+    <label class="field field-inline">
+      <span>Страна визы</span>
+      <select>
+        <option value="" disabled>Выберите страну</option>
+        <optgroup label="Со списком">
+          <option>Испания · 2</option>
+          <option>Италия · 7</option>
+          <option>Франция · 6</option>
+        </optgroup>
+        <optgroup label="Без списка">
+          <option>Австрия</option>
+          <option selected>Германия</option>
+          <option>Польша</option>
+        </optgroup>
+      </select>
+    </label>
+    <label class="field field-inline">
+      <span>Страна подачи</span>
+      <select><option>Все страны подачи</option></select>
+    </label>
+    <label class="field field-inline">
+      <span>Цель</span>
+      <select><option>Все цели</option></select>
+    </label>
+  </div>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+      <div class="card-head-actions">
+        <button type="button" class="btn btn-sm">+ Пункт</button>
+        <button type="button" class="btn btn-sm">Вставить список</button><!-- key: checklists.paste -->
+        <button type="button" class="btn btn-sm">Скопировать из другой страны</button><!-- key: checklists.copy -->
+      </div>
+    </div>
+    <p class="muted small">Своих пунктов для этой страны пока нет. Добавьте пункт, вставьте готовый список или скопируйте пункты из другой страны.</p><!-- key: checklists.ownEmpty (new text) -->
+  </section>
+  <p class="muted small">Список для новой страны быстрее собрать из готового: скопируйте его из похожей страны или вставьте из заметок, а потом поправьте отличия у пунктов. Кейсу подходят пункты по типу его цели, тип задаётся в «Справочниках» → «Цели визы».</p><!-- key: checklists.hint -->
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 3">
+  <h2 class="h2 mock-caption">Состояние 3: «Вставить список», форма пустая. «Проверить» недоступна, пока в поле нет текста</h2>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s3-text">Список документов</label><!-- key: checklists.pasteText -->
+        <textarea id="s3-text" rows="8" aria-describedby="s3-text-hint" autofocus></textarea>
+        <div class="field-notes">
+          <small id="s3-text-hint" class="muted small">Каждая строка станет обязательным пунктом без срока свежести. Маркеры и номера в начале строк уберём. Остальное можно поправить у пункта.</small><!-- key: checklists.pasteHint -->
+        </div>
+      </div>
+      <fieldset class="module-block checklist-purposes">
+        <legend>Для целей</legend>
+        <div class="checklist-kinds">
+          <label class="checkbox"><input type="checkbox"><span>Туризм</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Гости (родственники, друзья)</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Деловая поездка</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Учёба</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Работа</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Культура</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Спорт</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Официальный визит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Лечение</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Транзит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Другое</span></label>
+        </div>
+        <small class="muted">Отмеченные цели получат все пункты из списка. Если ничего не отмечено, пункты нужны для любой цели.</small><!-- key: checklists.pastePurposesHint -->
+      </fieldset>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p" disabled>Проверить</button><!-- key: checklists.check -->
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+    <p class="muted small">Своих пунктов для этой страны пока нет. Добавьте пункт, вставьте готовый список или скопируйте пункты из другой страны.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 4">
+  <h2 class="h2 mock-caption">Состояние 4: вставка проверена. Три новых пункта, две строки уже есть в списке, одна строка повторяет другую, «Бронь жилья» получит цель «Гости»</h2>
+  <p class="muted">В Германии уже есть свои пункты «Медицинская страховка» (для любой цели) и «Бронь жилья» (для туризма), отмечена цель «Гости». Если изменить текст или отметки, предпросмотр пропадает и главная кнопка снова «Проверить». Новые пункты в предпросмотре без пометок; если имён больше 10, видны первые 10 и ссылка «Показать все» (состояние 6).</p>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s4-text">Список документов</label>
+        <textarea id="s4-text" rows="8" aria-describedby="s4-text-hint">1. Загранпаспорт и копия страницы с данными
+2. Фото 3,5×4,5 см
+3. Справка с места работы на фирменном бланке: должность, стаж и зарплата за последние 6 месяцев, подпись и печать
+- медицинская страховка
+- Бронь жилья
+• Фото 3,5×4,5 см</textarea>
+        <div class="field-notes">
+          <small id="s4-text-hint" class="muted small">Каждая строка станет обязательным пунктом без срока свежести. Маркеры и номера в начале строк уберём. Остальное можно поправить у пункта.</small>
+        </div>
+      </div>
+      <fieldset class="module-block checklist-purposes">
+        <legend>Для целей</legend>
+        <div class="checklist-kinds">
+          <label class="checkbox"><input type="checkbox"><span>Туризм</span></label>
+          <label class="checkbox"><input type="checkbox" checked><span>Гости (родственники, друзья)</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Деловая поездка</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Учёба</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Работа</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Культура</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Спорт</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Официальный визит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Лечение</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Транзит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Другое</span></label>
+        </div>
+        <small class="muted">Отмеченные цели получат все пункты из списка. Если ничего не отмечено, пункты нужны для любой цели.</small>
+      </fieldset>
+      <div class="fill-preview" aria-live="polite">
+        <div class="chips">
+          <span class="chip st-blue">Добавится: 3</span><!-- key: checklists.previewNew -->
+          <span class="chip st-gray">Уже есть: 2</span><!-- key: checklists.previewExisting -->
+          <span class="chip st-gray">Повторов в тексте: 1</span><!-- key: checklists.previewRepeated (only when not 0) -->
+          <span class="chip st-gray">С новыми целями: 1</span><!-- key: checklists.previewWidened (only when not 0) -->
+        </div>
+        <ul class="plain-list">
+          <li><span>Загранпаспорт и копия страницы с данными</span></li>
+          <li><span>Фото 3,5×4,5 см</span></li>
+          <li><span>Справка с места работы на фирменном бланке: должность, стаж и зарплата за последние 6 месяцев, подпись и печать</span></li>
+          <li><span class="muted">Медицинская страховка</span><span class="chip st-gray">уже есть</span></li><!-- key: checklists.alreadyThere -->
+          <li><span class="muted">Бронь жилья</span><span class="chip st-gray">уже есть</span><span class="chip st-blue">добавятся цели</span></li><!-- key: checklists.getsPurposes -->
+        </ul>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p">Добавить 3 пункта</button><!-- key: checklists.addCount (plural) -->
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+    <ul class="booking-list checklist">
+      <li class="booking-item">
+        <div class="booking-line"><strong>Медицинская страховка</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+        <p class="note-body small">Покрытие от 30 000 € на все дни поездки</p>
+        <div class="note-actions">
+          <button type="button" class="link-button">Изменить</button>
+          <button type="button" class="link-button">Выключить</button>
+          <button type="button" class="link-button" disabled>Выше</button>
+          <button type="button" class="link-button">Ниже</button>
+        </div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Бронь жилья</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-gray">для целей: Туризм</span></div>
+        <div class="note-actions">
+          <button type="button" class="link-button">Изменить</button>
+          <button type="button" class="link-button">Выключить</button>
+          <button type="button" class="link-button">Выше</button>
+          <button type="button" class="link-button" disabled>Ниже</button>
+        </div>
+      </li>
+    </ul>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 5">
+  <h2 class="h2 mock-caption">Состояние 5: в списке строка длиннее 200 знаков. Ничего не сохраняется, сообщение под полем</h2>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s5-text">Список документов</label>
+        <textarea id="s5-text" rows="8" aria-invalid="true" aria-describedby="s5-text-error s5-text-hint">Анкета, подписанная заявителем
+Фото 3,5×4,5 см
+Паспорт и копия страницы с данными
+Справка с места работы на фирменном бланке организации с указанием должности, стажа работы и размера заработной платы за последние шесть месяцев, с подписью руководителя и главного бухгалтера, печатью и датой выдачи
+Выписка со счёта</textarea>
+        <div class="field-notes">
+          <small id="s5-text-error" class="field-error small">Строка 4 длиннее 200 знаков. Сократите её, а подробности перенесите в требования пункта.</small><!-- key: errors.line_too_long (plural by the number of lines) -->
+          <small id="s5-text-hint" class="muted small">Каждая строка станет обязательным пунктом без срока свежести. Маркеры и номера в начале строк уберём. Остальное можно поправить у пункта.</small>
+        </div>
+      </div>
+      <fieldset class="module-block checklist-purposes">
+        <legend>Для целей</legend>
+        <div class="checklist-kinds">
+          <label class="checkbox"><input type="checkbox" checked><span>Туризм</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Гости (родственники, друзья)</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Деловая поездка</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Учёба</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Работа</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Культура</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Спорт</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Официальный визит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Лечение</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Транзит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Другое</span></label>
+        </div>
+        <small class="muted">Отмеченные цели получат все пункты из списка. Если ничего не отмечено, пункты нужны для любой цели.</small>
+      </fieldset>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p">Проверить</button>
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+    <p class="muted small">Своих пунктов для этой страны пока нет. Добавьте пункт, вставьте готовый список или скопируйте пункты из другой страны.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 6">
+  <h2 class="h2 mock-caption">Состояние 6: не помещается. В списке страны уже 198 своих пунктов (ниже формы, здесь не показаны), добавляется 14. «Добавить» недоступна, причина прямо над кнопками</h2>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s6-text">Список документов</label>
+        <textarea id="s6-text" rows="8" aria-describedby="s6-text-hint">1) Анкета, подписанная заявителем
+2) Фото 3,5×4,5 см
+3) Паспорт и копия страницы с данными
+4) Копии прежних шенгенских виз
+5) Медицинская страховка на все дни поездки
+6) Бронь жилья
+7) Авиабилеты туда и обратно
+8) Маршрут поездки по дням
+9) Справка с места работы
+10) Выписка со счёта
+11) Спонсорское письмо
+12) Копия паспорта спонсора
+13) Свидетельство о рождении ребёнка
+14) Согласие второго родителя на выезд</textarea>
+        <div class="field-notes">
+          <small id="s6-text-hint" class="muted small">Каждая строка станет обязательным пунктом без срока свежести. Маркеры и номера в начале строк уберём. Остальное можно поправить у пункта.</small>
+        </div>
+      </div>
+      <fieldset class="module-block checklist-purposes">
+        <legend>Для целей</legend>
+        <div class="checklist-kinds">
+          <label class="checkbox"><input type="checkbox" checked><span>Туризм</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Гости (родственники, друзья)</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Деловая поездка</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Учёба</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Работа</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Культура</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Спорт</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Официальный визит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Лечение</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Транзит</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Другое</span></label>
+        </div>
+        <small class="muted">Отмеченные цели получат все пункты из списка. Если ничего не отмечено, пункты нужны для любой цели.</small>
+      </fieldset>
+      <div class="fill-preview" aria-live="polite">
+        <div class="chips">
+          <span class="chip st-blue">Добавится: 14</span>
+        </div>
+        <ul class="plain-list">
+          <li><span>Анкета, подписанная заявителем</span></li>
+          <li><span>Фото 3,5×4,5 см</span></li>
+          <li><span>Паспорт и копия страницы с данными</span></li>
+          <li><span>Копии прежних шенгенских виз</span></li>
+          <li><span>Медицинская страховка на все дни поездки</span></li>
+          <li><span>Бронь жилья</span></li>
+          <li><span>Авиабилеты туда и обратно</span></li>
+          <li><span>Маршрут поездки по дням</span></li>
+          <li><span>Справка с места работы</span></li>
+          <li><span>Выписка со счёта</span></li>
+        </ul>
+        <button type="button" class="link-button">Показать все: 14</button><!-- key: checklists.showAll -->
+      </div>
+      <div class="alert alert-error" role="alert">В списке страны может быть не больше 200 своих пунктов: свободно ещё 2, а добавляется 14.</div><!-- key: errors.too_many_to_add {room, count}; when room is 0 — errors.too_many_items (exists) -->
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p" disabled>Добавить 14 пунктов</button>
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 7">
+  <h2 class="h2 mock-caption">Состояние 7: «Скопировать из другой страны», выбрана Франция. Предпросмотр приходит сразу после выбора, без «Проверить»</h2>
+  <p class="muted">В списке только страны, где есть свои включённые пункты, с их числом; текущей страны (Германия) в нём нет. Копируются включённые пункты со всеми полями и в том же порядке; общий список администратора не копируется.</p>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s7-from">Из страны</label><!-- key: checklists.copyFrom -->
+        <select id="s7-from" aria-describedby="s7-from-hint">
+          <option value="" disabled>Выберите страну</option>
+          <option>Испания · 2</option>
+          <option>Италия · 7</option>
+          <option selected>Франция · 6</option>
+        </select>
+        <div class="field-notes">
+          <small id="s7-from-hint" class="muted small">Скопируются ваши включённые пункты этой страны со всеми полями и в том же порядке. Её список не изменится.</small><!-- key: checklists.copyHint -->
+        </div>
+      </div>
+      <div class="fill-preview" aria-live="polite">
+        <div class="chips">
+          <span class="chip st-blue">Скопируется: 4</span><!-- key: checklists.previewCopied -->
+          <span class="chip st-gray">Уже есть: 2</span>
+        </div>
+        <ul class="plain-list">
+          <li><span>Анкета, подписанная заявителем</span></li>
+          <li><span>Фото 3,5×4,5 см</span></li>
+          <li><span class="muted">Медицинская страховка</span><span class="chip st-gray">уже есть</span></li>
+          <li><span class="muted">Бронь жилья</span><span class="chip st-gray">уже есть</span></li>
+          <li><span>Справка с места работы</span></li>
+          <li><span>Выписка со счёта</span></li>
+        </ul>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p">Скопировать 4 пункта</button><!-- key: checklists.copyCount (plural) -->
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+    <ul class="booking-list checklist">
+      <li class="booking-item">
+        <div class="booking-line"><strong>Медицинская страховка</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+        <p class="note-body small">Покрытие от 30 000 € на все дни поездки</p>
+        <div class="note-actions">
+          <button type="button" class="link-button">Изменить</button>
+          <button type="button" class="link-button">Выключить</button>
+          <button type="button" class="link-button" disabled>Выше</button>
+          <button type="button" class="link-button">Ниже</button>
+        </div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Бронь жилья</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-gray">для целей: Туризм</span></div>
+        <div class="note-actions">
+          <button type="button" class="link-button">Изменить</button>
+          <button type="button" class="link-button">Выключить</button>
+          <button type="button" class="link-button">Выше</button>
+          <button type="button" class="link-button" disabled>Ниже</button>
+        </div>
+      </li>
+    </ul>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 8">
+  <h2 class="h2 mock-caption">Состояние 8: копирование, добавлять нечего (все пункты Испании уже есть). Кнопка недоступна, причина над кнопками</h2>
+  <p class="muted">Так же во вставке: если все строки уже есть, «Добавить» недоступна со строкой «Все строки уже есть в списке, добавлять нечего». Если новых пунктов нет, но у существующих добавятся цели, кнопка доступна и называется «Добавить цели».</p>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s8-from">Из страны</label>
+        <select id="s8-from" aria-describedby="s8-from-hint">
+          <option value="" disabled>Выберите страну</option>
+          <option selected>Испания · 2</option>
+          <option>Италия · 7</option>
+          <option>Франция · 6</option>
+        </select>
+        <div class="field-notes">
+          <small id="s8-from-hint" class="muted small">Скопируются ваши включённые пункты этой страны со всеми полями и в том же порядке. Её список не изменится.</small>
+        </div>
+      </div>
+      <div class="fill-preview" aria-live="polite">
+        <div class="chips">
+          <span class="chip st-blue">Скопируется: 0</span>
+          <span class="chip st-gray">Уже есть: 2</span>
+        </div>
+        <ul class="plain-list">
+          <li><span class="muted">Медицинская страховка</span><span class="chip st-gray">уже есть</span></li>
+          <li><span class="muted">Бронь жилья</span><span class="chip st-gray">уже есть</span></li>
+        </ul>
+      </div>
+      <p class="muted">Все пункты этой страны уже есть в списке, копировать нечего.</p><!-- key: checklists.nothingToCopy; paste: checklists.nothingToAdd -->
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p" disabled>Скопировать</button><!-- key: checklists.copyNone; paste: checklists.addNone «Добавить» -->
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 9">
+  <h2 class="h2 mock-caption">Состояние 9: копирование, ошибка сервера при сохранении. Ничего не добавлено, общее сообщение над кнопками</h2>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s9-from">Из страны</label>
+        <select id="s9-from" aria-describedby="s9-from-hint">
+          <option value="" disabled>Выберите страну</option>
+          <option>Испания · 2</option>
+          <option>Италия · 7</option>
+          <option selected>Франция · 6</option>
+        </select>
+        <div class="field-notes">
+          <small id="s9-from-hint" class="muted small">Скопируются ваши включённые пункты этой страны со всеми полями и в том же порядке. Её список не изменится.</small>
+        </div>
+      </div>
+      <div class="fill-preview" aria-live="polite">
+        <div class="chips">
+          <span class="chip st-blue">Скопируется: 4</span>
+          <span class="chip st-gray">Уже есть: 2</span>
+        </div>
+        <ul class="plain-list">
+          <li><span>Анкета, подписанная заявителем</span></li>
+          <li><span>Фото 3,5×4,5 см</span></li>
+          <li><span class="muted">Медицинская страховка</span><span class="chip st-gray">уже есть</span></li>
+          <li><span class="muted">Бронь жилья</span><span class="chip st-gray">уже есть</span></li>
+          <li><span>Справка с места работы</span></li>
+          <li><span>Выписка со счёта</span></li>
+        </ul>
+      </div>
+      <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div><!-- key: errors.network (exists) -->
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p">Скопировать 4 пункта</button>
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 10">
+  <h2 class="h2 mock-caption">Состояние 10: копирование, своих пунктов в других странах нет. Вместо списка стран строка, остаётся только «Отмена»</h2>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <p class="muted">В других странах своих пунктов пока нет. Когда соберёте список для одной страны, его можно будет скопировать сюда.</p><!-- key: checklists.noCopySources -->
+      <div class="form-actions">
+        <button type="button" class="btn btn-sm">Отмена</button>
+      </div>
+    </form>
+    <p class="muted small">Своих пунктов для этой страны пока нет. Добавьте пункт, вставьте готовый список или скопируйте пункты из другой страны.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 11">
+  <h2 class="h2 mock-caption">Состояние 11: страница сотрудника. Кнопок нет, пункты только читаются; подзаголовок без призыва, подсказки внизу нет</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Чек-листы документов</h1>
+      <div class="muted">Списки документов для визы в каждую страну: по ним проверяется пакет клиента</div><!-- key: checklists.subtitleEmployee (new) -->
+    </div>
+  </header>
+  <div class="toolbar">
+    <label class="field field-inline">
+      <span>Страна визы</span>
+      <select>
+        <option value="" disabled>Выберите страну</option>
+        <optgroup label="Со списком">
+          <option selected>Германия · 5</option>
+          <option>Испания · 2</option>
+          <option>Италия · 7</option>
+          <option>Франция · 6</option>
+        </optgroup>
+        <optgroup label="Без списка">
+          <option>Австрия</option>
+          <option>Польша</option>
+        </optgroup>
+      </select>
+    </label>
+    <label class="field field-inline">
+      <span>Страна подачи</span>
+      <select><option>Все страны подачи</option></select>
+    </label>
+    <label class="field field-inline">
+      <span>Цель</span>
+      <select><option>Все цели</option></select>
+    </label>
+  </div>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <ul class="booking-list checklist">
+      <li class="booking-item">
+        <div class="booking-line"><strong>Медицинская страховка</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+        <p class="note-body small">Покрытие от 30 000 € на все дни поездки</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Бронь жилья</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-gray">для целей: Туризм, Гости (родственники, друзья)</span></div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Загранпаспорт и копия страницы с данными</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-gray">для целей: Гости (родственники, друзья)</span></div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Фото 3,5×4,5 см</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-orange">не старше 180 дн.</span></div>
+        <p class="note-body small">Светлый фон</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Справка с места работы на фирменном бланке: должность, стаж и зарплата за последние 6 месяцев, подпись и печать</strong></div>
+        <div class="chips"><span class="chip st-gray">По ситуации</span><span class="chip st-orange">не старше 30 дн.</span></div>
+      </li>
+    </ul>
+  </section>
+
+  <p class="muted">Та же страница сотрудника для страны без своих пунктов:</p>
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+    </div>
+    <p class="muted small">Пунктов для этой страны пока нет. Их добавляет визовик.</p><!-- key: checklists.ownEmptyEmployee (new) -->
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 12">
+  <h2 class="h2 mock-caption">Состояние 12: Польша, в общем списке есть пункты (на стенде только у Польши), поэтому карточка «Общий список» показана</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Чек-листы документов</h1>
+      <div class="muted">Соберите свой список документов для каждой страны визы: по нему проверяется пакет клиента</div>
+    </div>
+  </header>
+  <div class="toolbar">
+    <label class="field field-inline">
+      <span>Страна визы</span>
+      <select>
+        <option value="" disabled>Выберите страну</option>
+        <optgroup label="Со списком">
+          <option>Германия · 5</option>
+          <option>Испания · 2</option>
+          <option>Италия · 7</option>
+          <option selected>Польша · 10</option>
+          <option>Франция · 6</option>
+        </optgroup>
+        <optgroup label="Без списка">
+          <option>Австрия</option>
+        </optgroup>
+      </select>
+    </label>
+    <label class="field field-inline">
+      <span>Страна подачи</span>
+      <select><option>Все страны подачи</option></select>
+    </label>
+    <label class="field field-inline">
+      <span>Цель</span>
+      <select><option>Все цели</option></select>
+    </label>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Общий список</h2>
+    </div>
+    <p class="muted small">Этот список ведёт администратор, он одинаковый у всех визовиков. Ваши пункты добавляются к нему.</p><!-- key: checklists.sharedNote (new; replaces the first sentence of the old checklists.hint) -->
+    <ul class="booking-list checklist">
+      <li class="booking-item">
+        <div class="booking-line"><strong>Анкета, подписанная заявителем</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Фото 3,5×4,5 см</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-orange">не старше 180 дн.</span></div>
+        <p class="note-body small">Светлый фон</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Паспорт и копия страницы с данными</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+        <p class="note-body small">Выдан не раньше 10 лет назад, действует ещё 3 месяца после поездки</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Медицинская страховка</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+        <p class="note-body small">Покрытие от 30 000 € на все дни поездки</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Бронь жилья</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-gray">для целей: Туризм</span></div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Приглашение</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span><span class="chip st-gray">для целей: Гости (родственники, друзья)</span></div>
+        <p class="note-body small">Оригинал и копия</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Справка с места работы</strong></div>
+        <div class="chips"><span class="chip st-gray">По ситуации</span><span class="chip st-orange">не старше 30 дн.</span></div>
+        <p class="note-body small">Для работающих: должность, стаж, зарплата</p>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Выписка со счёта</strong></div>
+        <div class="chips"><span class="chip st-gray">По ситуации</span><span class="chip st-orange">не старше 30 дн.</span></div>
+        <p class="note-body small">Если поездку оплачивает сам заявитель</p>
+      </li>
+    </ul>
+  </section>
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">Мои пункты</h2>
+      <div class="card-head-actions">
+        <button type="button" class="btn btn-sm">+ Пункт</button>
+        <button type="button" class="btn btn-sm">Вставить список</button>
+        <button type="button" class="btn btn-sm">Скопировать из другой страны</button>
+      </div>
+    </div>
+    <ul class="booking-list checklist">
+      <li class="booking-item">
+        <div class="booking-line"><strong>Копии прежних шенгенских виз</strong></div>
+        <div class="chips"><span class="chip st-gray">По ситуации</span></div>
+        <div class="note-actions">
+          <button type="button" class="link-button">Изменить</button>
+          <button type="button" class="link-button">Выключить</button>
+          <button type="button" class="link-button" disabled>Выше</button>
+          <button type="button" class="link-button">Ниже</button>
+        </div>
+      </li>
+      <li class="booking-item">
+        <div class="booking-line"><strong>Согласие на обработку данных</strong></div>
+        <div class="chips"><span class="chip st-blue">Обязательный</span></div>
+        <p class="note-body small">Бланк визовика</p>
+        <div class="note-actions">
+          <button type="button" class="link-button">Изменить</button>
+          <button type="button" class="link-button">Выключить</button>
+          <button type="button" class="link-button">Выше</button>
+          <button type="button" class="link-button" disabled>Ниже</button>
+        </div>
+      </li>
+    </ul>
+  </section>
+  <p class="muted small">Список для новой страны быстрее собрать из готового: скопируйте его из похожей страны или вставьте из заметок, а потом поправьте отличия у пунктов. Кейсу подходят пункты по типу его цели, тип задаётся в «Справочниках» → «Цели визы».</p>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 13" lang="en">
+  <h2 class="h2 mock-caption">State 13: English interface, the card's head and the checked paste (English labels and buttons are the longest)</h2>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">My items</h2>
+      <div class="card-head-actions">
+        <button type="button" class="btn btn-sm">+ Item</button>
+        <button type="button" class="btn btn-sm">Paste a list</button>
+        <button type="button" class="btn btn-sm">Copy from another country</button>
+      </div>
+    </div>
+    <p class="muted small">No items of your own for this country yet. Add an item, paste a ready list or copy the items from another country.</p>
+  </section>
+
+  <section class="card">
+    <div class="card-head card-head-wrap">
+      <h2 class="h2">My items</h2>
+    </div>
+    <form class="form-card checklist-form" onsubmit="return false">
+      <div class="field">
+        <label for="s13-text">Document list</label>
+        <textarea id="s13-text" rows="8" aria-describedby="s13-text-hint">1. Passport and a copy of the data page
+2. Photo 35×45 mm
+3. Employment letter on the company's letterhead: position, length of service and salary for the last 6 months, signed and stamped
+- travel medical insurance
+- Hotel booking
+• Photo 35×45 mm</textarea>
+        <div class="field-notes">
+          <small id="s13-text-hint" class="muted small">Each line becomes a required item with no age limit. Bullets and numbers at the start of a line are removed. Anything else can be changed on the item.</small>
+        </div>
+      </div>
+      <fieldset class="module-block checklist-purposes">
+        <legend>For purposes</legend>
+        <div class="checklist-kinds">
+          <label class="checkbox"><input type="checkbox"><span>Tourism</span></label>
+          <label class="checkbox"><input type="checkbox" checked><span>Visiting family or friends</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Business</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Study</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Work</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Culture</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Sports</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Official visit</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Medical reasons</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Transit</span></label>
+          <label class="checkbox"><input type="checkbox"><span>Other</span></label>
+        </div>
+        <small class="muted">The ticked purposes go to every item of the list. If nothing is ticked, the items apply to any purpose.</small>
+      </fieldset>
+      <div class="fill-preview" aria-live="polite">
+        <div class="chips">
+          <span class="chip st-blue">To be added: 3</span>
+          <span class="chip st-gray">Already there: 2</span>
+          <span class="chip st-gray">Repeated lines: 1</span>
+          <span class="chip st-gray">Getting purposes: 1</span>
+        </div>
+        <ul class="plain-list">
+          <li><span>Passport and a copy of the data page</span></li>
+          <li><span>Photo 35×45 mm</span></li>
+          <li><span>Employment letter on the company's letterhead: position, length of service and salary for the last 6 months, signed and stamped</span></li>
+          <li><span class="muted">Travel medical insurance</span><span class="chip st-gray">already there</span></li>
+          <li><span class="muted">Hotel booking</span><span class="chip st-gray">already there</span><span class="chip st-blue">gets the purposes</span></li>
+        </ul>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-sm btn-p">Add 3 items</button>
+        <button type="button" class="btn btn-sm">Cancel</button>
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 14">
+  <h2 class="h2 mock-caption">Состояние 14: кейс без чек-листа, блок «Документы» в кейсе. Строка заканчивается словами «на странице» и переходит в ссылку</h2>
+
+  <section class="card">
+    <h2 class="h2">Кейсы</h2>
+    <div class="cases">
+      <article class="case-panel">
+        <div class="case-head">
+          <div class="case-name">
+            <h3 class="h3 case-title" tabindex="-1">№14 · Германия · Гости</h3>
+            <span class="chip st-blue">Сбор документов</span>
+          </div>
+        </div>
+        <div class="case-body">
+          <div class="kv"><span class="muted">Где подаётся</span><span>Минск · VFS Global</span></div>
+          <div class="kv"><span class="muted">Подача</span><span>14 янв. 2027 г.</span></div>
+          <section class="package">
+            <div class="card-head">
+              <h4 class="h3">Документы</h4>
+            </div>
+            <p class="muted small">Для страны и цели этого кейса чек-листа нет. Добавьте пункты, вставьте готовый список или скопируйте его из другой страны на странице <a href="#">Чек-листы документов</a></p><!-- key: package.noChecklist (new text) + checklists.title as the link -->
+          </section>
+        </div>
+      </article>
+    </div>
+  </section>
+</section>
+
+</div>
+</main>
+</body>
+</html>

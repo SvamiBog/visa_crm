@@ -1091,6 +1091,7 @@ button.chip:active:not(:disabled) {
 }
 
 .checkbox input {
+  flex: none;
   width: 20px;
   height: 20px;
 }
@@ -2240,6 +2241,16 @@ html:has(.form-footer) {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* A head whose buttons do not fit beside the heading on a phone («Мои пункты»: three
+   buttons): they go under the heading and start at its edge; a wide screen keeps one line. */
+.card-head-wrap {
+  flex-wrap: wrap;
+}
+
+.card-head-wrap .card-head-actions {
+  justify-content: flex-start;
 }
 
 .chips {
@@ -4243,8 +4254,55 @@ a.kpi:focus-visible {
   margin-top: 4px;
 }
 
-.checklist-purposes {
-  margin-bottom: 12px;
+/* A form opened at the top of «Мои пункты» (a new item, a pasted list, a copy) is closed
+   off from the list under it by a line, as the consultation form is: right under its
+   buttons the first item read as part of the form. */
+.checklist-form:not(:last-child) {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* What a paste or a copy will add, in its form before it is saved: the counts, then the
+   names; a name the list already has is muted. */
+.fill-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.fill-preview > * {
+  margin: 0;
+}
+
+/* Another country's preview is on its way: the last one stays, dimmed, so nothing jumps */
+.fill-preview[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.fill-preview .plain-list li {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 12px;
+}
+
+.fill-preview .plain-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.fill-preview .plain-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* «Показать все» under a long preview starts at the names' edge */
+.fill-preview > .link-button {
+  align-self: flex-start;
+  padding-inline: 0;
 }
 
 .checklist-kinds {

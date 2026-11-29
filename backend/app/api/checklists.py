@@ -4,14 +4,20 @@ The shared items are kept by the admin, like the rest of the reference; a specia
 her own on top. Closed by the «package_check» module: a case's documents will be checked
 against these lists (backlog 2.3). Everyone with the module reads them, only the
 specialist changes her own items. Items are switched off, never deleted.
+
+A specialist fills her own list of a country fast (2.18): from a pasted list, or with her
+own items of another country. Both first answer with a preview and save nothing; saved,
+the items are added in one transaction, or none of them.
 """
 
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -23,7 +29,19 @@ from app.api.deps import (
     require_specialist,
 )
 from app.core.audit import record
-from app.core.checklists import for_purpose, for_submission, normalize_purposes
+from app.core.checklists import (
+    MAX_ITEMS,
+    Fill,
+    LinesTooLong,
+    NoRoom,
+    ensure_room,
+    for_purpose,
+    for_submission,
+    normalize_purposes,
+    parse_list,
+    plan_fill,
+    room_left,
+)
 from app.models import (
     AuditAction,
     ChecklistItem,
@@ -45,8 +63,10 @@ admin_router = APIRouter(
 Admin = Annotated[CurrentUser, Depends(require_admin)]
 Specialist = Annotated[CurrentUser, Depends(require_specialist)]
 
-# Per country and list: a consulate's list is a page or two.
-MAX_ITEMS = 200
+# A pasted list: a full list of names with their bullets, and blank lines between.
+MAX_PASTE = 50_000
+# What a copy takes of each item; the copy is switched on and goes to the end of the list.
+COPIED = ("name", "required", "max_age_days", "purposes", "submission_id", "note")
 
 Item = ChecklistItem | OwnChecklistItem
 ItemModel = type[ChecklistItem] | type[OwnChecklistItem]
@@ -125,8 +145,44 @@ class ItemCount(BaseModel):
     count: int
 
 
+class WorkspaceCount(ItemCount):
+    # Her own items in use among them: the countries she can copy from.
+    own: int
+
+
 class ItemOrder(BaseModel):
     ids: Annotated[list[uuid.UUID], Field(max_length=MAX_ITEMS)]
+
+
+class PasteIn(BaseModel):
+    text: Annotated[str, Field(max_length=MAX_PASTE)]
+    # For the whole list; empty: for any purpose.
+    purposes: Purposes = []
+    # Only say what saving would do.
+    preview: bool = False
+
+
+class CopyIn(BaseModel):
+    # The country whose own items in use are copied.
+    source_id: uuid.UUID
+    preview: bool = False
+
+
+class FillOut(BaseModel):
+    """What a paste or a copy adds (a preview) or has added."""
+
+    # The names of the items to add, in their order.
+    new: list[str]
+    # The names the list already has, so they add nothing.
+    existing: list[str]
+    # Items of the list that get more purposes (a paste with purposes ticked).
+    widened: list[str]
+    # Lines of a paste (or items of a copy) that repeat an earlier one.
+    repeated: int
+    # How many more items the list takes.
+    room: int
+    # The items added; none in a preview.
+    added: list[ItemOut]
 
 
 # --- Helpers -------------------------------------------------------------------------
@@ -139,15 +195,17 @@ def _audit(
     target_type: str,
     target_id: uuid.UUID,
     name: str,
+    via: str | None = None,
 ) -> None:
-    """The admin's items go to the platform log, a specialist's to her workspace's."""
+    """The admin's items go to the platform log, a specialist's to her workspace's. `via`:
+    the item came with a paste or a copy (2.18), not by itself."""
     record(
         session,
         action,
         actor=user,
         target_type=target_type,
         target_id=target_id,
-        details={"name": name},
+        details={"name": name} if via is None else {"name": name, "via": via},
     )
 
 
@@ -172,15 +230,24 @@ async def _items(
     return list(await session.scalars(query.order_by(model.sort_order, model.created_at)))
 
 
-async def _counts(session: AsyncSession, models: tuple[ItemModel, ...]) -> list[ItemCount]:
-    counts: dict[uuid.UUID, int] = {}
-    for model in models:
-        rows = await session.execute(
-            select(model.country_id, func.count()).where(model.is_active).group_by(model.country_id)
-        )
-        for country_id, count in rows:
-            counts[country_id] = counts.get(country_id, 0) + count
-    return [ItemCount(country_id=c, count=n) for c, n in counts.items()]
+async def _counts(session: AsyncSession, model: ItemModel) -> dict[uuid.UUID, int]:
+    """The items in use of each country's list."""
+    rows = await session.execute(
+        select(model.country_id, func.count()).where(model.is_active).group_by(model.country_id)
+    )
+    return {country_id: count for country_id, count in rows}
+
+
+async def _lock_list(
+    session: AsyncSession, model: ItemModel, country_id: uuid.UUID, tenant_id: uuid.UUID | None
+) -> None:
+    """A list grows one writer at a time, until the transaction ends: two writes at the
+    same moment would take the same places at its end, and a list pasted twice at once
+    would add its items twice."""
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": f"{model.__tablename__}:{tenant_id}:{country_id}"},
+    )
 
 
 async def _create(
@@ -193,6 +260,7 @@ async def _create(
 ) -> ItemOut:
     await _country(session, country_id)
     await _check_submission(session, body.submission_id)
+    await _lock_list(session, model, country_id, scope.get("tenant_id"))
     items = await _items(session, model, country_id)
     if len(items) >= MAX_ITEMS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "too_many_items")
@@ -242,13 +310,73 @@ async def _reorder(
     return [ItemOut.model_validate(items[i]) for i in body.ids]
 
 
+async def _fill[T](
+    session: AsyncSession,
+    user: CurrentUser,
+    country_id: uuid.UUID,
+    items: list[Item],
+    fill: Fill[T, Item],
+    *,
+    name: Callable[[T], str],
+    fields: Callable[[T], dict[str, Any]],
+    via: str,
+    preview: bool,
+) -> Any:
+    """Says what the fill does; unless it is a preview, does it in one transaction: the
+    new items at the end of the list, the widened ones with their purposes."""
+    room = room_left(len(items))
+    summary = {
+        "new": [name(c) for c in fill.new],
+        "existing": [i.name for i in fill.existing],
+        "widened": [w.item.name for w in fill.widen],
+        "repeated": fill.repeated,
+        "room": room,
+    }
+    if preview:
+        return FillOut(**summary, added=[])
+    try:
+        ensure_room(len(fill.new), len(items))
+    except NoRoom as error:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={"detail": "too_many_to_add", "room": error.room},
+        )
+    last = max((i.sort_order for i in items), default=-1)
+    added = [
+        OwnChecklistItem(
+            tenant_id=user.tenant_id, country_id=country_id, sort_order=last + 1 + n, **fields(c)
+        )
+        for n, c in enumerate(fill.new)
+    ]
+    session.add_all(added)
+    for widen in fill.widen:
+        widen.item.purposes = widen.purposes
+    await session.flush()
+    for item in added:
+        _audit(
+            session, AuditAction.REFERENCE_CREATED, user, "checklist_item", item.id, item.name, via
+        )
+    for widen in fill.widen:
+        item = widen.item
+        _audit(
+            session, AuditAction.REFERENCE_UPDATED, user, "checklist_item", item.id, item.name, via
+        )
+    await session.commit()
+    return FillOut(**summary, added=[ItemOut.model_validate(i) for i in added])
+
+
 # --- Workspace -----------------------------------------------------------------------
 
 
 @router.get("")
-async def list_countries(session: TenantSession) -> list[ItemCount]:
-    """Countries with a checklist, by the number of items in use."""
-    return await _counts(session, (ChecklistItem, OwnChecklistItem))
+async def list_countries(session: TenantSession) -> list[WorkspaceCount]:
+    """Countries with a checklist, by the number of items in use, her own among them."""
+    shared = await _counts(session, ChecklistItem)
+    own = await _counts(session, OwnChecklistItem)
+    return [
+        WorkspaceCount(country_id=c, count=shared.get(c, 0) + own.get(c, 0), own=own.get(c, 0))
+        for c in shared | own
+    ]
 
 
 @router.get("/{country_id}")
@@ -291,6 +419,75 @@ async def create_own_item(
     )
 
 
+@router.post("/{country_id}/paste", response_model=FillOut)
+async def paste_own_items(
+    country_id: uuid.UUID, body: PasteIn, user: Specialist, session: TenantSession
+) -> Any:
+    """Each line of a pasted list is an item: required, for any submission country, for
+    the purposes ticked. A line the list has adds no item but may widen its purposes."""
+    await _country(session, country_id)
+    try:
+        names = parse_list(body.text)
+    except LinesTooLong as error:
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            content={"detail": "line_too_long", "lines": error.lines},
+        )
+    if not names:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "list_empty")
+    if not body.preview:
+        await _lock_list(session, OwnChecklistItem, country_id, user.tenant_id)
+    items = await _items(session, OwnChecklistItem, country_id)
+    return await _fill(
+        session,
+        user,
+        country_id,
+        items,
+        plan_fill(names, str, items, body.purposes),
+        name=str,
+        fields=lambda name: {"name": name, "purposes": list(body.purposes)},
+        via="paste",
+        preview=body.preview,
+    )
+
+
+@router.post("/{country_id}/copy", response_model=FillOut)
+async def copy_own_items(
+    country_id: uuid.UUID, body: CopyIn, user: Specialist, session: TenantSession
+) -> Any:
+    """Her own items in use of another country, with all their fields and in their order.
+    Another workspace's items are not seen (RLS), so its country has nothing to copy."""
+    await _country(session, country_id)
+    if body.source_id == country_id:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "copy_into_itself")
+    await _country(session, body.source_id)
+    source = await _items(session, OwnChecklistItem, body.source_id, active_only=True)
+    if not source:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "nothing_to_copy")
+    if not body.preview:
+        await _lock_list(session, OwnChecklistItem, country_id, user.tenant_id)
+    items = await _items(session, OwnChecklistItem, country_id)
+
+    def item_name(item: Item) -> str:
+        return item.name
+
+    def fields(item: Item) -> dict[str, Any]:
+        copied = {field: getattr(item, field) for field in COPIED}
+        return {**copied, "purposes": list(item.purposes)}
+
+    return await _fill(
+        session,
+        user,
+        country_id,
+        items,
+        plan_fill(source, item_name, items),
+        name=item_name,
+        fields=fields,
+        via="copy",
+        preview=body.preview,
+    )
+
+
 @router.patch("/items/{item_id}")
 async def update_own_item(
     item_id: uuid.UUID, body: ItemUpdate, user: Specialist, session: TenantSession
@@ -310,7 +507,8 @@ async def order_own_items(
 
 @admin_router.get("")
 async def admin_list_countries(session: SystemSession) -> list[ItemCount]:
-    return await _counts(session, (ChecklistItem,))
+    counts = await _counts(session, ChecklistItem)
+    return [ItemCount(country_id=c, count=n) for c, n in counts.items()]
 
 
 @admin_router.get("/{country_id}")

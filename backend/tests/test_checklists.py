@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.core.db import scope_to_tenant
 from app.models import OwnChecklistItem
 from tests.support.helpers import MakeUser, login
+from tests.test_package import open_case, package
 
 
 async def turn_on(owner_engine: AsyncEngine, tenant_id: uuid.UUID | None) -> None:
@@ -155,7 +156,8 @@ async def test_specialist_adds_own_items_on_top_of_the_shared(
     assert [i["id"] for i in checklist["own"]] == order
 
     counts = (await client.get("/api/checklists")).json()
-    assert counts == [{"country_id": codes["PL"], "count": 2}]  # «Анкета» and the copies
+    # «Анкета» and the copies; her own in use among them: the copies.
+    assert counts == [{"country_id": codes["PL"], "count": 2, "own": 1}]
 
     # A specialist does not change the shared list.
     shared_id = checklist["shared"][0]["id"]
@@ -254,3 +256,268 @@ async def test_checklists_need_their_module(
     assert (await client.get(f"/api/checklists/{codes['PL']}")).status_code == 200
     response = await client.post(f"/api/checklists/{codes['PL']}/items", json={"name": "Анкета"})
     assert response.status_code == 403
+
+
+# --- Filling the own list fast (backlog 2.18) ----------------------------------------
+
+
+async def own_items(client: AsyncClient, country: str) -> list[dict]:
+    response = await client.get(f"/api/checklists/{country}")
+    assert response.status_code == 200, response.text
+    return response.json()["own"]
+
+
+async def paste(client: AsyncClient, country: str, text: str, **body):
+    return await client.post(f"/api/checklists/{country}/paste", json={"text": text, **body})
+
+
+async def copy(client: AsyncClient, country: str, source: str, **body):
+    return await client.post(f"/api/checklists/{country}/copy", json={"source_id": source, **body})
+
+
+async def test_a_pasted_list_is_previewed_then_added_at_the_end_at_once(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await as_specialist(client, make_user, owner_engine)
+    codes = await countries(client)
+    pl = codes["PL"]
+    form = await add(client, "/api/checklists", pl, name="Анкета", purposes=["visit"])
+    old = await add(client, "/api/checklists", pl, name="Старая справка")
+    await client.patch(f"/api/checklists/items/{old['id']}", json={"is_active": False})
+    text = "1. анкета\r\n- Фото 3,5×4,5\n\n• Паспорт\n2) фото  3,5×4,5\nСТАРАЯ СПРАВКА\n"
+
+    preview = await paste(client, pl, text, purposes=["business"], preview=True)
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {
+        "new": ["Фото 3,5×4,5", "Паспорт"],
+        "existing": ["Анкета", "Старая справка"],
+        "widened": ["Анкета"],
+        "repeated": 1,
+        "room": 198,
+        "added": [],
+    }
+    assert [i["name"] for i in await own_items(client, pl)] == ["Анкета", "Старая справка"]
+    assert (await own_items(client, pl))[0]["purposes"] == ["visit"]  # a preview saves nothing
+
+    saved = await paste(client, pl, text, purposes=["business"])
+    assert saved.status_code == 200, saved.text
+    added = saved.json()["added"]
+    assert [i["name"] for i in added] == ["Фото 3,5×4,5", "Паспорт"]
+    for item in added:
+        assert (item["required"], item["max_age_days"], item["note"]) == (True, None, None)
+        assert (item["submission_id"], item["purposes"], item["is_active"]) == (
+            None,
+            ["business"],
+            True,
+        )
+    listed = await own_items(client, pl)
+    assert [i["name"] for i in listed] == ["Анкета", "Старая справка", "Фото 3,5×4,5", "Паспорт"]
+    assert [i["sort_order"] for i in listed] == [0, 1, 2, 3]
+    assert listed[0]["purposes"] == ["visit", "business"]  # the missing purpose is added
+    assert listed[1]["is_active"] is False  # a switched-off item stays off
+
+    # One record for each item added and each item widened, by its id.
+    events = (await client.get("/api/audit")).json()["events"]
+    pasted = [e for e in events if e["details"].get("via") == "paste"]
+    created = {e["target_id"] for e in pasted if e["action"] == "reference.created"}
+    updated = {e["target_id"] for e in pasted if e["action"] == "reference.updated"}
+    assert created == {i["id"] for i in added}
+    assert updated == {form["id"]}
+    assert {e["target_type"] for e in pasted} == {"checklist_item"}
+
+    # Pasted again, nothing is new and the list stays as it is.
+    again = await paste(client, pl, text, purposes=["business"])
+    assert again.json()["new"] == [] and again.json()["widened"] == []
+    assert len(await own_items(client, pl)) == 4
+
+
+async def test_a_paste_that_cannot_be_saved_adds_nothing(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await as_specialist(client, make_user, owner_engine)
+    pl = (await countries(client))["PL"]
+
+    long = await paste(client, pl, "Анкета\n\n- " + "Ж" * 201 + "\nФото\n" + "Я" * 300)
+    assert long.status_code == 422
+    assert long.json() == {"detail": "line_too_long", "lines": [3, 5]}
+    for preview in (True, False):
+        empty = await paste(client, pl, "\n  \n- \n1.", preview=preview)
+        assert empty.status_code == 422 and empty.json()["detail"] == "list_empty"
+    for body in ({"purposes": ["holiday"]}, {"text": "x" * 50_001}):
+        response = await client.post(f"/api/checklists/{pl}/paste", json={"text": "Анкета", **body})
+        assert response.status_code == 422, body
+    assert await own_items(client, pl) == []
+
+    # A list of a country holds 200 items: what does not fit is refused as a whole.
+    full = await paste(client, pl, "\n".join(f"Документ {n}" for n in range(198)))
+    assert full.status_code == 200 and len(full.json()["added"]) == 198
+    more = "Анкета\nФото\nдокумент 5\nПаспорт"
+    preview = await paste(client, pl, more, preview=True)
+    assert preview.status_code == 200
+    assert (preview.json()["new"], preview.json()["room"]) == (["Анкета", "Фото", "Паспорт"], 2)
+    refused = await paste(client, pl, more)
+    assert refused.status_code == 422
+    assert refused.json() == {"detail": "too_many_to_add", "room": 2}
+    assert len(await own_items(client, pl)) == 198
+    assert (await paste(client, pl, "Анкета\nдокумент 7")).status_code == 200
+
+    unknown = await paste(client, str(uuid.uuid4()), "Анкета")
+    assert unknown.status_code == 404
+
+
+async def test_own_items_of_another_country_are_copied_with_all_their_fields(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await as_admin(client, make_user)
+    codes = await countries(client)
+    pl, de = codes["PL"], codes["DE"]
+    await add(client, "/api/admin/checklists", de, name="Общая анкета Германии")
+
+    await as_specialist(client, make_user, owner_engine)
+    bank = await add(
+        client,
+        "/api/checklists",
+        de,
+        name="Выписка со счёта",
+        required=False,
+        max_age_days=30,
+        purposes=["tourism", "visit"],
+        submission_id=codes["TR"],
+        note="За 3 месяца, с печатью",
+    )
+    await add(client, "/api/checklists", de, name="Фото")
+    off = await add(client, "/api/checklists", de, name="Старая справка")
+    await client.patch(f"/api/checklists/items/{off['id']}", json={"is_active": False})
+    await add(client, "/api/checklists", de, name="Страховка")
+    await add(client, "/api/checklists", pl, name="ФОТО", purposes=["work"])
+
+    counts = {c["country_id"]: c for c in (await client.get("/api/checklists")).json()}
+    assert (counts[de]["count"], counts[de]["own"]) == (4, 3)  # her items in use and the shared
+
+    preview = await copy(client, pl, de, preview=True)
+    assert preview.status_code == 200, preview.text
+    assert preview.json() == {
+        "new": ["Выписка со счёта", "Страховка"],
+        "existing": ["ФОТО"],
+        "widened": [],
+        "repeated": 0,
+        "room": 199,
+        "added": [],
+    }
+    assert len(await own_items(client, pl)) == 1
+
+    saved = await copy(client, pl, de)
+    assert saved.status_code == 200, saved.text
+    listed = await own_items(client, pl)
+    assert [i["name"] for i in listed] == ["ФОТО", "Выписка со счёта", "Страховка"]
+    assert listed[0]["purposes"] == ["work"]  # a copy does not change her items
+    copied = listed[1]
+    for field in ("required", "max_age_days", "purposes", "submission_id", "note"):
+        assert copied[field] == bank[field], field
+    assert copied["id"] != bank["id"] and copied["country_id"] == pl
+    # The source stays as it was; the shared list is not copied.
+    assert [(i["name"], i["is_active"]) for i in await own_items(client, de)] == [
+        ("Выписка со счёта", True),
+        ("Фото", True),
+        ("Старая справка", False),
+        ("Страховка", True),
+    ]
+    events = (await client.get("/api/audit")).json()["events"]
+    created = {
+        e["target_id"]
+        for e in events
+        if e["action"] == "reference.created" and e["details"].get("via") == "copy"
+    }
+    assert created == {i["id"] for i in saved.json()["added"]}
+
+    same = await copy(client, pl, pl, preview=True)
+    assert same.status_code == 422 and same.json()["detail"] == "copy_into_itself"
+    nothing = await copy(client, pl, codes["FR"], preview=True)
+    assert nothing.status_code == 422 and nothing.json()["detail"] == "nothing_to_copy"
+    assert (await copy(client, pl, str(uuid.uuid4()))).status_code == 404
+    assert (await copy(client, str(uuid.uuid4()), de)).status_code == 404
+
+
+async def test_a_copy_that_does_not_fit_adds_nothing(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await as_specialist(client, make_user, owner_engine)
+    codes = await countries(client)
+    await paste(client, codes["DE"], "Анкета\nФото\nПаспорт")
+    await paste(client, codes["PL"], "\n".join(f"Документ {n}" for n in range(199)))
+    refused = await copy(client, codes["PL"], codes["DE"])
+    assert refused.status_code == 422
+    assert refused.json() == {"detail": "too_many_to_add", "room": 1}
+    assert len(await own_items(client, codes["PL"])) == 199
+
+
+async def test_a_pasted_item_reaches_the_package_of_a_case_like_it(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await as_specialist(client, make_user, owner_engine)
+    pl = (await countries(client))["PL"]
+    guest = await client.post(
+        "/api/dictionaries/purposes", json={"name": "Гостевая", "kind": "visit"}
+    )
+    trip = await client.post(
+        "/api/dictionaries/purposes", json={"name": "Отдых", "kind": "tourism"}
+    )
+    await paste(client, pl, "- Анкета\n- Фото")
+    await paste(client, pl, "Приглашение", purposes=["visit"])
+
+    visit = await package(client, await open_case(client, purpose_id=guest.json()["id"]))
+    assert [i["name"] for i in visit["items"]] == ["Анкета", "Фото", "Приглашение"]
+    tour = await package(client, await open_case(client, purpose_id=trip.json()["id"]))
+    assert [i["name"] for i in tour["items"]] == ["Анкета", "Фото"]
+
+
+async def test_another_workspace_is_no_source_and_no_repeat(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await as_specialist(client, make_user, owner_engine)
+    codes = await countries(client)
+    await paste(client, codes["DE"], "Страховка\nФото")
+    await paste(client, codes["PL"], "Анкета")
+
+    await as_specialist(client, make_user, owner_engine, "vera@example.com")
+    assert (await client.get("/api/checklists")).json() == []
+    for preview in (True, False):
+        stolen = await copy(client, codes["PL"], codes["DE"], preview=preview)
+        assert stolen.status_code == 422 and stolen.json()["detail"] == "nothing_to_copy"
+    # Anna's «Анкета» is not in Vera's list, so it is new to her.
+    mine = await paste(client, codes["PL"], "Анкета", preview=True)
+    assert (mine.json()["new"], mine.json()["existing"], mine.json()["room"]) == (
+        ["Анкета"],
+        [],
+        200,
+    )
+    assert await own_items(client, codes["PL"]) == []
+
+
+async def test_only_the_specialist_fills_her_list_with_the_module(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    tenant_id = await make_user("vera@example.com")
+    await login(client, "vera@example.com")
+    codes = await countries(client)
+    for response in (
+        await paste(client, codes["PL"], "Анкета", preview=True),
+        await copy(client, codes["PL"], codes["DE"], preview=True),
+    ):
+        assert response.status_code == 403 and response.json()["detail"] == "module_disabled"
+
+    await turn_on(owner_engine, tenant_id)
+    client.cookies.clear()
+    await make_user("olga@example.com", "employee", tenant_id=tenant_id)
+    async with owner_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE users SET modules = '{package_check}' WHERE email = 'olga@example.com'")
+        )
+    await login(client, "olga@example.com")
+    for response in (
+        await paste(client, codes["PL"], "Анкета"),
+        await copy(client, codes["PL"], codes["DE"]),
+        await paste(client, codes["PL"], "Анкета", preview=True),
+    ):
+        assert response.status_code == 403
+    assert await own_items(client, codes["PL"]) == []
