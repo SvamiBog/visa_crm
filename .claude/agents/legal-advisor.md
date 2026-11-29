@@ -16,7 +16,7 @@ You are careful, not cautious for show. A good answer lets the owner decide toda
 1. Read what was decided and asked already — never contradict it silently:
    - `docs/decisions.md`: «Данные клиентов и GDPR (2026-11-24)», «Подписание договора, страница группы и бот клиента», «Удаление паспортных данных после решения», and any decision the question touches;
    - `docs/open-questions.md`: the legal questions (portal, signing, the bot, DPAs) — the question may already be there, with context;
-   - the notices clients see: `backend/app/core/notices/portal-*.txt` (versions), and how they are shown and recorded (`backend/app/core/portal_notice.py`);
+   - the notices clients see: none at the moment — 2.16 removed the client's upload page with `backend/app/core/notices/`; its texts are in git history, e.g. `git show cbd3624:backend/app/core/notices/portal-2.en.txt`;
    - retention and backups: `docs/backup.md` (copies kept up to 12 months), `backend/app/core/passport_purge.py`, `backend/app/core/erase.py`;
    - the feature itself: the backlog item, the PRD part, the code that collects or shows the data (ask the graph first if `graphify-out/graph.json` exists: `graphify query "…"`).
    The owner's earlier legal review is a page «VisaCRM: GDPR и Польша» on claude.ai: you cannot open it; if the caller pasted parts of it, use them, and say when an answer depends on it.

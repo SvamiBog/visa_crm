@@ -33,9 +33,6 @@ from app.api.home import router as home_router
 from app.api.imports import router as imports_router
 from app.api.mrz import router as mrz_router
 from app.api.package import router as package_router
-from app.api.portal import router as portal_router
-from app.api.portal_public import portal_signed_in
-from app.api.portal_public import router as portal_public_router
 from app.api.queues import router as queues_router
 from app.api.reference import admin_router as admin_reference_router
 from app.api.reference import router as reference_router
@@ -70,6 +67,10 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 # A request the API turns down names at most this many fields: a form has far fewer, and a
 # long list of bad items is not answered item by item.
 MAX_VALIDATION_ERRORS = 100
+# Pages taken off the site: a link someone kept is a plain 404, not the login page. `u/`
+# was the client's upload page (backlog 2.9, removed in 2.16, docs/decisions.md → «Отмена
+# формы загрузки документов клиентов»).
+RETIRED_PAGES = ("u/",)
 
 
 class BuiltAssets(StaticFiles):
@@ -122,7 +123,7 @@ def create_app() -> FastAPI:
     )
     # A request too large for its route is refused before it is read: only a file sent by
     # someone signed in may be large.
-    app.add_middleware(RequestLimit, signed_in=signed_in, portal_signed_in=portal_signed_in)
+    app.add_middleware(RequestLimit, signed_in=signed_in)
     # An unexpected error is logged without its text (it may quote clients' data). Added
     # after the limit, so it also catches a failed session lookup of the limit.
     app.add_middleware(UnexpectedErrors)
@@ -199,8 +200,6 @@ def create_app() -> FastAPI:
         queues_router,
         bookings_router,
         package_router,
-        portal_router,
-        portal_public_router,
         telegram_router,
         finances_router,
         registrar_ledger_router,
@@ -227,7 +226,7 @@ def create_app() -> FastAPI:
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str) -> Response:
-            if path.startswith("api/"):
+            if path.startswith(("api/", *RETIRED_PAGES)):
                 raise HTTPException(status_code=404)
             # resolve() + is_relative_to() blocks "../" paths escaping frontend/dist.
             file = (dist / path).resolve()

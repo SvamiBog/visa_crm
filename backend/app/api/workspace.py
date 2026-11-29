@@ -1,8 +1,7 @@
 """The workspace of the signed-in user: what the interface needs to start (name, base
 currency, tax, time zone, the modules this user may open, the subscription's state), the
-list of product modules, the specialist's details as the controller of her clients' data
-for the client portal's notice (backlog 2.9), and deleting all the workspace's data for
-good (docs/decisions.md → «Удаление всех данных кабинета»).
+list of product modules, and deleting all the workspace's data for good
+(docs/decisions.md → «Удаление всех данных кабинета»).
 """
 
 import logging
@@ -26,10 +25,8 @@ from app.api.deps import (
 from app.api.subscriptions import SubscriptionState, subscription_state
 from app.core import import_jobs, import_uploads, storage
 from app.core.audit import record
-from app.core.config import get_settings
 from app.core.erase import erase_workspace
 from app.core.modules import MODULES
-from app.core.portal_notice import DEFAULT_AUTHORITY
 from app.core.security import MAX_PASSWORD_LENGTH
 from app.core.two_factor import looks_like_recovery_code, unseal_secret, verify_totp
 from app.models import AuditAction, Tenant, User, UserRole
@@ -51,8 +48,6 @@ class WorkspaceOut(BaseModel):
     file_storage: bool
     # The CRM subscription's state, for the specialist only (a notice when overdue).
     subscription: SubscriptionState | None
-    # The client portal (backlog 2.9) is on here: off in production for now.
-    client_portal: bool
 
 
 class ModuleOut(BaseModel):
@@ -75,7 +70,6 @@ async def workspace(
         timezone=tenant.timezone,
         modules=await effective_modules(session, user),
         file_storage=storage.is_configured(),
-        client_portal=get_settings().client_portal_enabled,
         subscription=await subscription_state(session, tenant)
         if user.role == UserRole.SPECIALIST
         else None,
@@ -86,68 +80,6 @@ async def workspace(
 async def modules() -> list[ModuleOut]:
     """All product modules in menu order (names are translated in the UI)."""
     return [ModuleOut(key=m.key, block=m.block, stage=m.stage) for m in MODULES]
-
-
-class ControllerIn(BaseModel):
-    """The specialist as the controller of her clients' data, for the notice of the client
-    portal (backlog 2.9)."""
-
-    name: Annotated[str, Field(min_length=1, max_length=200)]
-    address: Annotated[str, Field(min_length=1, max_length=300)]
-    email: Annotated[
-        str, Field(min_length=3, max_length=320, pattern=r"^[^@\s?&#%,;]+@[^@\s?&#%,;]+$")
-    ]
-    supervisory_authority: Annotated[str, Field(max_length=300)] | None = None
-
-
-class ControllerOut(BaseModel):
-    name: str | None
-    address: str | None
-    email: str | None
-    supervisory_authority: str | None
-    # Shown in the notice while supervisory_authority is empty.
-    supervisory_authority_default: str
-
-
-def _controller_out(tenant: Tenant) -> ControllerOut:
-    return ControllerOut(
-        name=tenant.controller_name,
-        address=tenant.controller_address,
-        email=tenant.controller_email,
-        supervisory_authority=tenant.supervisory_authority,
-        supervisory_authority_default=DEFAULT_AUTHORITY,
-    )
-
-
-async def portal_on() -> None:
-    """The details are for the client portal's notice: none while it is off."""
-    if not get_settings().client_portal_enabled:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-
-
-@router.get("/workspace/controller", dependencies=[Depends(portal_on)])
-async def get_controller(
-    user: Annotated[CurrentUser, Depends(require_tenant_user)], session: TenantSession
-) -> ControllerOut:
-    tenant = await session.get_one(Tenant, user.tenant_id)
-    return _controller_out(tenant)
-
-
-@router.put("/workspace/controller", dependencies=[Depends(portal_on)])
-async def put_controller(
-    body: ControllerIn,
-    user: Annotated[CurrentUser, Depends(require_specialist)],
-    session: TenantSession,
-) -> ControllerOut:
-    tenant = await session.get_one(Tenant, user.tenant_id)
-    tenant.controller_name = body.name.strip()
-    tenant.controller_address = body.address.strip()
-    tenant.controller_email = body.email.strip()
-    authority = (body.supervisory_authority or "").strip()
-    tenant.supervisory_authority = authority or None
-    record(session, AuditAction.WORKSPACE_CONTROLLER_UPDATED, actor=user)
-    await session.commit()
-    return _controller_out(tenant)
 
 
 class EraseIn(BaseModel):

@@ -34,7 +34,6 @@ type Kind =
   | "package"
   | "result"
   | "passport_purge"
-  | "portal_uploads"
   | "card_limit"
   | "password_limit";
 
@@ -70,21 +69,14 @@ type Reminder = {
   // day is the case's «Документы до» (else the submission).
   missing: number | null;
   documents_due: boolean | null;
-  // The passport's removal: the fields that will go (no values), and the files at the
-  // checklist items of the client's cases that go with them (backlog 2.9).
+  // The passport's removal: the fields that will go (no values).
   passport_fields: string[] | null;
-  uploaded_files: number | null;
-  // Files the client uploaded through the portal that wait for review (backlog 2.9).
-  pending_files: number | null;
 };
 
-/** What a passport removal takes: the fields, then the files (backlog 2.9). */
-function purgeItems(r: Reminder, t: (key: string, values?: Record<string, unknown>) => string) {
-  const items = (r.passport_fields ?? []).map((f) => t(`attention.passportField.${f}`));
-  if (r.uploaded_files) items.push(t("attention.passportFiles", { count: r.uploaded_files }));
-  return items;
+/** What a passport removal takes: the names of the fields. */
+function purgeItems(r: Reminder, t: (key: string) => string) {
+  return (r.passport_fields ?? []).map((f) => t(`attention.passportField.${f}`));
 }
-
 
 const remindersKey = (contactId?: string) => ["reminders", contactId ?? "all"] as const;
 
@@ -227,8 +219,6 @@ function ReminderText({ item: r }: { item: Reminder }) {
           })}
         </>
       );
-    case "portal_uploads":
-      return <>{t("attention.kind.portal_uploads", { count: r.pending_files ?? 0 })}</>;
     case "consultation":
       return <>{t("attention.kind.consultation", { date: date(r.due_on) })}</>;
     case "registrar_advance":
