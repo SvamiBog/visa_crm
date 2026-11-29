@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 // Forms line up their fields: in a row of a form grid, every field's control starts on
 // the same line, whatever the length of its label. A label that wraps onto two lines
-// («Личный (идентификационный) номер») must not push its control below its neighbours'.
+// in a narrow column must not push its control below its neighbours'.
 // Checked in both languages and at the widths where the grid has 4, 3, 2 and 1 columns.
 
 type Lang = "ru" | "en";
