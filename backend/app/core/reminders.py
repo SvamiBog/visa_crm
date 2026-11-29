@@ -167,14 +167,22 @@ def package(
     s: Settings,
     *,
     documents_due_on: date | None = None,
+    checklist: bool = True,
+    decided: bool = False,
 ) -> date | None:
     """Documents still to collect before the submission (the package check, 2.3): a week
     and the day before. The day the specialist named the client for the documents
     («Документы до», question 26) is a real deadline, like the questionnaire's: counted
     from it, the reminder stays overdue after it. Without it, or when the submission comes
     sooner, the submission is the day. Either way the reminder is over with the
-    submission."""
-    if ready:
+    submission or a result.
+
+    A case with no checklist (2.17) has nothing to count, but the day agreed with the
+    client still reminds, on the same days; without that day there is nothing to remind
+    of."""
+    if ready or decided:
+        return None
+    if not checklist and documents_due_on is None:
         return None
     due_on = package_due_on(submission_on, documents_due_on)
     if due_on is None:

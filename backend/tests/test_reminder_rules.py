@@ -245,3 +245,57 @@ def test_without_a_documents_date_the_package_counts_from_the_submission():
     assert r.package(days(7), False, TODAY, S, documents_due_on=None) == TODAY
     assert r.package(days(8), False, TODAY, S, documents_due_on=None) is None
     assert r.package(None, False, TODAY, S) is None  # neither date: nothing to count from
+
+
+# A case with no checklist (backlog 2.17, decisions.md → «Ответы визовика (2026-11-26)»):
+# the day agreed with the client for the documents still reminds, the same days as with
+# a checklist; without that day there is nothing to remind of.
+
+
+def test_without_a_checklist_the_documents_date_reminds_a_week_and_the_day_before():
+    submission = days(30)
+    nolist = {"checklist": False}
+    assert r.package(submission, False, TODAY, S, documents_due_on=days(7), **nolist) == TODAY
+    assert r.package(submission, False, TODAY, S, documents_due_on=days(8), **nolist) is None
+    assert r.package(submission, False, TODAY, S, documents_due_on=days(3), **nolist) == days(-4)
+    assert r.package(submission, False, TODAY, S, documents_due_on=days(1), **nolist) == TODAY
+    assert r.package(None, False, TODAY, S, documents_due_on=days(7), **nolist) == TODAY
+
+
+def test_without_a_checklist_the_missed_documents_date_stays_until_the_submission():
+    nolist = {"checklist": False}
+    assert r.package(days(5), False, TODAY, S, documents_due_on=days(-3), **nolist) == days(-4)
+    assert r.package(TODAY, False, TODAY, S, documents_due_on=days(-3), **nolist) == days(-4)
+    assert r.package(days(-1), False, TODAY, S, documents_due_on=days(-3), **nolist) is None
+    assert r.package(None, False, TODAY, S, documents_due_on=days(-30), **nolist) == days(-31)
+
+
+def test_without_a_checklist_a_sooner_submission_takes_the_documents_date_over():
+    nolist = {"checklist": False}
+    assert r.package(days(3), False, TODAY, S, documents_due_on=days(10), **nolist) == days(-4)
+    assert r.package(days(1), False, TODAY, S, documents_due_on=days(10), **nolist) == TODAY
+    assert r.package(days(8), False, TODAY, S, documents_due_on=days(10), **nolist) is None
+
+
+def test_without_a_checklist_and_a_documents_date_nothing_reminds():
+    """The submission alone does not remind of documents nobody listed."""
+    nolist = {"checklist": False}
+    assert r.package(days(7), False, TODAY, S, **nolist) is None
+    assert r.package(days(1), False, TODAY, S, **nolist) is None
+    assert r.package(None, False, TODAY, S, **nolist) is None
+
+
+def test_a_result_ends_the_documents_reminder_with_or_without_a_checklist():
+    for checklist in (True, False):
+        kw = {"checklist": checklist, "documents_due_on": days(-3)}
+        assert r.package(days(5), False, TODAY, S, **kw) == days(-4)
+        assert r.package(days(5), False, TODAY, S, decided=True, **kw) is None
+        assert r.package(None, False, TODAY, S, decided=True, **kw) is None
+
+
+def test_settings_change_the_documents_window_without_a_checklist():
+    wide = r.Settings(package_days=14)
+    nolist = {"checklist": False}
+    assert r.package(days(30), False, TODAY, wide, documents_due_on=days(14), **nolist) == TODAY
+    assert r.package(days(30), False, TODAY, wide, documents_due_on=days(7), **nolist) == days(-7)
+    assert r.package(days(30), False, TODAY, S, documents_due_on=days(14), **nolist) is None

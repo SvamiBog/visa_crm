@@ -66,9 +66,11 @@ type Reminder = {
   employee_name: string | null;
   limit: number | null;
   // Documents not collected (package): required ones still to collect, and whether the
-  // day is the case's «Документы до» (else the submission).
+  // day is the case's «Документы до» (else the submission). A case with no checklist
+  // (backlog 2.17) has no count: `missing` is null and `no_checklist` true.
   missing: number | null;
   documents_due: boolean | null;
+  no_checklist: boolean | null;
   // The passport's removal: the fields that will go (no values).
   passport_fields: string[] | null;
 };
@@ -114,8 +116,12 @@ function familyLines(items: Reminder[]): Line[] {
   const lines: Line[] = [];
   const byFamily = new Map<string, Line>();
   for (const r of items) {
+    // A member with no checklist keeps a line of their own: «N missing» would not be true
+    // of them.
     const family =
-      r.group_id && FAMILY_KINDS.includes(r.kind) ? `${r.kind}|${r.group_id}|${r.due_on}` : null;
+      r.group_id && FAMILY_KINDS.includes(r.kind)
+        ? `${r.kind}|${r.group_id}|${r.due_on}|${r.no_checklist ? "nolist" : ""}`
+        : null;
     const line = family ? byFamily.get(family) : undefined;
     if (line) {
       line.members.push(r);
@@ -206,7 +212,15 @@ function ReminderText({ item: r }: { item: Reminder }) {
         : (r.days_left ?? 0) < 0
           ? "attention.kind.package_due_overdue"
           : "attention.kind.package_due";
-      return <>{t(key, { date: date(r.due_on), count: r.missing ?? 0 })}</>;
+      // No checklist (backlog 2.17): the day only, nothing to count.
+      return (
+        <>
+          {t(r.no_checklist ? `${key}_no_checklist` : key, {
+            date: date(r.due_on),
+            count: r.missing ?? 0,
+          })}
+        </>
+      );
     }
     case "result":
       return <>{t("attention.kind.result", { date: date(r.since) })}</>;
