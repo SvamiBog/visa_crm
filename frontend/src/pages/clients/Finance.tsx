@@ -783,7 +783,11 @@ function FinanceForm({
               ))}
             </select>
           </label>
-          <Field label={t("finance.talonOn")} error={errors.at("registrar_fee_on")}>
+          <Field
+            label={t("finance.talonOn")}
+            hint={t("finance.talonOnHint")}
+            error={errors.at("registrar_fee_on")}
+          >
             {(control) => (
               <input
                 {...control}

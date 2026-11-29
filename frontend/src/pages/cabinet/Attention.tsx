@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { apiGet, apiPost, apiPut } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { Field } from "../../components/Field";
 import { formatDate, refreshAfterPassportPurge } from "../../contacts";
 import { byId, useCountries, useLocalName } from "../../reference";
 import { useMoney } from "../clients/Finance";
@@ -483,28 +484,41 @@ function ReminderSettingsForm({ initial }: { initial: Settings }) {
     >
       <p className="muted small">{t("attention.settingsHint")}</p>
       <div className="form-grid">
+        {/* The label names the reminder and its unit; when it comes, under the field
+            (backlog 2.19.1: a label fits one line of the narrowest column). */}
         {NUMBER_FIELDS.map((field) => (
-          <label key={field} className="field">
-            <span>{t(`attention.setting.${field}`)}</span>
-            <input
-              type="number"
-              min={1}
-              max={field === "visa_expiry_months" ? 12 : 60}
-              required
-              value={values[field]}
-              onChange={(e) => setValues((v) => ({ ...v, [field]: e.target.value }))}
-            />
-          </label>
+          <Field
+            key={field}
+            label={t(`attention.setting.${field}`)}
+            hint={t(`attention.settingHint.${field}`)}
+          >
+            {(control) => (
+              <input
+                {...control}
+                type="number"
+                min={1}
+                max={field === "visa_expiry_months" ? 12 : 60}
+                required
+                value={values[field]}
+                onChange={(e) => setValues((v) => ({ ...v, [field]: e.target.value }))}
+              />
+            )}
+          </Field>
         ))}
-        <label className="field">
-          <span>{t("attention.setting.thinking_months")}</span>
-          <input
-            required
-            pattern="\s*\d{1,2}(\s*[,;\s]\s*\d{1,2}){0,2}\s*"
-            value={months}
-            onChange={(e) => setMonths(e.target.value)}
-          />
-        </label>
+        <Field
+          label={t("attention.setting.thinking_months")}
+          hint={t("attention.settingHint.thinking_months")}
+        >
+          {(control) => (
+            <input
+              {...control}
+              required
+              pattern="\s*\d{1,2}(\s*[,;\s]\s*\d{1,2}){0,2}\s*"
+              value={months}
+              onChange={(e) => setMonths(e.target.value)}
+            />
+          )}
+        </Field>
       </div>
       {save.isError && <ErrorAlert error={save.error} />}
       {save.isSuccess && (

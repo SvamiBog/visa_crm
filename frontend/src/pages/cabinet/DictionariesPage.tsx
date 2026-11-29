@@ -1314,7 +1314,11 @@ function RegistrarForm({
               ))}
             </select>
           </label>
-          <Field label={t("dict.lowBalance", { currency })} error={errors.at("low_balance")}>
+          <Field
+            label={t("dict.lowBalance", { currency })}
+            hint={t("dict.lowBalanceHint")}
+            error={errors.at("low_balance")}
+          >
             {(control) => (
               <input
                 {...control}
