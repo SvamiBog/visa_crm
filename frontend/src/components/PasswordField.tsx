@@ -48,9 +48,10 @@ export function PasswordField({
   }, []);
 
   return (
-    <Field label={label} hint={hint} error={error}>
+    // The eye lies inside the field's frame, after the input; the label stops before it.
+    <Field label={label} hint={hint} error={error} box="password-input">
       {(control) => (
-        <div className="password-input">
+        <>
           <input
             {...control}
             ref={input}
@@ -81,7 +82,7 @@ export function PasswordField({
           >
             <Icon name={shown ? "eyeOff" : "eye"} />
           </button>
-        </div>
+        </>
       )}
     </Field>
   );

@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 // How the site answers a finger (decisions «Отклик на нажатие»):
 // - on a touch screen no text field is under 16px: a phone zooms the whole page into such
 //   a field and leaves it zoomed (the fields were 14px, the body's size);
+// - a field with its label inside is 56px tall there, and the label of an empty one is
+//   16px, the size of the text it stands for (backlog 2.19.4);
 // - a pressed button gives way a little at once and comes back when let go; with «reduce
 //   motion» set on the device it only changes colour.
 // Both languages, a phone's touch screen and a desktop's mouse.
@@ -47,6 +49,49 @@ function smallFields(page: Page): Promise<string[]> {
   }, MIN_FIELD_PX);
 }
 
+// A field with its label inside on a touch screen (decisions «Подписи внутри полей»).
+const FIELD_PX = 56;
+
+/** Fields with their label inside that are not a finger's field, empty fields' labels that
+    are not the text's size, and labels that do not fit their field in that size (a label is
+    one line, cut with an ellipsis). */
+function fingerFields(page: Page): Promise<string[]> {
+  return page.evaluate(
+    async ([height, size]) => {
+      await document.fonts.ready;
+      const measure = document.createElement("canvas").getContext("2d")!;
+      const found: string[] = [];
+      for (const box of document.querySelectorAll<HTMLElement>(".field-box")) {
+        const control = box.querySelector<HTMLElement>(
+          ":scope > input:not([type=file]):not(.visually-hidden), :scope > select, :scope > .field-file-name",
+        );
+        const label = box.querySelector<HTMLElement>(":scope > label");
+        if (!control || control.getClientRects().length === 0) continue;
+        const name = label?.textContent?.trim().slice(0, 40) ?? "";
+        const h = control.getBoundingClientRect().height;
+        if (Math.abs(h - height) > 0.5) found.push(`«${name}»: ${h}px tall`);
+        // Empty and not focused: a focused field's label is up, small.
+        const empty =
+          control instanceof HTMLInputElement &&
+          control.matches(":placeholder-shown") &&
+          !box.matches(":focus-within");
+        const labelPx = label ? parseFloat(getComputedStyle(label).fontSize) : size;
+        if (empty && labelPx !== size) found.push(`«${name}»: an empty field's label is ${labelPx}px`);
+        if (label) {
+          const style = getComputedStyle(label);
+          measure.font = `${style.fontWeight} ${size}px ${style.fontFamily}`;
+          const needs = measure.measureText((label.textContent ?? "").trim()).width;
+          if (needs > label.clientWidth + 0.5) {
+            found.push(`«${name}»: cut, ${Math.ceil(needs)}px in ${label.clientWidth}px`);
+          }
+        }
+      }
+      return found;
+    },
+    [FIELD_PX, MIN_FIELD_PX] as const,
+  );
+}
+
 /** Starts the press transition and tells whether one runs and where it ends. */
 function pressState(page: Page, selector: string) {
   return page.locator(selector).first().evaluate((el) => {
@@ -74,6 +119,8 @@ for (const lang of ["ru", "en"] as const) {
       const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
       expect(coarse, "the browser takes the finger for the pointer").toBe(true);
       expect(await smallFields(page)).toEqual([]);
+      expect(await page.locator(".field-box").count(), "the labels are inside the fields").toBeGreaterThan(0);
+      expect(await fingerFields(page)).toEqual([]);
     });
 
     const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
@@ -102,6 +149,7 @@ for (const lang of ["ru", "en"] as const) {
         await screen.open(page);
         await expect(page.locator(".page input, .page select").first()).toBeVisible();
         expect(await smallFields(page)).toEqual([]);
+        expect(await fingerFields(page)).toEqual([]);
       });
     }
   });

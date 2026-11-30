@@ -233,7 +233,7 @@ export function AuditPage({
         {(filtered || order !== NEWEST.dir) && (
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn"
             onClick={() => {
               setFilters(NO_FILTERS);
               setSort(null);

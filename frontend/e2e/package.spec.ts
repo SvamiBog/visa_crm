@@ -95,6 +95,11 @@ for (const lang of ["ru", "en"] as const) {
       await item.getByRole("combobox", { name: t("package.state"), exact: true }).selectOption("present");
       const date = item.getByLabel(t("package.documentDate"), { exact: true });
       await expect(date).toBeVisible();
+      // The mark and its date are one line of fields, on a phone too (backlog 2.19.4).
+      const state = await item.getByRole("combobox", { name: t("package.state"), exact: true }).boundingBox();
+      const dated = await date.boundingBox();
+      expect(Math.abs(state!.y - dated!.y), "the mark and its date on one line").toBeLessThanOrEqual(1);
+      expect(dated!.x, "the date beside the mark").toBeGreaterThan(state!.x + state!.width);
       const day = yesterday();
       await date.fill(day);
       const saved = page.waitForResponse(

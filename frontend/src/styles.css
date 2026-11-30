@@ -755,11 +755,14 @@ button.chip:active:not(:disabled) {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-weight: 500;
 }
 
-.field input,
-.field select,
+/* A field with no visible label (the search of «Клиенты», the timeline's note, «Добавить
+   город»): 44px, its control straight in the field (decisions «Подписи внутри полей») */
+.field > input,
+.field > select,
 .input-action input {
   min-height: 44px;
   padding: 0 12px;
@@ -779,24 +782,341 @@ button.chip:active:not(:disabled) {
   border-color: var(--c-primary);
 }
 
-/* A password field with the eye button inside it, at its right end
-   (components/PasswordField.tsx). The button is the field's full height and as wide,
-   44px or more for a finger; the text stops before it. */
-.password-input {
+/* ---- A field with its label inside (components/Field.tsx; backlog 2.19.4, decisions
+   «Подписи внутри полей», mockups docs/prototype/forms-floating-labels.html and
+   forms-floating-labels-special.html). The frame holds the label and the control. The label
+   sits where the text goes while the field is empty; on focus, with a value or filled by the
+   browser it shrinks to the frame's top edge and stays there. A list, a date and a month
+   always show something (a value, «нет», «дд.мм.гггг»), so their label is always up. The
+   hint and the error stay under the frame. 54px; 56px and 16px on a touch screen (at the
+   end of this file). */
+.field-box {
   position: relative;
   display: flex;
 }
 
-.password-input input {
+.field-box > input,
+.field-box > select,
+.field-box > textarea {
   flex: 1;
   min-width: 0;
+  height: 54px;
+  padding: 22px 12px 6px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+
+/* A multi-line field: the frame is the box, and the label stands in a band of the box
+   above the text, 4px clear of where a scrolled text is cut. A frame drawn by the textarea
+   itself would scroll a long text under the label (frontend/e2e/field-labels.spec.ts).
+   From 104px with the band. */
+.field-box:has(> textarea) {
+  flex-direction: column;
+  padding-top: 28px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  cursor: text;
+}
+
+/* Not stretched along the column: its own height, so the resize corner works */
+.field-box > textarea {
+  flex: none;
+  height: auto;
+  min-height: 74px;
+  padding: 0 12px 8px;
+  border: 0;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: transparent;
+  resize: vertical;
+}
+
+.field-box > textarea:focus {
+  outline: none;
+}
+
+/* Empty, the label stands on the first line of the text. Placed from inside the frame's
+   border: 1px up keeps it on the line of a one-line field's label, raised or not. */
+.field-box:has(> textarea) > label {
+  top: 28px;
+  left: 12px;
+  right: 12px;
+  margin-top: -1px;
+}
+
+.field-box:has(> textarea):focus-within {
+  outline: 1px solid var(--c-primary);
+  border-color: var(--c-primary);
+}
+
+.field-box:has(> textarea[aria-invalid="true"]) {
+  border-color: var(--c-red);
+}
+
+.field-box:has(> textarea:disabled) {
+  background: var(--c-row);
+}
+
+/* Above its control: a phone's Chrome dims a disabled list (opacity 0.7), and a control
+   with opacity is painted over the label before it */
+.field-box > label {
+  position: absolute;
+  z-index: 1;
+  top: 17px;
+  left: 13px;
+  right: 13px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--c-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* A browser without :has() cannot tell an empty field: its labels stay up, never on the
+   text, and a multi-line field draws its own frame with the label's band inside it (more
+   specific than the touch screen's rule at the end of this file) */
+@supports not selector(:has(*)) {
+  .field .field-box > label {
+    top: 7px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .field .field-box > textarea {
+    min-height: 104px;
+    padding-top: 26px;
+    border: 1px solid var(--c-field-border);
+    border-radius: var(--radius-sm);
+    background: var(--c-surface);
+  }
+
+  .field .field-box > textarea:focus {
+    outline: 1px solid var(--c-primary);
+    border-color: var(--c-primary);
+  }
+}
+
+/* The one motion of a field (decisions «Подписи внутри полей», an exception to «Отклик на
+   нажатие»): none with «reduce motion» (frontend/e2e/password-toggle.spec.ts) */
+@media (prefers-reduced-motion: no-preference) {
+  .field-box > label {
+    transition:
+      top 160ms var(--ease-out),
+      font-size 160ms var(--ease-out),
+      line-height 160ms var(--ease-out),
+      color 160ms var(--ease-out);
+  }
+}
+
+/* Up: focus, a value, the browser's autofill, a list, a date or a month. Each sign is a
+   rule of its own: a browser that does not know one selector of a list drops the whole
+   rule (old Safari knows only :-webkit-autofill), and the label would lie on the text
+   (frontend/e2e/field-labels.spec.ts). */
+.field-box:focus-within > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-box:has(> :is(input, textarea):not(:placeholder-shown)) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-box:has(> input:autofill) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-box:has(> input:-webkit-autofill) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-box:has(> :is(select, input[type="date"], input[type="month"])) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-box:focus-within > label {
+  color: var(--c-primary);
+}
+
+/* An example in the field («https://») shows only under a raised label, on focus */
+.field-box > :is(input, textarea)::placeholder {
+  color: transparent;
+}
+
+.field-box:focus-within > :is(input, textarea)::placeholder {
+  color: var(--c-muted);
+}
+
+/* A mistake: the label red with the frame (the frame: `.field [aria-invalid]` below),
+   focused or not */
+.field-box:has(> [aria-invalid="true"]) > label {
+  color: var(--c-red);
+}
+
+/* Disabled: the fill of a row and muted text; a disabled list looks like a disabled date
+   beside it, not dimmed further */
+.field-box > :disabled {
+  background: var(--c-row);
+  color: var(--c-muted);
+  cursor: default;
+}
+
+.field-box > select:disabled {
+  opacity: 1;
+}
+
+/* A password field with the eye button inside the frame, at its right end
+   (components/PasswordField.tsx). The button is the field's full height and 44px wide, a
+   finger's target; the text and the label stop before it. */
+.field-box.password-input > input {
   padding-right: 48px;
+}
+
+.field-box.password-input > label {
+  right: 48px;
 }
 
 /* Edge draws an eye of its own in a password field: one is enough */
 .password-input input::-ms-reveal,
 .password-input input::-ms-clear {
   display: none;
+}
+
+/* A file (components/FileField.tsx): a field's frame with the file's name where the text
+   goes, or «Файл не выбран», and «Выбрать» inside the frame at its right end. Something is
+   always shown, so the label is always up, as at a list. «Выбрать» is not a .btn: as tall
+   as the frame, it never puts a button of a third height beside the fields. The name and
+   the label stay in the first column, so the label, placed in that column, stops before
+   the button. */
+.field-box.field-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  cursor: pointer;
+}
+
+.field-box.field-file > * {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.field-file-name {
+  display: block;
+  height: 54px;
+  padding: 22px 12px 6px;
+  border: 1px solid var(--c-field-border);
+  border-right: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--c-surface);
+  font-weight: 400;
+  line-height: 24px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.field-file-name.is-empty {
+  color: var(--c-muted);
+}
+
+.field-box.field-file > .field-file-pick {
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--c-field-border);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--c-btn);
+  color: var(--c-text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.field-box:has(> .field-file-name) > label {
+  top: 7px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-box.field-file > .field-file-pick:active:not(:disabled) {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .field-box.field-file > .field-file-pick:hover:not(:disabled) {
+    background: var(--c-primary-soft);
+    color: var(--c-primary-hover);
+  }
+}
+
+/* Focus frames the name and the button together, as a focused field is framed */
+.field-box.field-file:focus-within {
+  border-radius: var(--radius-sm);
+  outline: 1px solid var(--c-primary);
+}
+
+.field-box.field-file:focus-within > :is(.field-file-name, .field-file-pick) {
+  border-color: var(--c-primary);
+}
+
+.field-box.field-file > .field-file-pick:focus-visible {
+  outline: none;
+}
+
+.field-box.field-file:has(> [aria-invalid="true"]) > :is(.field-file-name, .field-file-pick) {
+  border-color: var(--c-red);
+}
+
+.field-box.field-file:has(> .field-file-pick:disabled) {
+  cursor: default;
+}
+
+.field-box.field-file:has(> .field-file-pick:disabled) > .field-file-name {
+  background: var(--c-row);
+  color: var(--c-muted);
+}
+
+.field-box.field-file > .field-file-pick:disabled {
+  color: var(--c-muted);
+  cursor: default;
+}
+
+/* A small action of one field under its frame, after its message («Сгенерировать» of a
+   vault password), as «выбрать другого» is a link beside a name. While it waits it is
+   dimmed, as a waiting .btn is. */
+.field-notes > .link-button {
+  align-self: flex-start;
+  padding: 4px 0;
+}
+
+.field-notes > .link-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* A mistake focused: the ring red with the frame and the label, not the theme's colour */
+.field [aria-invalid="true"]:focus,
+.row-editor [aria-invalid="true"]:focus,
+.inline-form [aria-invalid="true"]:focus,
+.field-box:has(> [aria-invalid="true"]):focus-within {
+  outline-color: var(--c-red);
 }
 
 .password-toggle {
@@ -1025,13 +1345,15 @@ button.chip:active:not(:disabled) {
   flex-wrap: nowrap;
 }
 
-/* Two-factor login. The input sits in a .field, whose input rule would otherwise set
-   the body's font back. */
-.field .code-input {
+/* The code from the app (sign-in, switching two-factor login on): an ordinary field with
+   its label inside; only the digits are large, on a 24px line that fits under the raised
+   label. They start at the left edge, under the label: a label at the left over digits in
+   the middle reads as two separate things (docs/prototype/forms-floating-labels-special.html). */
+.field-box > input.code-input {
   font-family: var(--font-num);
   font-size: 22px;
+  line-height: 24px;
   letter-spacing: 6px;
-  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1447,12 +1769,13 @@ button.chip:active:not(:disabled) {
   gap: 16px;
 }
 
-/* Fields in a row line up: each takes three rows of the grid (label, control, hint)
-   shared with its neighbours, so a label that wraps onto two lines does not push its
-   control below theirs (frontend/e2e/forms.spec.ts). A field narrows with its column:
-   a file picker's own width does not push the page sideways on a phone. */
+/* Fields in a row line up: each takes two rows of the grid (the frame with its label
+   inside, the notes) shared with its neighbours, so a hint under one field does not move
+   the next row's frames apart (frontend/e2e/forms.spec.ts). Every other item of the grid (a
+   checkbox, a file picker) takes two rows too, or the rows drift apart. A field narrows
+   with its column: a file's long name does not push the page sideways on a phone. */
 .form-grid > * {
-  grid-row: span 3;
+  grid-row: span 2;
   min-width: 0;
 }
 
@@ -1464,16 +1787,6 @@ button.chip:active:not(:disabled) {
   grid-template-rows: subgrid;
   row-gap: 4px;
   align-items: start;
-}
-
-.form-grid > .field > :first-child {
-  align-self: end;
-}
-
-/* A link under a field («выбрать другого») starts at the field's edge */
-.form-grid > .field > .link-button {
-  justify-self: start;
-  padding-inline: 0;
 }
 
 .form-actions {
@@ -1938,7 +2251,7 @@ html:has(.form-footer) {
   font-weight: 400;
 }
 
-.field textarea {
+.field > textarea {
   min-height: 80px;
   padding: 10px 12px;
   border: 1px solid var(--c-field-border);
@@ -2564,12 +2877,20 @@ html:has(.form-footer) {
   min-height: 36px;
 }
 
-/* Client index: filters, tabs with counts, list and board */
+/* Client index: filters, tabs with counts, list and board. Fields line up by the top of
+   their frames: a message under one of them («По месяц» of «Аналитики») grows down and
+   does not lift it over its neighbours. A button keeps the size it has everywhere (.btn,
+   44px; ui-audit «one kind, one size») and stands on the bottom line of the frames, so its
+   word is on the line of the values. */
 .filter-bar {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
   gap: 12px;
-  align-items: end;
+  align-items: start;
+}
+
+.filter-bar > .btn {
+  align-self: end;
 }
 
 .tab-count {
@@ -2673,21 +2994,27 @@ html:has(.form-footer) {
 .board-dates {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px 12px;
 }
 
-/* «С» and «По» stand before their fields, as the row's own words */
-.board-date {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  font-weight: 400;
-  color: var(--c-muted);
+/* Own dates are fields with their labels inside: the switch stands on the bottom line of
+   their frames, the words before it stay in its middle */
+.board-period:has(.board-dates) {
+  align-items: flex-end;
 }
 
-.board-date input {
-  color: var(--c-text);
+.board-period:has(.board-dates) > .board-period-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* A set width: a flexible one lets the pair fold into a column beside the switch. Two of
+   them fit a phone's row (348 of 358px). */
+.board-dates > .board-date {
+  flex: none;
+  width: 168px;
 }
 
 /* A phone: the label above, the five choices share the width */
@@ -3167,16 +3494,22 @@ html:has(.form-footer) {
   margin: 4px 0 0;
 }
 
+/* A document's mark and its date: fields like the others, two to a line up to 220px each,
+   on a phone too (two of 141px in the case's 290px), so a marked document is one line of
+   fields (docs/prototype/forms-floating-labels-special.html, case 5). On a narrower phone
+   (360–375px, under 141px each) they go one under another: the date's mask needs its
+   width. */
 .package-mark {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 8px;
   margin-top: 8px;
 }
 
-.package-mark .field {
-  flex: 1 1 160px;
-  max-width: 220px;
+@media (max-width: 380px) {
+  .package-mark {
+    grid-template-columns: minmax(0, 220px);
+  }
 }
 
 .booking-list {
@@ -3222,9 +3555,13 @@ html:has(.form-footer) {
   color: var(--c-gray);
 }
 
-/* The confirmation code of a new login email */
-.code-field input {
+/* The confirmation code of a new login email: a short field, its label and notes as wide
+   as its frame */
+.field.code-field {
   max-width: 200px;
+}
+
+.code-field .field-box > input {
   letter-spacing: 0.2em;
   font-family: var(--font-num);
 }
@@ -3791,13 +4128,6 @@ a.kpi:focus-visible {
 
 .import-file {
   margin-bottom: 16px;
-}
-
-.import-file input[type="file"] {
-  min-height: 0;
-  min-width: 0;
-  max-width: 100%;
-  padding: 10px 12px;
 }
 
 .import-report {
@@ -4417,6 +4747,38 @@ a.kpi:focus-visible {
   .import-prompt,
   .import-unknown select,
   .plain-list .actions select {
+    font-size: 16px;
+  }
+}
+
+/* A touch screen: a field with its label inside is 56px, its text and the label of an
+   empty one 16px, the size under which a phone zooms into the field (decisions «Подписи
+   внутри полей», frontend/e2e/touch.spec.ts). After the fields' own rules, so it wins. */
+@media (pointer: coarse) {
+  .field-box > input,
+  .field-box > select {
+    height: 56px;
+    padding-top: 24px;
+    font-size: 16px;
+  }
+
+  .field-box > textarea {
+    font-size: 16px;
+  }
+
+  .field-box > label {
+    top: 16px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .field-box:has(> textarea) > label {
+    top: 29px;
+  }
+
+  .field-file-name {
+    height: 56px;
+    padding-top: 24px;
     font-size: 16px;
   }
 }

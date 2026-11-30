@@ -58,14 +58,20 @@ export function todayIso(): string {
   return local.toISOString().slice(0, 10);
 }
 
-/** Pick several countries: a select to add one and chips to remove. `by` is the stored key. */
+/** Pick several countries: a list to add one, a field like any other with its label up,
+ * and the chosen ones as chips under its frame, to remove (docs/prototype/
+ * forms-floating-labels-special.html, case 1). The chips stay out of the frame, so two
+ * pickers side by side line up whether one of them has countries or not. `by` is the
+ * stored key. */
 function CountryPicker({
   label,
+  hint,
   value,
   onChange,
   by,
 }: {
   label: string;
+  hint?: string;
   value: string[];
   onChange: (value: string[]) => void;
   by: "id" | "code";
@@ -74,40 +80,41 @@ function CountryPicker({
   const name = useLocalName();
   const countries = useSortedCountries();
   const byKey = useMemo(() => new Map(countries.map((c) => [c[by], c])), [countries, by]);
-  return (
-    <div className="field">
-      <span>{label}</span>
-      {value.length > 0 && (
-        <div className="chips">
-          {value.map((key) => (
-            <span key={key} className="chip st-gray chip-removable">
-              {name.country(byKey.get(key)) || key}
-              <button
-                type="button"
-                aria-label={t("contacts.removeCountry", { country: name.country(byKey.get(key)) })}
-                onClick={() => onChange(value.filter((k) => k !== key))}
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      <select
-        aria-label={label}
-        value=""
-        onChange={(e) => e.target.value && onChange([...value, e.target.value])}
-      >
-        <option value="">{t("contacts.addCountry")}</option>
-        {countries
-          .filter((c) => !value.includes(c[by]))
-          .map((c) => (
-            <option key={c.id} value={c[by]}>
-              {name.country(c)}
-            </option>
-          ))}
-      </select>
+  const chips = value.length > 0 && (
+    <div className="chips">
+      {value.map((key) => (
+        <span key={key} className="chip st-gray chip-removable">
+          {name.country(byKey.get(key)) || key}
+          <button
+            type="button"
+            aria-label={t("contacts.removeCountry", { country: name.country(byKey.get(key)) })}
+            onClick={() => onChange(value.filter((k) => k !== key))}
+          >
+            ×
+          </button>
+        </span>
+      ))}
     </div>
+  );
+  return (
+    <Field label={label} hint={hint} extra={chips}>
+      {(control) => (
+        <select
+          {...control}
+          value=""
+          onChange={(e) => e.target.value && onChange([...value, e.target.value])}
+        >
+          <option value="">{t("contacts.addCountry")}</option>
+          {countries
+            .filter((c) => !value.includes(c[by]))
+            .map((c) => (
+              <option key={c.id} value={c[by]}>
+                {name.country(c)}
+              </option>
+            ))}
+        </select>
+      )}
+    </Field>
   );
 }
 
@@ -1127,12 +1134,14 @@ export function AnswersInputs<T extends Answers>({
         <>
           <CountryPicker
             label={t("contacts.relativesAbroad")}
+            hint={t("contacts.relativesAbroadHint")}
             value={q.relatives_abroad}
             onChange={(v) => set("relatives_abroad", v)}
             by="code"
           />
           <CountryPicker
             label={t("contacts.humanitarianTrips")}
+            hint={t("contacts.humanitarianTripsHint")}
             value={q.humanitarian_trips}
             onChange={(v) => set("humanitarian_trips", v)}
             by="code"

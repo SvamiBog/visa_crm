@@ -33,7 +33,7 @@ Multiples of 4px (decisions «Отделка интерфейса»): 10px only 
 
 | Space | Where |
 | --- | --- |
-| 4 | label to its field, a chip's inside, a muted line under a title |
+| 4 | a field's frame to its notes (hint, error), a chip's inside, a muted line under a title; a field's label is inside its frame (`Field`, decisions «Подписи внутри полей»), not above it |
 | 8 | between buttons in a row; a row of a list (`.kv`, `.plain-list li` padding) |
 | 12 | a card's head to its content (`.card-head`); items of a list inside a block |
 | 16 | parts inside a card, fields of a form (`.form-grid`), a phone's side gutter (`.content`) |
