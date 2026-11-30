@@ -327,7 +327,7 @@ function FilterBar({
           )),
         )}
       {(filters.country || filters.stage || filters.channel || filters.registrar) && (
-        <button type="button" className="btn btn-sm" onClick={() => onChange(NO_FILTERS)}>
+        <button type="button" className="btn" onClick={() => onChange(NO_FILTERS)}>
           {t("index.reset")}
         </button>
       )}

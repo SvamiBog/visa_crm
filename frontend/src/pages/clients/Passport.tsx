@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type ChangeEvent, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { apiPatch, apiPost } from "../../api";
 import { PASSPORT_FIELDS, contactKey, formatDate, type ContactCard } from "../../contacts";
@@ -7,6 +7,7 @@ import { PhotoUnreadable, readZones } from "../../ocr";
 import { useCountries, useLocalName } from "../../reference";
 import { useHasModule } from "../../workspace";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FileField } from "../../components/FileField";
 import { ErrorAlert, Row } from "./ui";
 
 // The passport on the client's card: the Latin name and the data page, entered with the
@@ -132,6 +133,9 @@ export function PassportReader({ card, onDone }: { card: ContactCard; onDone: ()
   const [lines, setLines] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [photoError, setPhotoError] = useState<"notFound" | "photoUnreadable" | null>(null);
+  // The photo's name in its field; a new key after each pick, so the same photo can be
+  // chosen again.
+  const [photo, setPhoto] = useState<{ key: number; name: string | null }>({ key: 0, name: null });
   const read = useMutation({
     mutationFn: (text: string) => apiPost<MrzReading>("/mrz/read", { text }),
   });
@@ -141,10 +145,9 @@ export function PassportReader({ card, onDone }: { card: ContactCard; onDone: ()
     fields: ["text"],
   });
 
-  const choose = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = ""; // the same photo can be chosen again
+  const choose = async (file: File | undefined) => {
     if (!file) return;
+    setPhoto(({ key }) => ({ key: key + 1, name: file.name }));
     setPhotoError(null);
     read.reset();
     setProgress(0);
@@ -178,10 +181,14 @@ export function PassportReader({ card, onDone }: { card: ContactCard; onDone: ()
     <div className="form-card passport-reader">
       <h3 className="h3">{t("mrz.title")}</h3>
       <p className="muted small">{t("mrz.hint")}</p>
-      <label className="field">
-        <span>{t("mrz.photo")}</span>
-        <input type="file" accept="image/*" disabled={progress !== null} onChange={choose} />
-      </label>
+      <FileField
+        label={t("mrz.photo")}
+        accept="image/*"
+        disabled={progress !== null}
+        fileName={photo.name}
+        inputKey={photo.key}
+        onChoose={(file) => void choose(file)}
+      />
       {progress !== null && (
         <p className="muted small" role="status">
           {t("mrz.reading", { percent: Math.round(progress * 100) })}

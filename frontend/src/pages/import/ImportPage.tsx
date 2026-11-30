@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { useMe } from "../../auth";
 import { Field, FormError, useFieldErrors } from "../../components/Field";
+import { FileField } from "../../components/FileField";
 import { PasswordField } from "../../components/PasswordField";
 import { useCaseLists, useContactLists, type Entry } from "../../contacts";
 import { formatSize, readBase64 } from "../../files";
@@ -99,8 +100,9 @@ export function ImportPage() {
   const [choices, setChoices] = useState<ImportChoices>({});
   // The runs of the file this page follows, by kind.
   const [jobs, setJobs] = useState<Partial<Record<Kind, string>>>({});
-  // A new key clears the file input for the next file.
+  // A new key clears the file input for the next file, and its name in the field.
   const [inputKey, setInputKey] = useState(0);
+  const [picked, setPicked] = useState<{ key: number; name: string } | null>(null);
   const runs = useImportRuns();
   const running = useRunningImportJobs();
   const sampleJob = useImportJob(jobs.sample ?? null);
@@ -181,15 +183,16 @@ export function ImportPage() {
     },
   });
 
-  const chooseFile = async (picked: File | undefined) => {
+  const chooseFile = async (file: File | undefined) => {
     setFileError(null);
-    if (!picked) return;
-    if (picked.size > MAX_IMPORT_BYTES) {
+    if (!file) return;
+    setPicked({ key: inputKey, name: file.name });
+    if (file.size > MAX_IMPORT_BYTES) {
       setFileError(new FormError("file_too_large"));
       return;
     }
     setJobs({});
-    uploading.mutate({ name: picked.name.slice(-200), content: await readBase64(picked) });
+    uploading.mutate({ name: file.name.slice(-200), content: await readBase64(file) });
   };
 
   // What is wrong with the file goes under it. No form here: the pick is the action, so
@@ -229,18 +232,17 @@ export function ImportPage() {
       <section className="card import-step">
         <h2 className="h2">{t("import.stepFile")}</h2>
         <div className="form-grid import-file">
-          <Field label={t("import.file")} hint={t("import.fileHint")} error={errors.at("file")}>
-            {(control) => (
-              <input
-                {...control}
-                key={inputKey}
-                type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                disabled={importRunning}
-                onChange={(e) => void chooseFile(e.target.files?.[0])}
-              />
-            )}
-          </Field>
+          <FileField
+            label={t("import.file")}
+            hint={t("import.fileHint")}
+            error={errors.at("file")}
+            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={importRunning}
+            // The name of the file chosen for the current input; a new key empties both.
+            fileName={picked?.key === inputKey ? picked.name : null}
+            inputKey={inputKey}
+            onChoose={(file) => void chooseFile(file)}
+          />
         </div>
         {uploading.isPending && <p className="muted">{t("import.sending")}</p>}
         {errors.general ? <ErrorAlert error={errors.general} /> : null}

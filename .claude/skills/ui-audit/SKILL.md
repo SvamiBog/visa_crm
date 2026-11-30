@@ -38,7 +38,7 @@ Output in `--out`: `<screen>/<theme>-<width>.png` (whole page), `report.md` (fin
 
 | Severity | Rule | What |
 | --- | --- | --- |
-| high | `size:*` | one kind of control in different sizes on one screen: checkboxes, radios, one-line fields and selects, main / ordinary / dangerous buttons (and `btn-sm` apart), icons in buttons, `h1`–`h3` |
+| high | `size:*` | one kind of control in different sizes on one screen: checkboxes, radios, fields with the label inside (`size:field-labelled`, 54px, 56 on a touch screen, a file's frame with them) and fields with no visible label (`size:field`, 44px, 36 in a row on a desktop) as two kinds, main / ordinary / dangerous buttons (and `btn-sm` apart), icons in buttons, `h1`–`h3` |
 | high | `stuck-buttons` | buttons side by side closer than 8px |
 | high | `overflow` | the page wider than the screen, with the elements that stick out |
 | high | `console-error` | errors in the browser console while the screen loads |

@@ -267,7 +267,12 @@ export function VaultEntryForm({
   const kinds = useMemo(() => byId(systems.data), [systems.data]);
   const mailboxes = (own.data ?? []).filter((e) => kinds.get(e.system_id)?.kind === "email");
   const listId = useId();
-  const passwordId = useId();
+  const passwordHint = [
+    entry?.has_password ? t("vault.keepPassword") : "",
+    system ? t("vault.rules", { rules: rulesSummary(system) }) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   const generate = useMutation({
     mutationFn: () => apiPost<PasswordOut>("/vault/password", { system_id: chosen || null }),
@@ -378,15 +383,28 @@ export function VaultEntryForm({
             </>
           )}
         </Field>
-        <div className="field">
-          <label htmlFor={passwordId}>
-            {t(entry?.has_password ? "vault.newPassword" : "vault.password")}
-          </label>
-          <div className="input-action">
-            {/* Plain text: the password is typed into the site from here. Not offered to
-                the browser's password manager. */}
+        {/* «Сгенерировать» is a link under the frame, first after a message: the password
+            keeps the whole column and is seen whole (docs/prototype/
+            forms-floating-labels-special.html, case 4). */}
+        <Field
+          label={t(entry?.has_password ? "vault.newPassword" : "vault.password")}
+          hint={passwordHint || undefined}
+          extra={
+            <button
+              type="button"
+              className="link-button"
+              disabled={generate.isPending}
+              onClick={() => generate.mutate()}
+            >
+              {t("vault.generate")}
+            </button>
+          }
+        >
+          {(control) => (
+            // Plain text: the password is typed into the site from here. Not offered to the
+            // browser's password manager.
             <input
-              id={passwordId}
+              {...control}
               className="mono"
               maxLength={200}
               autoComplete="off"
@@ -396,20 +414,8 @@ export function VaultEntryForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={generate.isPending}
-              onClick={() => generate.mutate()}
-            >
-              {t("vault.generate")}
-            </button>
-          </div>
-          <small className="muted">
-            {entry?.has_password && `${t("vault.keepPassword")} `}
-            {system && t("vault.rules", { rules: rulesSummary(system) })}
-          </small>
-        </div>
+          )}
+        </Field>
         <Field label={t("vault.extraId")}>
           {(control) => (
             <input

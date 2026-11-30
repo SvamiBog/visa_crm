@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { basename } from "node:path";
 
 // «Импорт таблиц» (backlog 1.21, 1.22): the template and the prompt for the AI, then the file
 // it makes — uploaded once, its sample cards, the check of the whole file, and «Отменить».
@@ -61,7 +62,15 @@ for (const lang of ["ru", "en"] as const) {
         const download = await downloading;
         expect(download.suggestedFilename()).toBe(t("import.templateFile"));
 
-        await page.getByLabel(t("import.file")).setInputFiles(await download.path());
+        // «Выбрать» inside the file's field opens the browser's file chooser (backlog
+        // 2.19.4); the field then shows the chosen file's name.
+        const choosing = page.waitForEvent("filechooser");
+        await page
+          .getByRole("button", { name: `${t("import.file")} ${t("common.chooseFile")}`, exact: true })
+          .click();
+        const file = await download.path();
+        await (await choosing).setFiles(file);
+        await expect(page.locator(".field-file-name")).toHaveText(basename(file));
         // The file waits on the server; its sample comes first.
         await expect(page.getByRole("heading", { name: t("import.stepSample") })).toBeVisible();
         await expect(page.getByText(t("import.sampleEmpty"))).toBeVisible();

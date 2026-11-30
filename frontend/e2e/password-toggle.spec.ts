@@ -6,7 +6,8 @@ import { readFileSync } from "node:fs";
 // state with aria-pressed, is a 44px target, has a visible focus ring, sits clear of the
 // text in every theme, and sending the form hides the password again. Both languages, on
 // a computer and on a phone. The field is found by its exact label: «Пароль» is also a
-// part of the button's name «Показать пароль».
+// part of the button's name «Показать пароль». The label stands inside the field and stops
+// before the eye; it rises in 160ms, and at once with «reduce motion» (backlog 2.19.4).
 
 type Lang = "ru" | "en";
 
@@ -61,6 +62,13 @@ for (const lang of ["ru", "en"] as const) {
         (el) => el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight),
       );
       expect(textEnd, "the text stops before the button").toBeLessThanOrEqual(box!.x + 0.5);
+      const label = page.locator(`label[for="${await password.getAttribute("id")}"]`);
+      const labelBox = await label.boundingBox();
+      expect(labelBox, "the label is inside the field").toBeTruthy();
+      expect(labelBox!.y, "the label is inside the field").toBeGreaterThanOrEqual(field!.y);
+      expect(labelBox!.x + labelBox!.width, "the label stops before the eye").toBeLessThanOrEqual(
+        box!.x + 0.5,
+      );
 
       // The keyboard reaches it, with a ring around it, and Space presses it.
       await password.focus();
@@ -95,4 +103,36 @@ for (const lang of ["ru", "en"] as const) {
       expect(fits, "no sideways scrolling").toBe(true);
     });
   }
+}
+
+for (const lang of ["ru", "en"] as const) {
+  test(`a label rises in 160ms, and at once with «reduce motion» (${lang})`, async ({ page }) => {
+    const t = (key: string) => {
+      if (!(key in LOCALES[lang])) throw new Error(`No ${key} in ${lang}.json`);
+      return LOCALES[lang][key];
+    };
+    await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+    const motion = () =>
+      page.getByLabel(t("auth.email"), { exact: true }).evaluate((el) => {
+        const style = getComputedStyle(document.querySelector(`label[for="${el.id}"]`)!);
+        const names = style.transitionProperty.split(",").map((s) => s.trim());
+        const times = style.transitionDuration.split(",").map((s) => s.trim());
+        return Object.fromEntries(names.map((name, i) => [name, times[i % times.length]]));
+      });
+
+    await page.goto("/login");
+    await expect(page.getByLabel(t("auth.email"), { exact: true })).toBeVisible();
+    expect(await motion(), "the label moves in 160ms").toMatchObject({
+      top: "0.16s",
+      "font-size": "0.16s",
+    });
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await expect(page.getByLabel(t("auth.email"), { exact: true })).toBeVisible();
+    const still = await motion();
+    for (const [name, time] of Object.entries(still)) {
+      expect(time, `${name} does not move with «reduce motion»`).toBe("0s");
+    }
+  });
 }

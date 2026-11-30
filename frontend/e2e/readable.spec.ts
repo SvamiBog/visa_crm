@@ -85,6 +85,44 @@ function contrasts(page: Page, selector: string, edge = false): Promise<Measured
   );
 }
 
+/** The contrast of each shown label inside a field against the field it stands in. */
+function labelContrasts(page: Page): Promise<Measured[]> {
+  return page.evaluate(() => {
+    const parse = (color: string) => {
+      const m = color.match(/rgba?\(([^)]+)\)/);
+      const [r, g, b] = (m ? m[1] : "0 0 0").split(/[\s,/]+/).filter(Boolean).map(Number);
+      return { r, g, b };
+    };
+    const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
+      const lin = (c: number) => {
+        const v = c / 255;
+        return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    };
+    return [...document.querySelectorAll<HTMLElement>(".field-box > label")]
+      .filter((label) => label.getClientRects().length > 0)
+      .map((label) => {
+        const control = label.parentElement!.querySelector<HTMLElement>(
+          ":scope > input:not(.visually-hidden), :scope > select, :scope > textarea, :scope > .field-file-name",
+        );
+        const front = luminance(parse(getComputedStyle(label).color));
+        // The fill under the label: the control's, or the frame's around a multi-line one.
+        let fill = "rgba(0, 0, 0, 0)";
+        for (let el: HTMLElement | null = control ?? label.parentElement; el; el = el.parentElement) {
+          fill = getComputedStyle(el).backgroundColor;
+          if (!/rgba\(.*,\s*0\)$/.test(fill) && fill !== "transparent") break;
+        }
+        const back = luminance(parse(fill));
+        const [hi, lo] = [front, back].sort((x, y) => y - x);
+        return {
+          label: (label.textContent ?? "").trim().slice(0, 40),
+          ratio: Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100,
+        };
+      });
+  });
+}
+
 const below = (items: Measured[], min: number) =>
   items.filter((item) => item.ratio < min).map((item) => `«${item.label}» ${item.ratio}:1`);
 
@@ -150,11 +188,47 @@ for (const lang of ["ru", "en"] as const) {
       await page.evaluate((th) => (document.documentElement.dataset.uiTheme = th), theme);
       expect
         .soft(
-          below(await contrasts(page, ".field input, .field select, .field textarea", true), EDGE_CONTRAST),
+          // A multi-line field's frame is its box (backlog 2.19.4); a file's input is hidden.
+          below(
+            await contrasts(
+              page,
+              ".field input:not(.visually-hidden), .field select, .field > textarea, .field-box:has(> textarea)",
+              true,
+            ),
+            EDGE_CONTRAST,
+          ),
           `edges of text fields (${theme}, ${lang})`,
         )
         .toEqual([]);
     }
+
+    // The labels inside its fields in each state (backlog 2.19.4): empty and filled in the
+    // label's grey, focused in the theme's colour, on a mistake in red, each against the
+    // field it stands in. A phone's short number turns the phone down; nothing is saved.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const form = page.locator("form").filter({
+      has: page.getByRole("heading", { name: t("contacts.newTitle"), exact: true }),
+    });
+    const lastName = form.getByLabel(t("contacts.lastName"), { exact: true });
+    const phone = form.getByLabel(t("contacts.phone"), { exact: true });
+    await lastName.fill("Readable Test");
+    await phone.fill("12");
+    await form.getByRole("button", { name: t("contacts.create"), exact: true }).click();
+    await expect(phone).toHaveAttribute("aria-invalid", "true");
+    expect(await form.locator(".field-box > label").count(), "the labels are inside the fields").toBeGreaterThan(0);
+    for (const theme of THEMES) {
+      await page.evaluate((th) => (document.documentElement.dataset.uiTheme = th), theme);
+      // The phone is focused and wrong, the last name filled, the others empty.
+      await phone.focus();
+      expect
+        .soft(below(await labelContrasts(page), TEXT_CONTRAST), `labels, a mistake focused (${theme}, ${lang})`)
+        .toEqual([]);
+      await lastName.focus();
+      expect
+        .soft(below(await labelContrasts(page), TEXT_CONTRAST), `labels, a field focused (${theme}, ${lang})`)
+        .toEqual([]);
+    }
+    await page.emulateMedia({ reducedMotion: null });
 
     // Every section names its tab.
     for (const [path, key] of [

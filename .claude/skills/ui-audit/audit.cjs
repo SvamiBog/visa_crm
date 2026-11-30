@@ -161,16 +161,27 @@ function measure(phone) {
     `«${name(el)}»${block(el) ? " в «" + block(el) + "»" : ""} — ${extra} (${where(el)})`;
   const all = (selector) => [...document.querySelectorAll(selector)].filter(shown);
 
-  // 1. One kind of control, one size.
+  // 1. One kind of control, one size. A field with its label inside (`.field-box`, 54px,
+  // 56 on a touch screen; backlog 2.19.4) and a field with no visible label (the search,
+  // a row of a list, «Добавить город»: 44px, 36 in a row on a desktop) are two kinds, each
+  // of one size (decisions «Подписи внутри полей»). A file's frame counts with the first.
+  const oneLine =
+    "input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select:not([multiple])";
+  const fields = all(oneLine);
+  const insideLabel = (el) => el.parentElement?.classList.contains("field-box") ?? false;
   const sizeGroups = [
     ["checkbox", "галочки (checkbox)", all("input[type=checkbox]"), "both"],
     ["radio", "переключатели (radio)", all("input[type=radio]"), "both"],
     [
+      "field-labelled",
+      "поля и списки с подписью внутри",
+      [...fields.filter(insideLabel), ...all(".field-box > .field-file-name")],
+      "height",
+    ],
+    [
       "field",
-      "поля ввода и списки в одну строку",
-      all(
-        "input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]), select:not([multiple])",
-      ),
+      "поля ввода и списки без видимой подписи",
+      fields.filter((el) => !insideLabel(el)),
       "height",
     ],
   ];
@@ -377,6 +388,9 @@ async function auditScreen(browser, screen, results) {
       viewport: { width, height: phone ? 844 : 900 },
       isMobile: phone,
       hasTouch: phone,
+      // A field's label changes colour in 160ms: a screenshot taken right after the theme
+      // is switched would catch it halfway (backlog 2.19.4).
+      reducedMotion: "reduce",
     });
     const page = await context.newPage();
     const errors = [];

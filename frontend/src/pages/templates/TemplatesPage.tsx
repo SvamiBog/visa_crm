@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiDelete, apiDownload, apiGet, apiPatch, apiPost, apiPut } from "../../api";
 import { useMe } from "../../auth";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useDisclosure } from "../../components/Disclosure";
-import { Field, invalidProps, RowError, useFieldErrors } from "../../components/Field";
+import { Field, useFieldErrors } from "../../components/Field";
+import { FileField } from "../../components/FileField";
 import { formatSize, readBase64 } from "../../files";
 import {
   DOCX_TYPES,
@@ -137,7 +138,6 @@ function UploadForm({ onDone }: { onDone: () => void }) {
     codes: FILE_CODES,
     fields: ["name", "file_name"],
   });
-  const fileMessage = useId();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (chosen.file) save.mutate(chosen.file);
@@ -146,29 +146,23 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   return (
     <form ref={errors.form} className="card form-card" onSubmit={submit}>
       <h2 className="h2">{t("templates.uploadTitle")}</h2>
-      <div className="field">
-        <span>{t("templates.file")}</span>
-        <label className="btn btn-sm file-button">
-          {chosen.file ? chosen.file.name : t("templates.chooseFile")}
-          <input
-            key={chosen.inputKey}
-            type="file"
-            className="visually-hidden"
-            accept={DOCX_TYPES}
-            onChange={(e) => chosen.choose(e.target.files?.[0])}
-            {...invalidProps(fileMessage, errors.at("file"))}
-          />
-        </label>
-        <RowError id={fileMessage} error={errors.at("file")} />
-        <small className="muted">{t("templates.fileHint")}</small>
-      </div>
+      <FileField
+        label={t("templates.file")}
+        hint={t("templates.fileHint")}
+        error={errors.at("file")}
+        accept={DOCX_TYPES}
+        fileName={chosen.file?.name ?? null}
+        inputKey={chosen.inputKey}
+        onChoose={chosen.choose}
+      />
       <Field label={t("templates.name")} hint={t("templates.nameHint")} error={errors.at("name")}>
         {(control) => (
           <input
             {...control}
             maxLength={200}
             value={name}
-            placeholder={chosen.file?.name.replace(/\.docx$/i, "")}
+            // The file's name is the example; with no file the field has none.
+            placeholder={chosen.file?.name.replace(/\.docx$/i, "") || control.placeholder}
             onChange={(e) => setName(e.target.value)}
           />
         )}

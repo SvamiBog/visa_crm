@@ -142,7 +142,7 @@ function spilledInputButtons(page: Page): Promise<string[]> {
             r.bottom <= c.top + 0.5 ||
             c.bottom <= r.top + 0.5;
           if (!apart) {
-            const name = control.closest(".field")?.firstElementChild?.textContent?.trim();
+            const name = control.closest(".field")?.querySelector("label")?.textContent?.trim();
             spilled.push(`${label} covers the field «${name ?? control.tagName}»`);
           }
         }
@@ -170,6 +170,8 @@ async function demoCardWithCase(page: Page): Promise<string> {
 // A button beside an input stays in the input's column (backlog 1.15.10): on the card
 // «Сгенерировать» of the vault's form ran into the next column and «Доп. идентификатор»
 // covered it; at 1440px the card's form has two columns, as on the specialist's screen.
+// Since the labels went inside the fields (backlog 2.19.4) «Сгенерировать» is a link under
+// the password's frame, in its column, and the password of 12 characters is seen whole.
 for (const lang of ["ru", "en"] as const) {
   for (const width of [...WIDTHS, 1440]) {
     test(`a field's button stays in its column (${lang}, ${width}px)`, async ({ page }) => {
@@ -214,10 +216,12 @@ for (const lang of ["ru", "en"] as const) {
       ];
       for (const screen of screens) {
         await screen.open();
-        const row = page.locator(".input-action").first();
-        await expect(row).toBeVisible();
-        const generate = row.getByRole("button", { name: t("vault.generate"), exact: true });
-        const password = (await generate.count()) > 0 ? row.locator("input") : null;
+        const generate = page.getByRole("button", { name: t("vault.generate"), exact: true });
+        const vault = screen.name !== "the cities of a new direction";
+        const field = page.locator(".field").filter({ has: generate });
+        const password = vault ? field.locator(".field-box > input") : null;
+        if (vault) await expect(generate).toBeVisible();
+        else await expect(page.locator(".input-action").first()).toBeVisible();
         // Typed, not generated: nothing is asked of the server and the text is the same
         // every run. The demo's systems want 12 characters.
         await password?.fill(TWELVE_CHARACTERS);
@@ -230,15 +234,29 @@ for (const lang of ["ru", "en"] as const) {
               `${screen.name}: the button stays beside or under its input (${where})`,
             )
             .toEqual([]);
+          if (!password) continue;
           // The input keeps room for a password: it is seen whole, without scrolling.
-          if (password) {
-            expect
-              .soft(
-                await password.evaluate((el) => el.scrollWidth <= el.clientWidth),
-                `${screen.name}: a password of 12 characters fits its field (${where})`,
-              )
-              .toBe(true);
-          }
+          expect
+            .soft(
+              await password.evaluate((el) => el.scrollWidth <= el.clientWidth),
+              `${screen.name}: a password of 12 characters fits its field (${where})`,
+            )
+            .toBe(true);
+          // «Сгенерировать» is under the password's frame, in the field's column.
+          const [link, frame, column] = await Promise.all([
+            generate.boundingBox(),
+            password.boundingBox(),
+            field.boundingBox(),
+          ]);
+          expect.soft(link!.y, `${screen.name}: the link is under the frame (${where})`).toBeGreaterThanOrEqual(
+            frame!.y + frame!.height - 0.5,
+          );
+          expect
+            .soft(
+              link!.x >= column!.x - 0.5 && link!.x + link!.width <= column!.x + column!.width + 0.5,
+              `${screen.name}: the link stays in the field's column (${where})`,
+            )
+            .toBe(true);
         }
       }
     });

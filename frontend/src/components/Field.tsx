@@ -7,28 +7,52 @@ import { ApiError } from "../api";
 // a failed submit the focus goes to the first such control, so a screen reader reads the
 // field's name and its message. An error of no field stays in the form's alert.
 
-/** What a form's control gets from its Field. */
+/** What a form's control gets from its Field. `placeholder` is a space: the label stands
+ * where the text goes while the field shows its placeholder, that is, while it is empty
+ * (`:placeholder-shown` in styles.css). A control with an example of its own («https://»)
+ * sets its `placeholder` after the spread; the example shows only on focus. */
 export type ControlProps = {
   id: string;
+  placeholder: string;
   "aria-invalid"?: true;
   "aria-describedby"?: string;
 };
 
-/** A form field: the label, the control, the error under it, then the hint. The label is
- * its own element, so the message and the hint are not read as part of the field's name.
- * The error and the hint share one block: a field of a form grid has three rows (label,
- * control, notes), and a fourth child would land on the third one. */
+/** A form field with its label inside (backlog 2.19.4, docs/decisions.md «Подписи внутри
+ * полей», mockups docs/prototype/forms-floating-labels.html and
+ * forms-floating-labels-special.html):
+ *
+ *   <div class="field">
+ *     <div class="field-box"> <label for> <control> [a button inside the frame] </div>
+ *     <div class="field-notes"> error, `extra`, hint </div>
+ *   </div>
+ *
+ * The frame (`.field-box`) holds the label and the control. While a text field is empty
+ * its label stands where the text goes; on focus, with a value or filled by the browser it
+ * shrinks to the frame's top edge. A list, a date and a month always show something, so
+ * their label is always up. The label stays a `<label for>` of its own, so the message and
+ * the hint are not read as part of the field's name; it is cut with an ellipsis, never
+ * wrapped, so labels are short and the rest goes in the hint. `box` adds a class to the
+ * frame (`password-input` lays the eye button inside it).
+ *
+ * Under the frame: the error first, then `extra` (the chips of a list of several, a link
+ * such as «Сгенерировать»), then the hint. A field has two children, so it takes the two
+ * rows (frame, notes) a form grid gives each field and lines up with its neighbours. */
 export function Field({
   label,
   hint,
   error,
+  extra,
   className = "field",
+  box,
   children,
 }: {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
+  extra?: ReactNode;
   className?: string;
+  box?: string;
   children: (control: ControlProps) => ReactNode;
 }) {
   const id = useId();
@@ -38,19 +62,36 @@ export function Field({
   const described = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ");
   return (
     <div className={className}>
-      <label htmlFor={id}>{label}</label>
-      {children({
-        id,
-        "aria-invalid": error ? true : undefined,
-        "aria-describedby": described || undefined,
-      })}
-      {(error || hint) && (
+      <div
+        className={box ? `field-box ${box}` : "field-box"}
+        // A press on the frame around the control (the band above a multi-line text, where
+        // the label lets the press through) focuses the control, as a press on it does.
+        onMouseDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          const control = document.getElementById(id);
+          if (!control || control.matches(":disabled")) return;
+          e.preventDefault();
+          control.focus();
+        }}
+      >
+        <label id={`${id}-label`} htmlFor={id}>
+          {label}
+        </label>
+        {children({
+          id,
+          placeholder: " ",
+          "aria-invalid": error ? true : undefined,
+          "aria-describedby": described || undefined,
+        })}
+      </div>
+      {(error || extra || hint) && (
         <div className="field-notes">
           {error && (
             <small id={errorId} className="field-error small">
               {error}
             </small>
           )}
+          {extra}
           {hint && (
             <small id={hintId} className="muted small">
               {hint}

@@ -1,10 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { apiPost } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { useDisclosure } from "../../components/Disclosure";
-import { Field, FormError, useFieldErrors } from "../../components/Field";
+import { FormError, invalidProps, RowError, useFieldErrors } from "../../components/Field";
 import type { Contact, Passport } from "../../contacts";
 import {
   AnswersInputs,
@@ -141,6 +141,8 @@ export function NewClientForm({
     save.mutate(false);
   };
 
+  const noteId = useId();
+  const noteMessage = useId();
   const errors = useFieldErrors(save.error, {
     codes: {
       phone_taken: "phone",
@@ -256,21 +258,23 @@ export function NewClientForm({
 
       <section className="form-section">
         <h3 className="h3">{t("newClient.note")}</h3>
-        <Field
-          label={<span className="visually-hidden">{t("contacts.newNote")}</span>}
-          error={errors.at("note")}
-        >
-          {(control) => (
-            <textarea
-              {...control}
-              rows={3}
-              maxLength={5000}
-              placeholder={t("contacts.notePlaceholder")}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          )}
-        </Field>
+        {/* No visible label: the heading names it and the example shows, as the note of the
+            card's timeline (decisions «Подписи внутри полей»: such a field stays as it was). */}
+        <div className="field">
+          <label className="visually-hidden" htmlFor={noteId}>
+            {t("contacts.newNote")}
+          </label>
+          <textarea
+            id={noteId}
+            rows={3}
+            maxLength={5000}
+            placeholder={t("contacts.notePlaceholder")}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            {...invalidProps(noteMessage, errors.at("note"))}
+          />
+          <RowError id={noteMessage} error={errors.at("note")} />
+        </div>
       </section>
 
       <section className="form-section">

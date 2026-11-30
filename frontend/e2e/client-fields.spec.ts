@@ -41,9 +41,11 @@ async function expectNamed(scope: Locator, labels: string[]): Promise<void> {
   const names: string[] = [];
   for (const field of await scope.locator(".field").all()) {
     if (!(await field.isVisible())) continue;
-    const control = field.locator("input, select, textarea").first();
+    // A file's field names its button «Выбрать» and is checked in import.spec.ts.
+    const control = field.locator("input:not([type=file]), select, textarea").first();
     if ((await control.count()) === 0) continue;
-    const label = field.locator(":scope > label, :scope > span").first();
+    // The label inside the field's frame (backlog 2.19.4), or a hidden one of its own.
+    const label = field.locator(":scope > .field-box > label, :scope > label, :scope > span").first();
     const name = ((await label.textContent()) ?? "").trim();
     names.push(name);
     await control.evaluate((el) => el.setAttribute("data-probe", ""));
