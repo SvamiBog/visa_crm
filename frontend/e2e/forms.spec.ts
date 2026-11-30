@@ -192,10 +192,17 @@ const LABEL_FORMS: Form[] = [
   {
     name: "a template",
     open: async (page, t) => {
+      // A stand that keeps no files (CI) offers no upload: the file's field is checked by
+      // the import's form there.
+      const workspace = await page.request.get("/api/workspace");
+      expect(workspace.ok(), await workspace.text()).toBe(true);
+      const { file_storage: files } = (await workspace.json()) as { file_storage: boolean };
+      test.skip(!files, "the stand keeps no files, so no template can be uploaded");
       await page.goto("/app/templates");
       await page.getByRole("button", { name: t("templates.upload"), exact: true }).click();
     },
   },
+  { name: "the import's file", open: async (page) => void (await page.goto("/app/import")) },
   {
     name: "an item of a checklist",
     open: async (page, t) => {
