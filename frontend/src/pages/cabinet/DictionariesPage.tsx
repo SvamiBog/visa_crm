@@ -242,7 +242,7 @@ function SimpleList({ name }: { name: "purposes" | "channels" }) {
       <section className="card">
         {list.data?.length === 0 && <p className="muted">{t("dict.empty")}</p>}
         {list.data && list.data.length > 0 && (
-          <ul className="plain-list">
+          <ul className="plain-list dict-list">
             {list.data.map((entry) => (
               <li key={entry.id} className={entry.is_active ? undefined : "row-off"}>
                 {renaming?.id === entry.id ? (
@@ -286,23 +286,26 @@ function SimpleList({ name }: { name: "purposes" | "channels" }) {
                           }
                         />
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        onClick={() => setRenaming({ id: entry.id, name: entry.name })}
-                      >
-                        {t("dict.rename")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={update.isPending}
-                        onClick={() =>
-                          update.mutate({ id: entry.id, body: { is_active: !entry.is_active } })
-                        }
-                      >
-                        {t(entry.is_active ? "reference.switchOff" : "reference.switchOn")}
-                      </button>
+                      {/* The two buttons move under the select together, never one alone */}
+                      <span className="row-buttons">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setRenaming({ id: entry.id, name: entry.name })}
+                        >
+                          {t("dict.rename")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={update.isPending}
+                          onClick={() =>
+                            update.mutate({ id: entry.id, body: { is_active: !entry.is_active } })
+                          }
+                        >
+                          {t(entry.is_active ? "reference.switchOff" : "reference.switchOn")}
+                        </button>
+                      </span>
                     </span>
                   </>
                 )}
