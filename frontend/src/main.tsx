@@ -12,7 +12,12 @@ import { applySavedTheme } from "./theme";
 applySavedTheme();
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: false },
+    // Without a connection a save fails at once and says so. Put off instead, as by default, it
+    // would lock its form and write by itself later, when she has long entered it again.
+    mutations: { networkMode: "always" },
+  },
 });
 
 // The first render waits for the language's strings, so no screen shows bare keys.

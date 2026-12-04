@@ -4,7 +4,9 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useState,
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   type MutableRefObject,
   type ReactNode,
   type RefObject,
@@ -39,6 +41,8 @@ const PRESS_MS = 1000;
 const DOUBLE_MS = 500;
 // The window goes by then even if the browser never reports the end of its motion.
 const STUCK_MS = 2000;
+// A save longer than this: the server may never answer, and the window covers the whole page.
+const SLOW_MS = 10_000;
 // Less than this is a browser's own bar, not an on-screen keyboard.
 const KEYBOARD_PX = 100;
 
@@ -176,6 +180,10 @@ function leave(dialog: HTMLDialogElement, content: HTMLElement, button: HTMLElem
   return [...grow(dialog, content, button, back), ...shade(dialog, [0, 1], back)];
 }
 
+/** A press that closes the window leaves the focus where she was typing: after «Вернуться к
+ * форме» she types on. */
+const keepFocus = (event: ReactMouseEvent) => event.preventDefault();
+
 const settled = (animations: Animation[]) =>
   Promise.race([
     Promise.allSettled(animations.map((animation) => animation.finished)),
@@ -199,7 +207,8 @@ export type FormDialogProps = {
   /** A change that types nothing (a row added or removed). Typing, a choice in a list and a
    * picked file are seen by the window itself, and «typed and wiped out» counts too. */
   dirty?: boolean;
-  /** Saving: the window stays open and its closing buttons sleep. */
+  /** Saving: the window stays open and its closing buttons sleep, until it has been too long
+   * (`SLOW_MS`): then the window says so and may be left. */
   busy?: boolean;
   /** Saved: the window goes back into its button and then calls `onClose`. */
   done?: boolean;
@@ -236,6 +245,8 @@ export function FormDialog(props: FormDialogProps) {
   const opener = useRef<HTMLElement | null>(null);
   const motion = useRef<Animation[]>([]);
   const question = useRef<AbortController | null>(null);
+  const sent = useRef(false);
+  const [slow, setSlow] = useState(false);
   // A press that began on the shade: a selection begun in a field and let go there is not one.
   const pressOnShade = useRef(false);
 
@@ -263,6 +274,8 @@ export function FormDialog(props: FormDialogProps) {
     const form = formRef.current;
     if (!dialog || !form || phase.current === "closing" || phase.current === "gone") return;
     phase.current = "closing";
+    // Saved while she was asked whether to wait.
+    question.current?.abort();
     if (bodyRef.current) bodyRef.current.inert = true;
     for (const animation of motion.current) animation.finish();
     motion.current = leave(dialog, form, opener.current);
@@ -279,14 +292,17 @@ export function FormDialog(props: FormDialogProps) {
 
   const requestClose = useCallback(async () => {
     const current = latest.current;
-    if (phase.current !== "open" || current.busy || current.done) return;
-    if (changed.current || current.dirty) {
+    if (phase.current !== "open" || (current.busy && !slow) || current.done) return;
+    if (current.busy || changed.current || current.dirty) {
       phase.current = "asking";
       question.current = new AbortController();
+      const ask = current.busy
+        ? ["formDialog.slowQuestion", "formDialog.leave", "formDialog.wait"]
+        : ["formDialog.discardQuestion", "formDialog.discard", "formDialog.keepTyping"];
       const yes = await confirm({
-        message: t("formDialog.discardQuestion"),
-        action: t("formDialog.discard"),
-        cancel: t("formDialog.keepTyping"),
+        message: t(ask[0]),
+        action: t(ask[1]),
+        cancel: t(ask[2]),
         signal: question.current.signal,
       });
       if (phase.current !== "asking") return;
@@ -298,7 +314,7 @@ export function FormDialog(props: FormDialogProps) {
       }
     }
     await finish();
-  }, [confirm, finish, t]);
+  }, [confirm, finish, slow, t]);
 
   // Open: at once, grown out of its button, with the focus inside.
   useLayoutEffect(() => {
@@ -319,8 +335,9 @@ export function FormDialog(props: FormDialogProps) {
     if (!dialog.open) dialog.showModal();
     // A touch screen: the window itself, so the keyboard does not come out by itself and
     // cover the rising sheet. Otherwise the first field, ready to type in.
+    // Of a file's field that is its button: the input itself is out of sight (FileField).
     const field = form.querySelector<HTMLElement>(
-      ".form-dialog-body :is(input:not([type=hidden], [type=checkbox], [type=radio]), select, textarea):not(:disabled)",
+      '.form-dialog-body :is(input:not([type=hidden], [type=checkbox], [type=radio], [tabindex="-1"]), select, textarea, .field-file-pick):not(:disabled)',
     );
     if (matches(TOUCH) || !field) dialog.focus({ preventScroll: true });
     else field.focus({ preventScroll: true });
@@ -421,18 +438,29 @@ export function FormDialog(props: FormDialogProps) {
   // While it saves the fields take nothing: what is typed then would not be in what was sent,
   // and would go with the window. The focus waits on the window and comes back after a
   // refused save, unless a wrong field takes it.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [busy]);
+
   const asleep = Boolean(busy || done);
   const focusBefore = useRef<Element | null>(null);
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     const body = bodyRef.current;
-    if (!dialog || !body || phase.current !== "open") return;
+    if (!dialog || !body || phase.current === "closing" || phase.current === "gone") return;
     body.inert = asleep;
     if (asleep) {
       focusBefore.current = document.activeElement;
       dialog.focus({ preventScroll: true });
       return;
     }
+    // Refused while she was asked whether to wait: the error is under the question.
+    if (phase.current === "asking") question.current?.abort();
     // Here and not in a clean-up: React puts the focus back where it was before a commit
     // after the clean-ups have run.
     const before = focusBefore.current;
@@ -480,6 +508,9 @@ export function FormDialog(props: FormDialogProps) {
       onPointerDown={(event) => {
         pressOnShade.current = event.target === event.currentTarget;
       }}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) keepFocus(event);
+      }}
       onClick={(event) => {
         // The form fills the window, so only a press on the shade lands on the dialog.
         const onShade = event.target === event.currentTarget && pressOnShade.current;
@@ -496,8 +527,14 @@ export function FormDialog(props: FormDialogProps) {
           event.stopPropagation();
           // One save: a second press or Enter while it runs, or while the window is on its
           // way back, saved or cancelled, sends nothing.
-          if (asleep || phase.current !== "open") event.preventDefault();
-          else onSubmit(event);
+          if (asleep || sent.current || phase.current !== "open") {
+            event.preventDefault();
+            return;
+          }
+          // A frozen page hands over two presses together, before `busy` is drawn.
+          sent.current = true;
+          onSubmit(event);
+          setTimeout(() => (sent.current = false));
         }}
         onChange={(event) => {
           event.stopPropagation();
@@ -519,7 +556,8 @@ export function FormDialog(props: FormDialogProps) {
             type="button"
             className="form-dialog-close"
             aria-label={t("formDialog.close")}
-            disabled={asleep}
+            disabled={asleep && !slow}
+            onMouseDown={keepFocus}
             onClick={() => void requestClose()}
           >
             <Icon name="close" />
@@ -530,12 +568,18 @@ export function FormDialog(props: FormDialogProps) {
         </div>
         <div className="form-dialog-foot">
           {error}
+          {slow && (
+            <div role="status" className="alert alert-warn">
+              {t("formDialog.slow")}
+            </div>
+          )}
           <div className="form-actions">
             {actions}
             <button
               type="button"
               className="btn"
-              disabled={asleep}
+              disabled={asleep && !slow}
+              onMouseDown={keepFocus}
               onClick={() => void requestClose()}
             >
               {t("common.cancel")}

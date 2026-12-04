@@ -231,6 +231,12 @@ async function settled(dialog: Locator): Promise<void> {
   );
 }
 
+/** Before a press on a window that has just opened: while it moves, a press on it is taken for
+ * the second half of a double one. On a busy machine it moves for long. */
+async function standsStill(page: Page): Promise<void> {
+  await settled(page.locator("dialog.form-dialog"));
+}
+
 function question(page: Page, t: T): Locator {
   return page.getByRole("dialog", { name: t("formDialog.discardQuestion"), exact: true });
 }
@@ -241,8 +247,7 @@ function cross(dialog: Locator, t: T): Locator {
 
 /** The shade: the top left corner, which the window or the sheet never covers. */
 async function pressShade(page: Page, touch: boolean): Promise<void> {
-  // A press while the window is still moving is the second half of a double one.
-  await settled(page.locator("dialog.form-dialog"));
+  await standsStill(page);
   if (touch) await page.touchscreen.tap(8, 8);
   else await page.mouse.click(8, 8);
 }
@@ -387,6 +392,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
           const dialog = windowOf(page, t, form);
           for (const way of WAYS) {
             await opener.click();
+            await standsStill(page);
             await expect(dialog).toBeVisible();
             await way.close(page, dialog, t, false);
             await expect(dialog, `an untouched form, ${way.name}`).toHaveCount(0);
@@ -396,6 +402,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
           const before = await (await page.request.get(`/api/contacts/${id}`)).json();
           const writes = watchWrites(page);
           await opener.click();
+          await standsStill(page);
           const field = dialog.getByLabel(t(form.field), { exact: true });
           await field.fill("Перезвонить в среду");
           for (const way of WAYS) {
@@ -449,6 +456,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
         }) => {
           await openCard(page, await demoCard(page));
           await form.opener(page, t).click();
+          await standsStill(page);
           const dialog = windowOf(page, t, form);
           const field = dialog.getByLabel(t(form.field), { exact: true });
           await field.fill("Выделить этот текст");
@@ -480,6 +488,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
             });
           });
           await opener.click();
+          await standsStill(page);
           const field = dialog.getByLabel(t(form.field), { exact: true });
           const save = dialog.getByRole("button", { name: t("common.save"), exact: true });
           await field.fill(value);
@@ -542,6 +551,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
           });
         });
         await DETAILS.opener(page, t).click();
+        await standsStill(page);
         const dialog = windowOf(page, t, DETAILS);
         await dialog.getByRole("button", { name: t("common.save"), exact: true }).click();
         const number = dialog.getByLabel(t("contacts.contractNumber"), { exact: true });
@@ -558,6 +568,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
           // In place, like the settings' preview: the account's own theme wins on a load.
           await page.evaluate((th) => (document.documentElement.dataset.uiTheme = th), theme);
           await DETAILS.opener(page, t).click();
+          await standsStill(page);
           await expect(dialog).toBeVisible();
           const colours = await dialog.evaluate((d) => {
             const probe = document.createElement("div");
@@ -574,7 +585,136 @@ for (const lang of ["ru", "en"] as Lang[]) {
       });
     });
 
+    test.describe("a bad connection", () => {
+      test.use(DESKTOP);
+      const CONSULTATION = FORMS[2];
+
+      test("without a connection the form says so, and saves once it is back", async ({
+        page,
+        context,
+      }) => {
+        await openCard(page, await ownCard(page));
+        await CONSULTATION.opener(page, t).click();
+        await standsStill(page);
+        const dialog = windowOf(page, t, CONSULTATION);
+        await dialog.getByLabel(t(CONSULTATION.field), { exact: true }).fill("Без связи");
+        const save = dialog.getByRole("button", { name: t("common.save"), exact: true });
+        await context.setOffline(true);
+        await save.click();
+        await expect(dialog.getByRole("alert")).toHaveText(t("errors.network"));
+        await expect(cross(dialog, t)).toBeEnabled();
+        await context.setOffline(false);
+        const writes = watchWrites(page);
+        await save.click();
+        await expect(dialog).toHaveCount(0);
+        expect(writes, "one save").toHaveLength(1);
+      });
+
+      test("a server that does not answer does not keep her in the window", async ({ page }) => {
+        await openCard(page, await ownCard(page));
+        const dialog = windowOf(page, t, CONSULTATION);
+        let letGo: () => void = () => {};
+        const held = new Promise<void>((resolve) => (letGo = resolve));
+        await page.route("**/api/**", async (route) => {
+          if (route.request().method() !== "GET") await held;
+          await route.fallback();
+        });
+        const slow = page.getByRole("dialog").getByText(t("formDialog.slowQuestion"));
+        await CONSULTATION.opener(page, t).click();
+        await standsStill(page);
+        await dialog.getByLabel(t(CONSULTATION.field), { exact: true }).fill("Долго");
+        await dialog.getByRole("button", { name: t("common.save"), exact: true }).click();
+        await expect(cross(dialog, t)).toBeDisabled();
+        await expect(dialog.getByRole("status")).toHaveText(t("formDialog.slow"), {
+          timeout: 15000,
+        });
+        await cross(dialog, t).click();
+        await expect(slow).toBeVisible();
+        await page.getByRole("button", { name: t("formDialog.wait"), exact: true }).click();
+        await expect(slow).toHaveCount(0);
+        await expect(dialog).toBeVisible();
+        // The answer comes while she is asked: the question has nothing left to ask about.
+        await page.keyboard.press("Escape");
+        await expect(slow).toBeVisible();
+        letGo();
+        await expect(slow).toHaveCount(0);
+        await expect(dialog).toHaveCount(0);
+      });
+
+      test("a silent server: the form is closed, and the card shows what was saved later", async ({
+        page,
+      }) => {
+        await openCard(page, await ownCard(page));
+        const dialog = windowOf(page, t, DETAILS);
+        let letGo: () => void = () => {};
+        const held = new Promise<void>((resolve) => (letGo = resolve));
+        await page.route("**/api/**", async (route) => {
+          if (route.request().method() === "PATCH") await held;
+          await route.fallback();
+        });
+        await DETAILS.opener(page, t).click();
+        await standsStill(page);
+        await dialog.getByLabel(t(DETAILS.field), { exact: true }).fill("Позднев");
+        await dialog.getByRole("button", { name: t("common.save"), exact: true }).click();
+        await expect(dialog.getByRole("status")).toBeVisible({ timeout: 15000 });
+        await page.keyboard.press("Escape");
+        await page
+          .getByRole("button", { name: t("formDialog.leave"), exact: true })
+          .click();
+        await expect(dialog).toHaveCount(0);
+        letGo();
+        await expect(page.locator("h1")).toContainText("Позднев");
+      });
+    });
+
     test.describe("a hand that slips", () => {
+      test("after «back to the form» she types on where she was", async ({ page }) => {
+        await openCard(page, await demoCard(page));
+        const form = FORMS[2];
+        const dialog = windowOf(page, t, form);
+        await form.opener(page, t).click();
+        await settled(dialog);
+        const field = dialog.getByLabel(t(form.field), { exact: true });
+        await field.click();
+        await page.keyboard.type("Раз");
+        const closings: [string, () => Promise<void>][] = [
+          ["the shade", () => pressShade(page, false)],
+          ["the cross", () => cross(dialog, t).click()],
+          [
+            "«cancel»",
+            () => dialog.getByRole("button", { name: t("common.cancel"), exact: true }).click(),
+          ],
+          ["Escape", () => page.keyboard.press("Escape")],
+        ];
+        for (const [name, close] of closings) {
+          await close();
+          await question(page, t)
+            .getByRole("button", { name: t("formDialog.keepTyping"), exact: true })
+            .click();
+          await expect(field, name).toBeFocused();
+        }
+      });
+
+      test("two presses of «save» that a frozen page hands over together save once", async ({
+        page,
+      }) => {
+        await openCard(page, await ownCard(page));
+        for (const form of FORMS) {
+          const dialog = windowOf(page, t, form);
+          await form.opener(page, t).click();
+          await standsStill(page);
+          await dialog.getByLabel(t(form.field), { exact: true }).fill("Дважды");
+          await page.waitForTimeout(500);
+          const writes = watchWrites(page);
+          await dialog.getByRole("button", { name: t("common.save"), exact: true }).evaluate((b) => {
+            (b as HTMLElement).click();
+            (b as HTMLElement).click();
+          });
+          await expect(dialog).toHaveCount(0);
+          expect(writes, form.name).toHaveLength(1);
+        }
+      });
+
       test.use(DESKTOP);
 
       for (const form of FORMS) {
@@ -666,6 +806,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
         const form = FORMS[1];
         const dialog = windowOf(page, t, form);
         await form.opener(page, t).click();
+        await standsStill(page);
         const field = dialog.getByLabel(t(form.field), { exact: true });
         await field.click();
         await page.keyboard.type("Перезвонить", { delay: 20 });
@@ -715,6 +856,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
         });
         await openCard(page, await demoCard(page));
         await DETAILS.opener(page, t).click();
+        await standsStill(page);
         const dialog = windowOf(page, t, DETAILS);
         await expect(dialog).toBeVisible();
         await dialog.getByRole("button", { name: t("common.cancel"), exact: true }).click();
@@ -728,6 +870,7 @@ for (const lang of ["ru", "en"] as Lang[]) {
         const id = await demoCard(page);
         await openCard(page, id);
         await DETAILS.opener(page, t).click();
+        await standsStill(page);
         const field = windowOf(page, t, DETAILS).getByLabel(t(DETAILS.field), { exact: true });
         await field.fill("Набрано");
         let reads = 0;
