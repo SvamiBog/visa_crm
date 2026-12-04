@@ -511,6 +511,8 @@ for (const lang of ["ru", "en"] as Lang[]) {
             await route.fallback();
           });
           await save.click();
+          // The save is drawn a few milliseconds after the press: sooner only a script types.
+          await expect(cross(dialog, t)).toBeDisabled();
           await field.evaluate((el) => (el as HTMLElement).focus());
           await page.keyboard.type("…");
           await expect(field, "what is typed now would not be in what was sent").toHaveValue(value);
