@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // A phone another card has is a warning, not a refusal (backlog 1.24). The new client form
 // and the form «Изменить» show it under the phone with two ways out: «Открыть карточку»
@@ -155,10 +156,9 @@ for (const [lang, width] of [
       await cardWith(page, phone);
       const other = await cardWith(page, freshPhone());
       await page.goto(`/app/clients/${other}`);
-      await page
-        .locator(".page-header")
-        .getByRole("button", { name: t("reference.edit"), exact: true })
-        .click();
+      await openForm(
+        page.locator(".page-header").getByRole("button", { name: t("reference.edit"), exact: true }),
+      );
       // The edit form opens in a window over the card (backlog 2.21.1).
       const form = page.getByRole("dialog", { name: t("contacts.editTitle"), exact: true });
       await form.getByLabel(t("contacts.phone"), { exact: true }).fill(phone);

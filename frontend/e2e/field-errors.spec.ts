@@ -258,7 +258,7 @@ for (const lang of ["ru", "en"] as const) {
         await signIn(page);
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}?tab=trips`);
-        await page.getByRole("button", { name: t("stay.add"), exact: true }).click();
+        await openForm(page.getByRole("button", { name: t("stay.add"), exact: true }));
         // The form opens in a window over the card (backlog 2.21.3).
         const form = page.getByRole("dialog", { name: t("stay.newTitle"), exact: true });
         await form
@@ -276,7 +276,7 @@ for (const lang of ["ru", "en"] as const) {
         await signIn(page);
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}`);
-        await page.getByRole("button", { name: t("contacts.addConsultation"), exact: true }).click();
+        await openForm(page.getByRole("button", { name: t("contacts.addConsultation"), exact: true }));
         // The form opens in a window over the card (backlog 2.21.1).
         const form = page.getByRole("dialog", { name: t("contacts.newConsultationTitle"), exact: true });
         // A cell of the fee's row: the message goes under the row.

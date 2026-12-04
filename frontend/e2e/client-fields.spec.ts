@@ -188,7 +188,7 @@ for (const lang of ["ru", "en"] as const) {
       const questionnaire = page
         .locator("section.card")
         .filter({ has: page.getByRole("heading", { name: t("contacts.questionnaire"), exact: true }) });
-      await questionnaire.getByRole("button", { name: t("reference.edit"), exact: true }).click();
+      await openForm(questionnaire.getByRole("button", { name: t("reference.edit"), exact: true }));
       const answers = page.getByRole("dialog", { name: t("contacts.questionnaire"), exact: true });
       await answers.getByRole("button", { name: t("contacts.addVisa"), exact: true }).click();
       await answers.getByRole("button", { name: t("contacts.addRefusal"), exact: true }).click();
