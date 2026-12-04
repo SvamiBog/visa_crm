@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // The label of a field stands inside it (backlog 2.19.4, decisions «Подписи внутри полей»,
 // docs/prototype/forms-floating-labels.html). While a text field is empty its label is where
@@ -236,6 +237,7 @@ for (const lang of ["ru", "en"] as const) {
         await page.goto("/app/dictionaries");
         await page.getByRole("tab", { name: t("dict.tab.vaultSystems"), exact: true }).click();
         await page.getByRole("button", { name: t("dict.addSystem"), exact: true }).click();
+        await settled(page.getByRole("dialog"));
         const url = page.getByLabel(t("dict.siteUrl"), { exact: true });
         await expect(url).toBeVisible();
         await expect(url).toHaveAttribute("placeholder", "https://");

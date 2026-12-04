@@ -229,10 +229,8 @@ for (const lang of ["ru", "en"] as const) {
       test("employees: an email another account has", async ({ page }) => {
         await signIn(page);
         await page.goto("/app/employees");
-        await page.getByRole("button", { name: t("employees.add"), exact: true }).click();
-        const form = page.locator("form").filter({
-          has: page.getByRole("heading", { name: t("employees.new"), exact: true }),
-        });
+        await openForm(page.getByRole("button", { name: t("employees.add"), exact: true }));
+        const form = page.getByRole("dialog", { name: t("employees.new"), exact: true });
         await form.getByLabel(t("employees.colName"), { exact: true }).fill("Field Error Test");
         const email = form.getByLabel(t("auth.email"), { exact: true });
         await email.fill(EMAIL);

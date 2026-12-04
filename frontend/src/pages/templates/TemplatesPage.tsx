@@ -7,6 +7,7 @@ import { useConfirm } from "../../components/ConfirmDialog";
 import { useDisclosure } from "../../components/Disclosure";
 import { Field, useFieldErrors } from "../../components/Field";
 import { FileField } from "../../components/FileField";
+import { FormDialog } from "../../components/FormDialog";
 import { formatSize, readBase64 } from "../../files";
 import {
   DOCX_TYPES,
@@ -53,7 +54,7 @@ export function TemplatesPage() {
           <h1>{t("templates.title")}</h1>
           <div className="muted">{t("templates.subtitle")}</div>
         </div>
-        {canEdit && fileStorage && !adding && (
+        {canEdit && fileStorage && (
           <div className="actions">
             <button type="button" className="btn btn-p" onClick={() => setAdding(true)}>
               {t("templates.upload")}
@@ -62,7 +63,7 @@ export function TemplatesPage() {
         )}
       </header>
       {workspace.data && !fileStorage && <p className="muted">{t("templates.storageOff")}</p>}
-      {adding && <UploadForm onDone={() => setAdding(false)} />}
+      {adding && <UploadForm onClose={() => setAdding(false)} />}
 
       <section className="card">
         <h2 className="h2">{t("templates.mine")}</h2>
@@ -114,7 +115,8 @@ function useChosenFile() {
   return { file, error, setError, inputKey, choose };
 }
 
-function UploadForm({ onDone }: { onDone: () => void }) {
+/** A new template, in a window over the list (backlog 2.21.4). */
+function UploadForm({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const chosen = useChosenFile();
@@ -128,10 +130,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
         source_name: file.name.slice(-255),
         content: await readBase64(file),
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY });
-      onDone();
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY }),
     onError: chosen.setError,
   });
   const errors = useFieldErrors(chosen.error, {
@@ -144,8 +143,22 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{t("templates.uploadTitle")}</h2>
+    <FormDialog
+      title={t("templates.uploadTitle")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      // A file dropped on its field, unlike a picked one, is not seen by the window.
+      dirty={chosen.file !== null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={!chosen.file || save.isPending}>
+          {save.isPending ? t("templates.uploading") : t("templates.save")}
+        </button>
+      }
+    >
       <FileField
         label={t("templates.file")}
         hint={t("templates.fileHint")}
@@ -168,16 +181,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
         )}
       </Field>
       <FileNameField value={fileName} onChange={setFileName} error={errors.at("file_name")} />
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={!chosen.file || save.isPending}>
-          {save.isPending ? t("templates.uploading") : t("templates.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -247,13 +251,6 @@ function TemplateItem({ template, canEdit }: { template: DocumentTemplate; canEd
     if (await confirm({ message: question, action: t("confirm.delete") })) remove.mutate();
   };
 
-  if (editing) {
-    return (
-      <li className="booking-item">
-        <EditForm template={template} onDone={() => setEditing(false)} />
-      </li>
-    );
-  }
   return (
     <li className={template.is_active ? "booking-item" : "booking-item row-off"}>
       <div className="booking-line">
@@ -334,13 +331,17 @@ function TemplateItem({ template, canEdit }: { template: DocumentTemplate; canEd
         )}
       </div>
       {chosen.error !== null && <ErrorAlert error={chosen.error} />}
+      {editing && <EditForm template={template} onClose={() => setEditing(false)} />}
     </li>
   );
 }
 
-function EditForm({ template, onDone }: { template: DocumentTemplate; onDone: () => void }) {
+/** A template's names, in a window over the list (backlog 2.21.4). */
+function EditForm({ template, onClose }: { template: DocumentTemplate; onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  // The list is read anew before the window has gone: its heading keeps the old name till then.
+  const [title] = useState(template.name);
   const [name, setName] = useState(template.name);
   const [fileName, setFileName] = useState(template.file_name ?? "");
   const save = useMutation({
@@ -349,10 +350,7 @@ function EditForm({ template, onDone }: { template: DocumentTemplate; onDone: ()
         name: name.trim(),
         file_name: fileName.trim() || null,
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY });
-      onDone();
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: TEMPLATES_KEY }),
   });
   const errors = useFieldErrors(save.error, {
     codes: { unknown_code_in_name: "file_name" },
@@ -363,13 +361,25 @@ function EditForm({ template, onDone }: { template: DocumentTemplate; onDone: ()
     save.mutate();
   };
   return (
-    <form ref={errors.form} className="form-card booking-form" onSubmit={submit}>
+    <FormDialog
+      title={title}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending || !name.trim()}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <Field label={t("templates.name")} error={errors.at("name")}>
         {(control) => (
           <input
             {...control}
             required
-            autoFocus
             maxLength={200}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -377,16 +387,7 @@ function EditForm({ template, onDone }: { template: DocumentTemplate; onDone: ()
         )}
       </Field>
       <FileNameField value={fileName} onChange={setFileName} error={errors.at("file_name")} />
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending || !name.trim()}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 

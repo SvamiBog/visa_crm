@@ -25,6 +25,8 @@ import {
 } from "../../reference";
 import { ErrorAlert } from "../clients/ui";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { pageHeading } from "../../components/pageHeading";
 
 type Editing = { mode: "new" } | { mode: "edit"; rule: Rule } | { mode: "copy"; rule: Rule };
 
@@ -40,10 +42,7 @@ export function CountriesPage() {
   const allRules = useAllRules();
   const [submissionId, setSubmissionId] = useState("");
   const [editing, setEditing] = useState<Editing | null>(null);
-  // A direction deleted or switched off from the list closes its own open form.
-  const deletion = useDeleteDirection((rule) => {
-    if (editing?.mode !== "new" && editing?.rule.id === rule.id) setEditing(null);
-  });
+  const deletion = useDeleteDirection();
 
   const countryById = useMemo(() => byId(countries.data), [countries.data]);
   const operatorById = useMemo(() => byId(operators.data), [operators.data]);
@@ -81,7 +80,7 @@ export function CountriesPage() {
           <h1>{t("directions.title")}</h1>
           <div className="muted">{t("directions.subtitle")}</div>
         </div>
-        {canEdit && editing === null && (
+        {canEdit && (
           <button type="button" className="btn btn-p" onClick={() => setEditing({ mode: "new" })}>
             {t("directions.add")}
           </button>
@@ -116,10 +115,8 @@ export function CountriesPage() {
           countries={sortedCountries}
           operators={operators.data ?? []}
           rules={allRules.data ?? []}
-          onClose={(savedSubmission) => {
-            setEditing(null);
-            if (savedSubmission) setSubmissionId(savedSubmission);
-          }}
+          onSaved={setSubmissionId}
+          onClose={() => setEditing(null)}
         />
       )}
 
@@ -235,23 +232,19 @@ function useRefreshRules() {
 
 /** Deleting a direction: one no case uses is removed; otherwise she is offered to switch it
  * off instead (backlog 1.20). Shared by the row of the list and the form of a direction. */
-function useDeleteDirection(onDone: (rule: Rule) => void) {
+function useDeleteDirection() {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const name = useLocalName();
   const countries = useCountries();
   const refresh = useRefreshRules();
-  const done = (rule: Rule) => {
-    void refresh();
-    onDone(rule);
-  };
   const remove = useMutation({
     mutationFn: (rule: Rule) => apiDelete<void>(`/reference/rules/${rule.id}`),
-    onSuccess: (_, rule) => done(rule),
+    onSuccess: refresh,
   });
   const switchOff = useMutation({
     mutationFn: (rule: Rule) => apiPatch<Rule>(`/reference/rules/${rule.id}`, { is_active: false }),
-    onSuccess: (_, rule) => done(rule),
+    onSuccess: refresh,
   });
 
   const run = async (rule: Rule) => {
@@ -273,18 +266,25 @@ function useDeleteDirection(onDone: (rule: Rule) => void) {
   const error =
     (remove.isError && errorCode(remove.error) !== "rule_in_use" ? remove.error : null) ??
     (switchOff.isError ? switchOff.error : null);
-  return { run, pending: remove.isPending || switchOff.isPending, error };
+  return {
+    run,
+    pending: remove.isPending || switchOff.isPending,
+    // Deleted or switched off, and the list shows it: the form's window closes.
+    done: remove.isSuccess || switchOff.isSuccess,
+    error,
+  };
 }
 
 type Tri = "unknown" | "yes" | "no";
 
-/** A new direction, a copy of one, or a change. */
+/** A new direction, a copy of one, or a change, in a window over the list (backlog 2.21.4). */
 function DirectionForm({
   editing,
   submissionId,
   countries,
   operators,
-  rules,
+  rules: current,
+  onSaved,
   onClose,
 }: {
   editing: Editing;
@@ -292,7 +292,9 @@ function DirectionForm({
   countries: Country[];
   operators: Operator[];
   rules: Rule[];
-  onClose: (savedSubmission?: string) => void;
+  /** Saved, and the list has it: the list turns to its submission country under the window. */
+  onSaved: (submissionId: string) => void;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const name = useLocalName();
@@ -323,6 +325,14 @@ function DirectionForm({
       ? editing.rule.visa_centers.filter((v) => v.is_active).map((v) => v.city_ru)
       : [],
   );
+  // A city added by a press or taken away types nothing, yet it changes the form.
+  const [startCities] = useState(cities);
+  // A city typed for a saved direction and not added yet.
+  const [cityTyped, setCityTyped] = useState(false);
+  // The list as it was when she saved: it comes anew before the window has gone, and the new
+  // direction must not read as «already there» in its own form.
+  const [before, setBefore] = useState<Rule[] | null>(null);
+  const rules = before ?? current;
 
   // Every visa country is offered: one is often booked from several countries (Spain from
   // Belarus and from Russia, pilot fix 6). A pair is unique, so the submission countries
@@ -371,11 +381,12 @@ function DirectionForm({
     // which exists only once the list has it.
     onSuccess: async () => {
       await refresh();
-      onClose(submission);
+      onSaved(submission);
     },
+    onError: () => setBefore(null),
   });
 
-  const deletion = useDeleteDirection(() => onClose());
+  const deletion = useDeleteDirection();
   const errors = useFieldErrors(save.error, {
     codes: {
       rule_exists: "destination_ids",
@@ -384,25 +395,62 @@ function DirectionForm({
     },
     fields: ["destination_ids", "submission_id", "window_days", "appeal_deadline_days", "notes"],
   });
+  const busy = save.isPending || deletion.pending;
+  const done = save.isSuccess || deletion.done;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    setBefore(current);
     save.mutate();
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">
-        {existing
+    <FormDialog
+      title={
+        existing
           ? t("directions.editTitle", {
               country: countryName(existing.destination_id),
               submission: countryName(existing.submission_id),
             })
           : editing.mode === "copy"
             ? t("directions.copyTitle", { country: countryName(editing.rule.destination_id) })
-            : t("directions.newTitle")}
-      </h2>
-
+            : t("directions.newTitle")
+      }
+      formRef={errors.form}
+      onSubmit={submit}
+      error={
+        <>
+          {errors.general ? <ErrorAlert error={errors.general} /> : null}
+          {deletion.error && <ErrorAlert error={deletion.error} />}
+        </>
+      }
+      dirty={cities !== startCities || cityTyped}
+      busy={busy}
+      done={done}
+      returnFocus={pageHeading}
+      onClose={onClose}
+      actions={
+        <button
+          type="submit"
+          className="btn btn-p"
+          disabled={save.isPending || (!existing && (!destination || !submission))}
+        >
+          {existing ? t("common.save") : t("directions.create")}
+        </button>
+      }
+      danger={
+        existing && (
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy || done}
+            onClick={() => deletion.run(existing)}
+          >
+            {t("directions.delete")}
+          </button>
+        )
+      }
+    >
       {!existing && (
         <div className="form-grid">
           <Field label={t("directions.destination")} error={errors.at("destination_ids")}>
@@ -520,7 +568,7 @@ function DirectionForm({
       </div>
 
       {existing ? (
-        <RuleCities rule={existing} suggestions={otherCities} />
+        <RuleCities rule={existing} suggestions={otherCities} onTyped={setCityTyped} />
       ) : (
         <CitiesField
           value={cities}
@@ -597,32 +645,7 @@ function DirectionForm({
           {t("reference.activeLabel")}
         </label>
       )}
-
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      {deletion.error && <ErrorAlert error={deletion.error} />}
-      <div className="form-actions">
-        <button
-          type="submit"
-          className="btn btn-p"
-          disabled={save.isPending || (!existing && (!destination || !submission))}
-        >
-          {existing ? t("common.save") : t("directions.create")}
-        </button>
-        <button type="button" className="btn" onClick={() => onClose()}>
-          {t("common.cancel")}
-        </button>
-        {existing && (
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={deletion.pending}
-            onClick={() => deletion.run(existing)}
-          >
-            {t("directions.delete")}
-          </button>
-        )}
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -673,11 +696,14 @@ function CityInput({
   have,
   suggestions,
   onAdd,
+  onTyped,
   busy = false,
 }: {
   have: string[];
   suggestions: CitySuggestions;
   onAdd: (cities: string[]) => void;
+  /** Whether a city is typed and not added yet. */
+  onTyped?: (typed: boolean) => void;
   busy?: boolean;
 }) {
   const { t } = useTranslation();
@@ -685,10 +711,14 @@ function CityInput({
   const countries = useCountries();
   const countryById = useMemo(() => byId(countries.data), [countries.data]);
   const [city, setCity] = useState("");
+  const type = (text: string) => {
+    setCity(text);
+    onTyped?.(text.trim() !== "");
+  };
   const add = () => {
     if (!city.trim()) return;
     onAdd([city]);
-    setCity("");
+    type("");
   };
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
@@ -704,7 +734,7 @@ function CityInput({
           placeholder={t("directions.cityPlaceholder")}
           maxLength={100}
           value={city}
-          onChange={(e) => setCity(e.target.value)}
+          onChange={(e) => type(e.target.value)}
           onKeyDown={onKey}
         />
         <button type="button" className="btn" disabled={busy || !city.trim()} onClick={add}>
@@ -795,7 +825,15 @@ function CitiesField({
 
 /** Cities of a saved direction: each change is saved at once. A city a case names is
  * switched off instead of deleted. */
-function RuleCities({ rule, suggestions }: { rule: Rule; suggestions: CitySuggestions }) {
+function RuleCities({
+  rule,
+  suggestions,
+  onTyped,
+}: {
+  rule: Rule;
+  suggestions: CitySuggestions;
+  onTyped: (typed: boolean) => void;
+}) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const refresh = useRefreshRules();
@@ -835,7 +873,8 @@ function RuleCities({ rule, suggestions }: { rule: Rule; suggestions: CitySugges
   const busy = add.isPending || setActive.isPending || remove.isPending;
 
   return (
-    <fieldset className="module-block city-block">
+    // Saved already, a city is no change of the form: closing it loses nothing.
+    <fieldset className="module-block city-block" onChange={(e) => e.stopPropagation()}>
       <legend>{t("reference.colCities")}</legend>
       <p className="muted small">{t("directions.citiesHint")}</p>
       {centers.length > 0 && (
@@ -873,6 +912,7 @@ function RuleCities({ rule, suggestions }: { rule: Rule; suggestions: CitySugges
         have={centers.map((c) => c.city_ru)}
         suggestions={suggestions}
         onAdd={(cities) => add.mutate(cities)}
+        onTyped={onTyped}
         busy={busy}
       />
       {add.isError && <ErrorAlert error={add.error} />}

@@ -92,25 +92,18 @@ function ChecklistsTab() {
               control={control}
               admin
               value={countryId}
-              onChange={(id) => {
-                setCountryId(id);
-                setAdding(false);
-              }}
+              onChange={setCountryId}
             />
           )}
         </Field>
-        {countryId && !adding && (
+        {countryId && (
           <button type="button" className="btn btn-p" onClick={() => setAdding(true)}>
             {t("checklists.add")}
           </button>
         )}
       </div>
       <p className="muted small">{t("checklists.adminHint")}</p>
-      {adding && (
-        <section className="card">
-          <ItemForm admin countryId={countryId} onDone={() => setAdding(false)} />
-        </section>
-      )}
+      {adding && <ItemForm admin countryId={countryId} onClose={() => setAdding(false)} />}
       <section className="card">
         {!countryId && <p className="muted">{t("checklists.pickCountry")}</p>}
         {countryId && items.isPending && <p className="muted">{t("common.loading")}</p>}
