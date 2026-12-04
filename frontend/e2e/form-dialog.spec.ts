@@ -1432,3 +1432,494 @@ for (const [lang, name, device] of [
     }
   });
 }
+
+// --- The passport, a template, a trip and the vault (backlog 2.21.3) -------------------
+//
+// The same window, so its motion and the slips of a hand are checked above. Each of these
+// forms goes through one pass: it opens from its button under its own heading, closes at
+// once when untouched and asks when changed, gives the focus back, writes nothing until it
+// is saved, and then shows what was saved on the page.
+
+/** Anna Eriksson of ICAO's own example: a passport that belongs to nobody. */
+const PASSPORT_LINES =
+  "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<\nL898902C36UTO7408122F1204159ZE184226B<<<<<10";
+
+/** An invented passport of Belarus: its personal number is the longest thing in the table. */
+const BELARUS_LINES =
+  "P<BLRALIAKSANDRAVA<<KATSIARYNA<<<<<<<<<<<<<<\nMP12345677BLR8804123F31091554120488A001PB598";
+
+/** The smallest Word file there is, with one paragraph: a template to give. */
+const DOCX =
+  "UEsDBBQAAAAIAAAAIVyWsN0u5AAAAHUBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbJWQvVLDMAzHX8WnlUscGDiOS9" +
+  "KBjxEYygPobCXx1ZZ9llvat8dpoQMbo/3/+EnqN8fg1YGyuMgD3LYdKGITreN5gM/ta/MASgqyRR+ZBjiRwGbst6dE" +
+  "omqWZYCllPSotZiFAkobE3FVppgDlvrMs05odjiTvuu6e20iF+LSlLUDxv6ZJtz7ol6O9fsyRyYvoJ4uxpU1AKbknc" +
+  "FSdX1g+4fS/BDamjx7ZHFJbqoB9Ni/1wWzs6Q+MJc3DLVOf8VstY1mHyqiXY3/4sVpcoau+bUt5WhIpF4u+PaqBHT8" +
+  "O4c+n238BlBLAwQUAAAACAAAACFcm/036q0AAAApAQAACwAAAF9yZWxzLy5yZWxzjc87DsIwDAbgq0TeaVoGhFDTLg" +
+  "ipKyoHsBI3rWgeSsKjtycDA0UMjLZ/f5br9mlmdqcQJ2cFVEUJjKx0arJawKU/bfbAYkKrcHaWBCwUoW3qM82Y8koc" +
+  "Jx9ZNmwUMKbkD5xHOZLBWDhPNk8GFwymXAbNPcorauLbstzx8GnA2mSdEhA6VQHrF0//2G4YJklHJ2+GbPpx4iuRZQ" +
+  "yakoCHC4qrd7vILPCm5qsXmxdQSwMEFAAAAAgAAAAhXOKGuhKZAAAAzAAAABEAAAB3b3JkL2RvY3VtZW50LnhtbEWO" +
+  "QQ6CMBBFr9J0L0UWxhCKKzyBHqC2I5DQmaZTRW5viws3789kfl6mu3z8It4QeSbU8ljVUgBacjOOWt5v18NZCk4GnV" +
+  "kIQcsNWF76bm0d2ZcHTCILkNtVyyml0CrFdgJvuKIAmG9Pit6kvMZRrRRdiGSBOfv9opq6PilvZpRF+SC3lQwFsSD1" +
+  "QzN0qgyFcWfY+Sur/yP9F1BLAQIUABQAAAAIAAAAIVyWsN0u5AAAAHUBAAATAAAAAAAAAAAAAACAAQAAAABbQ29udG" +
+  "VudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhXJv9N+qtAAAAKQEAAAsAAAAAAAAAAAAAAIABFQEAAF9yZWxzLy5y" +
+  "ZWxzUEsBAhQAFAAAAAgAAAAhXOKGuhKZAAAAzAAAABEAAAAAAAAAAAAAAIAB6wEAAHdvcmQvZG9jdW1lbnQueG1sUE" +
+  "sFBgAAAAADAAMAuQAAALMCAAAAAA==";
+
+const random = () => Math.random().toString(36).slice(2, 8);
+
+async function uploadTemplate(page: Page): Promise<void> {
+  const made = await page.request.post("/api/templates", {
+    data: { name: `E2E ${random()}`, source_name: "e2e.docx", content: DOCX },
+  });
+  expect(made.ok(), await made.text()).toBe(true);
+}
+
+type CardForm = {
+  name: string;
+  title: string;
+  /** The page with the form's button. */
+  path: (card: string) => string;
+  /** The block with the button, by its heading; the page's header without it. */
+  block?: string;
+  opener: string;
+  save: string;
+  prepare?: (page: Page) => Promise<void>;
+  /** Fills in what saving needs and returns what the page then shows. */
+  fill: (dialog: Locator, t: T) => Promise<string>;
+  after?: (page: Page, value: string) => Promise<void>;
+};
+
+const CARD_FORMS: CardForm[] = [
+  {
+    name: "new trip",
+    title: "stay.newTitle",
+    path: (card) => `/app/clients/${card}?tab=trips`,
+    block: "stay.cardTitle",
+    opener: "stay.add",
+    save: "common.save",
+    fill: async (dialog, t) => {
+      const note = `Поезд ${random()}`;
+      await dialog
+        .getByRole("combobox", { name: t("stay.country"), exact: true })
+        .selectOption({ index: 1 });
+      await dialog.getByLabel(t("stay.entry"), { exact: true }).fill("2026-03-02");
+      await dialog.getByLabel(t("stay.exit"), { exact: true }).fill("2026-03-09");
+      await dialog.getByLabel(t("vault.note"), { exact: true }).fill(note);
+      return note;
+    },
+  },
+  {
+    name: "a template for the client",
+    title: "templates.giveTitle",
+    path: (card) => `/app/clients/${card}?tab=documents`,
+    block: "templates.cardTitle",
+    opener: "templates.give",
+    save: "templates.giveSave",
+    // Two, so that another one than the offered can be chosen.
+    prepare: async (page) => {
+      await uploadTemplate(page);
+      await uploadTemplate(page);
+    },
+    fill: async (dialog, t) => {
+      const list = dialog.getByRole("combobox", { name: t("templates.template"), exact: true });
+      await list.selectOption({ index: 1 });
+      return list.evaluate((el) => (el as HTMLSelectElement).selectedOptions[0].text);
+    },
+  },
+  {
+    name: "a client's new account",
+    title: "vault.newOwn",
+    path: (card) => `/app/clients/${card}?tab=vault`,
+    block: "vault.title",
+    opener: "vault.add",
+    save: "common.save",
+    fill: async (dialog, t) => {
+      const login = `${random()}@example.com`;
+      await dialog.getByLabel(t("vault.login"), { exact: true }).fill(login);
+      return login;
+    },
+  },
+  {
+    name: "a new own account",
+    title: "vault.newOwn",
+    path: () => "/app/vault",
+    opener: "vault.addOwn",
+    save: "common.save",
+    fill: async (dialog, t) => {
+      const login = `${random()}@example.com`;
+      await dialog.getByLabel(t("vault.login"), { exact: true }).fill(login);
+      return login;
+    },
+    // The workspace's own list, not a card of this test: it stays as it was.
+    after: async (page, login) => {
+      const own = (await (await page.request.get("/api/vault/own")).json()) as {
+        id: string;
+        login: string;
+      }[];
+      const made = own.find((entry) => entry.login === login)!;
+      expect((await page.request.delete(`/api/vault/entries/${made.id}`)).ok()).toBe(true);
+    },
+  },
+  {
+    name: "a passport",
+    title: "mrz.title",
+    path: (card) => `/app/clients/${card}?tab=documents`,
+    block: "contacts.passport",
+    opener: "mrz.open",
+    save: "mrz.apply",
+    fill: async (dialog, t) => {
+      await dialog.getByLabel(t("mrz.lines"), { exact: true }).fill(PASSPORT_LINES);
+      await dialog.getByRole("button", { name: t("mrz.check"), exact: true }).click();
+      // Brought into view with what was read below it, which the window scrolls to.
+      await expect(dialog.getByText(t("mrz.valid"), { exact: true })).toBeInViewport({ ratio: 1 });
+      const last = dialog.getByRole("checkbox", { name: t("contacts.personalNumber"), exact: true });
+      await last.evaluate((box) => void box.scrollIntoView());
+      await expectBetween(dialog, last, "the last row");
+      return "L898902C3";
+    },
+  },
+];
+
+const VAULT = CARD_FORMS[2];
+const PASSPORT = CARD_FORMS[4];
+
+for (const lang of ["ru", "en"] as Lang[]) {
+  const t = texts(lang);
+  const openerOf = (page: Page, form: CardForm) =>
+    (form.block ? block(page, t(form.block)) : page.locator(".page-header")).getByRole("button", {
+      name: t(form.opener),
+      exact: true,
+    });
+  const dialogOf = (page: Page, title: string) =>
+    page.getByRole("dialog", { name: title, exact: true });
+  const press = (dialog: Locator, key: string) =>
+    dialog.getByRole("button", { name: t(key), exact: true }).click();
+  const discard = async (page: Page) => {
+    await question(page, t)
+      .getByRole("button", { name: t("formDialog.discard"), exact: true })
+      .click();
+    await expect(page.locator("dialog.form-dialog")).toHaveCount(0);
+  };
+
+  test.describe(`the passport, a template, a trip and the vault in ${lang}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+      await logIn(page);
+    });
+
+    for (const [size, device] of [
+      ["1280px with a mouse", DESKTOP],
+      ["390px with a finger", PHONE],
+    ] as const) {
+      test.describe(size, () => {
+        test.use(device);
+
+        for (const form of CARD_FORMS) {
+          test(`${form.name}: opens, asks, saves and goes back to its button`, async ({ page }) => {
+            const touch = device === PHONE;
+            await form.prepare?.(page);
+            await page.goto(form.path(await ownCard(page)));
+            const opener = openerOf(page, form);
+            const dialog = dialogOf(page, t(form.title));
+
+            for (const way of WAYS) {
+              await opener.click();
+              await standsStill(page);
+              await expect(dialog).toBeVisible();
+              expect(await dialog.evaluate((d) => d.matches(":modal"))).toBe(true);
+              await expect(opener, "the button stays under the shade").toBeVisible();
+              const box = (await dialog.boundingBox())!;
+              const viewport = page.viewportSize()!;
+              if (touch) {
+                expect(Math.abs(box.width - viewport.width)).toBeLessThanOrEqual(NEAR);
+                expect(Math.abs(box.y + box.height - viewport.height)).toBeLessThanOrEqual(NEAR);
+              }
+              expect(
+                await dialog.evaluate((d) => {
+                  const body = d.querySelector(".form-dialog-body")!;
+                  return body.scrollWidth - body.clientWidth;
+                }),
+                "nothing sticks out sideways",
+              ).toBeLessThanOrEqual(0);
+              // The first stop is one a person can see: the window itself on a touch screen.
+              const focus = await dialog.evaluate((d) => {
+                const active = document.activeElement!;
+                return {
+                  window: active === d,
+                  seen: d.contains(active) && !active.closest("[aria-hidden=true]"),
+                };
+              });
+              expect(focus).toEqual({ window: touch, seen: true });
+              await way.close(page, dialog, t, touch);
+              await expect(dialog, `an untouched form, ${way.name}`).toHaveCount(0);
+              await expect(question(page, t)).toHaveCount(0);
+              await expect(opener).toBeFocused();
+            }
+
+            const writes = watchWrites(page);
+            await opener.click();
+            await standsStill(page);
+            await form.fill(dialog, t);
+            for (const way of WAYS) {
+              await way.close(page, dialog, t, touch);
+              await expect(question(page, t), `a changed form, ${way.name}`).toBeVisible();
+              await press(question(page, t), "formDialog.keepTyping");
+              await expect(question(page, t)).toHaveCount(0);
+              await expect(dialog).toBeVisible();
+            }
+            await cross(dialog, t).click();
+            await discard(page);
+            await expect(opener).toBeFocused();
+            // The check of the passport's lines keeps nothing.
+            expect(writes.filter((write) => !write.endsWith("/mrz/read"))).toEqual([]);
+
+            await opener.click();
+            await standsStill(page);
+            const value = await form.fill(dialog, t);
+            await press(dialog, form.save);
+            await expect(dialog).toHaveCount(0);
+            // At once: the page was read anew before the window went.
+            expect(await page.getByText(value, { exact: true }).count()).toBeGreaterThan(0);
+            await expect(opener).toBeFocused();
+            await form.after?.(page, value);
+          });
+        }
+      });
+    }
+
+    test.describe("390px with a finger", () => {
+      test.use(PHONE);
+
+      test("a passport is compared with the card without moving the table sideways", async ({
+        page,
+      }) => {
+        const id = await ownCard(page);
+        // The card holds the same number, so both columns are at their widest.
+        const filled = await page.request.put(`/api/contacts/${id}/questionnaire`, {
+          data: { passport_number: "MP7654321", personal_number: "5208089A888PB1" },
+        });
+        expect(filled.ok(), await filled.text()).toBe(true);
+        await page.goto(PASSPORT.path(id));
+        await openerOf(page, PASSPORT).click();
+        await standsStill(page);
+        const dialog = dialogOf(page, t(PASSPORT.title));
+        await dialog.getByLabel(t("mrz.lines"), { exact: true }).fill(BELARUS_LINES);
+        await press(dialog, "mrz.check");
+
+        const table = dialog.getByRole("table");
+        await expect(table.getByRole("cell", { name: "5208089A888PB1", exact: true })).toBeVisible();
+        for (const width of [390, 320]) {
+          await page.setViewportSize({ width, height: 844 });
+          expect(
+            await table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth),
+            `the table at ${width}px`,
+          ).toBeLessThanOrEqual(0);
+        }
+        // Laid out anew for a phone, it is still a table with a row for each field.
+        await expect(table.getByRole("columnheader")).toHaveCount(3);
+        const name = t("contacts.personalNumber");
+        const row = table.getByRole("row").filter({ hasText: name });
+        await expect(row.getByRole("cell")).toHaveCount(3);
+
+        // The field's name is pressed like its tick, and there is room for a finger.
+        const tick = row.getByRole("checkbox", { name, exact: true });
+        await expect(tick).toBeChecked();
+        const label = row.locator("label");
+        expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        expect((await tick.boundingBox())!.width).toBe(20);
+        await label.getByText(name, { exact: true }).click();
+        await expect(tick).not.toBeChecked();
+      });
+    });
+
+    test.describe("1280px with a mouse", () => {
+      test.use(DESKTOP);
+
+      test("a trip and an account open for a change under their own names", async ({ page }) => {
+        const id = await ownCard(page);
+        const country = (await (await page.request.get("/api/reference/countries")).json())[0];
+        const trip = await page.request.post(`/api/contacts/${id}/trips`, {
+          data: { country_id: country.id, entered_on: "2026-03-02", left_on: "2026-03-09" },
+        });
+        expect(trip.ok(), await trip.text()).toBe(true);
+        const system = (await (await page.request.get("/api/dictionaries/vault-systems")).json())[0];
+        const account = await page.request.post("/api/vault/entries", {
+          data: { system_id: system.id, contact_id: id, login: "anna@example.com" },
+        });
+        expect(account.ok(), await account.text()).toBe(true);
+        const day = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(
+          new Date("2026-03-02"),
+        );
+
+        for (const [tab, heading, title] of [
+          ["trips", "stay.cardTitle", t("stay.tripTitle").replace("{{date}}", day)],
+          ["vault", "vault.title", t("vault.entryTitle").replace("{{system}}", system.name)],
+        ]) {
+          await page.goto(`/app/clients/${id}?tab=${tab}`);
+          const edit = block(page, t(heading)).getByRole("button", {
+            name: t("reference.edit"),
+            exact: true,
+          });
+          await edit.click();
+          await standsStill(page);
+          const dialog = dialogOf(page, title);
+          await expect(dialog).toBeVisible();
+          await expect(edit, "the record stays under the window").toBeVisible();
+          const note = `Заметка ${random()}`;
+          await dialog.getByLabel(t("vault.note"), { exact: true }).fill(note);
+          await press(dialog, "common.save");
+          await expect(dialog).toHaveCount(0);
+          expect(await page.getByText(note, { exact: true }).count()).toBe(1);
+          await expect(edit).toBeFocused();
+        }
+      });
+
+      test("no password is left on the page once the account's window has gone", async ({
+        page,
+      }) => {
+        await page.goto(VAULT.path(await ownCard(page)));
+        const dialog = dialogOf(page, t(VAULT.title));
+        const field = dialog.getByLabel(t("vault.password"), { exact: true });
+        const generate = async () => {
+          await openerOf(page, VAULT).click();
+          await standsStill(page);
+          await press(dialog, "vault.generate");
+          await expect(field).toHaveValue(/\S{8,}/);
+          return field.inputValue();
+        };
+        const traces = (password: string) =>
+          page.evaluate(
+            (secret) => ({
+              inputs: [...document.querySelectorAll("input, textarea")].filter((el) =>
+                (el as HTMLInputElement).value.includes(secret),
+              ).length,
+              markup: document.documentElement.outerHTML.includes(secret),
+              windows: document.querySelectorAll("dialog").length,
+            }),
+            password,
+          );
+        const clean = { inputs: 0, markup: false, windows: 0 };
+
+        // Cancelled. The password came from the site, not from the keyboard, and still it is a
+        // change the window asks about.
+        const dropped = await generate();
+        expect(await traces(dropped), "it is on the page while the window is open").not.toEqual(clean);
+        await press(dialog, "common.cancel");
+        await discard(page);
+        expect(await traces(dropped)).toEqual(clean);
+
+        // Saved.
+        const kept = await generate();
+        const login = await VAULT.fill(dialog, t);
+        await press(dialog, "common.save");
+        await expect(dialog).toHaveCount(0);
+        await expect(page.getByText(login, { exact: true })).toBeVisible();
+        expect(await traces(kept)).toEqual(clean);
+        await expect(page.getByLabel(t("vault.password"), { exact: true })).toHaveCount(0);
+      });
+
+      test("the own mailboxes are offered for the login inside the account's window", async ({
+        page,
+      }) => {
+        await page.goto(VAULT.path(await ownCard(page)));
+        await openerOf(page, VAULT).click();
+        await standsStill(page);
+        const dialog = dialogOf(page, t(VAULT.title));
+        await dialog
+          .getByRole("combobox", { name: t("queues.ownerLabel"), exact: true })
+          .selectOption("specialist_backup");
+        const login = dialog.getByLabel(t("vault.login"), { exact: true });
+        // The demo keeps two own mailboxes. The list is in the window, where the field sees it.
+        await expect
+          .poll(() =>
+            login.evaluate((input) => {
+              const list = (input as HTMLInputElement).list;
+              return list?.closest("dialog") ? list.options.length : 0;
+            }),
+          )
+          .toBeGreaterThan(0);
+      });
+
+      test("with no templates the window says where to add one and has nothing to save", async ({
+        page,
+      }) => {
+        await page.route("**/api/templates", (route) => route.fulfill({ json: [] }));
+        const form = CARD_FORMS[1];
+        await page.goto(form.path(await ownCard(page)));
+        await openerOf(page, form).click();
+        await standsStill(page);
+        const dialog = dialogOf(page, t(form.title));
+        await expect(dialog.getByText(t("templates.noTemplates"))).toBeVisible();
+        await expect(dialog.getByRole("link", { name: t("templates.cardLink") })).toBeVisible();
+        await expect(dialog.getByRole("button", { name: t(form.save), exact: true })).toHaveCount(0);
+        await press(dialog, "common.cancel");
+        await expect(dialog).toHaveCount(0);
+      });
+
+      test("a passport being read: closing asks, and the reading stops with the window", async ({
+        page,
+      }) => {
+        test.setTimeout(90_000);
+        await page.goto(PASSPORT.path(await ownCard(page)));
+        // A photo of the two lines, drawn here.
+        const photo = await page.evaluate(async (lines) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = 1500;
+          canvas.height = 1000;
+          const ctx = canvas.getContext("2d")!;
+          ctx.fillStyle = "white";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "black";
+          ctx.font = "50px monospace";
+          const scale = 1380 / ctx.measureText(lines.split("\n")[0]).width;
+          ctx.font = `${50 * scale}px monospace`;
+          lines.split("\n").forEach((line, i) => ctx.fillText(line, 60, 830 + i * 90));
+          return canvas.toDataURL("image/png").split(",")[1];
+        }, PASSPORT_LINES);
+        const file = {
+          name: "passport.png",
+          mimeType: "image/png",
+          buffer: Buffer.from(photo, "base64"),
+        };
+        const checks: string[] = [];
+        page.on("request", (request) => {
+          if (request.url().endsWith("/api/mrz/read")) checks.push(request.url());
+        });
+        // The model is slow to come: the reading cannot end before the window is closed.
+        let letGo: () => void = () => {};
+        const held = new Promise<void>((resolve) => (letGo = resolve));
+        await page.context().route("**/assets/ocr/**", async (route) => {
+          await held;
+          await route.continue();
+        });
+        const opener = openerOf(page, PASSPORT);
+        const dialog = dialogOf(page, t(PASSPORT.title));
+        await opener.click();
+        await standsStill(page);
+        // The file's own input is hidden: the first stop is the button that opens it.
+        await expect(
+          dialog.getByRole("button", { name: `${t("mrz.photo")} ${t("common.chooseFile")}` }),
+        ).toBeFocused();
+        await dialog.locator("input[type=file]").setInputFiles(file);
+        await expect(dialog.getByRole("status")).toBeVisible();
+        await expect.poll(() => page.workers().length, "the photo is being read").toBeGreaterThan(0);
+        await page.keyboard.press("Escape");
+        await expect(question(page, t)).toBeVisible();
+        await press(question(page, t), "formDialog.keepTyping");
+        await expect(dialog.getByRole("status"), "it goes on reading").toBeVisible();
+        await press(dialog, "common.cancel");
+        await discard(page);
+        await expect(opener).toBeFocused();
+        letGo();
+        await expect.poll(() => page.workers().length, { timeout: 30_000 }).toBe(0);
+        expect(checks, "nothing is read any more").toEqual([]);
+
+        // The same photo with the window left open: the lines are read and checked.
+        await opener.click();
+        await standsStill(page);
+        await dialog.locator("input[type=file]").setInputFiles(file);
+        await expect.poll(() => checks.length, { timeout: 45_000 }).toBeGreaterThan(0);
+      });
+    });
+  });
+}

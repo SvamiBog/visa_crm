@@ -259,7 +259,8 @@ for (const lang of ["ru", "en"] as const) {
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}?tab=trips`);
         await page.getByRole("button", { name: t("stay.add"), exact: true }).click();
-        const form = page.locator("form.booking-form");
+        // The form opens in a window over the card (backlog 2.21.3).
+        const form = page.getByRole("dialog", { name: t("stay.newTitle"), exact: true });
         await form
           .getByRole("combobox", { name: t("stay.country"), exact: true })
           .selectOption({ index: 1 });

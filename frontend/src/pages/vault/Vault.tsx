@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } f
 import { useTranslation } from "react-i18next";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
+import { FormDialog } from "../../components/FormDialog";
 import { EMAIL_OWNERS, type EmailOwner, type VisaCase } from "../../contacts";
 import { byId, useCountries, useLocalName } from "../../reference";
 import {
@@ -38,8 +39,9 @@ export function useCaseOptions(cases: VisaCase[]): CaseOption[] {
 
 function useRefreshVault() {
   const queryClient = useQueryClient();
-  // Every list: an account changed on a card also changes the own accounts' lists.
-  return () => void queryClient.invalidateQueries({ queryKey: ["vault"] });
+  // Every list: an account changed on a card also changes the own accounts' lists. Resolves
+  // once the ones on the page are read anew.
+  return () => queryClient.invalidateQueries({ queryKey: ["vault"] });
 }
 
 /** «Сейф доступов» on a client's card. */
@@ -59,11 +61,11 @@ export function ContactVault({ contactId, cases }: { contactId: string; cases: V
     <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("vault.title")}</h2>
-        {editing === null && (
-          <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
-            {t("vault.add")}
-          </button>
-        )}
+        {/* It stays while the form's window is open: the window grows out of it and goes
+            back into it (backlog 2.21.1). */}
+        <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
+          {t("vault.add")}
+        </button>
       </div>
       {editing !== null && (
         <VaultEntryForm
@@ -71,14 +73,12 @@ export function ContactVault({ contactId, cases }: { contactId: string; cases: V
           entry={editing === "new" ? undefined : editing}
           contactId={contactId}
           cases={caseOptions}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
       )}
       {entries.isPending && <p className="muted">{t("common.loading")}</p>}
       {entries.isError && <ErrorAlert error={entries.error} />}
-      {entries.data?.length === 0 && editing === null && (
-        <p className="muted small">{t("vault.empty")}</p>
-      )}
+      {entries.data?.length === 0 && <p className="muted small">{t("vault.empty")}</p>}
       <div className="vault-list">
         {entries.data?.map((entry) => (
           <VaultEntryView
@@ -235,17 +235,19 @@ export function VaultEntryView({
   );
 }
 
-/** A new account or changes to one. `contactId` null: the workspace's own account. */
+/** A new account or changes to one, in a window over the page (backlog 2.21.3): the password
+ * typed or made there goes with the window. `contactId` null: the workspace's own account. */
 export function VaultEntryForm({
   entry,
   contactId,
   cases = [],
-  onDone,
+  onClose,
 }: {
   entry?: VaultEntry;
   contactId: string | null;
   cases?: CaseOption[];
-  onDone: () => void;
+  /** The window has closed: saved or not. */
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const refresh = useRefreshVault();
@@ -264,8 +266,8 @@ export function VaultEntryForm({
   // On the specialist's backup mailbox: offer the mailboxes kept as own accounts.
   const onBackup = contactId !== null && owner === "specialist_backup";
   const own = useOwnVault(onBackup);
-  const kinds = useMemo(() => byId(systems.data), [systems.data]);
-  const mailboxes = (own.data ?? []).filter((e) => kinds.get(e.system_id)?.kind === "email");
+  const systemById = useMemo(() => byId(systems.data), [systems.data]);
+  const mailboxes = (own.data ?? []).filter((e) => systemById.get(e.system_id)?.kind === "email");
   const listId = useId();
   const passwordHint = [
     entry?.has_password ? t("vault.keepPassword") : "",
@@ -295,10 +297,8 @@ export function VaultEntryForm({
         ? apiPatch<VaultEntry>(`/vault/entries/${entry.id}`, body)
         : apiPost<VaultEntry>("/vault/entries", { ...body, contact_id: contactId });
     },
-    onSuccess: () => {
-      refresh();
-      onDone();
-    },
+    // Waited for: a form opened again over the old list would bring the old account back.
+    onSuccess: refresh,
   });
   const errors = useFieldErrors(save.error, {
     codes: { case_of_another_contact: "case_id" },
@@ -312,7 +312,26 @@ export function VaultEntryForm({
   };
 
   return (
-    <form ref={errors.form} className="form-card vault-form" onSubmit={submit}>
+    <FormDialog
+      title={
+        entry
+          ? t("vault.entryTitle", { system: systemById.get(entry.system_id)?.name ?? "—" })
+          : t("vault.newOwn")
+      }
+      formRef={errors.form}
+      onSubmit={submit}
+      error={general ? <ErrorAlert error={general} /> : null}
+      // «Сгенерировать» types nothing, yet it changes the form.
+      dirty={password !== ""}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending || !chosen}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("vault.system")}>
           {(control) => (
@@ -442,15 +461,6 @@ export function VaultEntryForm({
           />
         )}
       </Field>
-      {general ? <ErrorAlert error={general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending || !chosen}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

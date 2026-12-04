@@ -220,8 +220,14 @@ for (const lang of ["ru", "en"] as const) {
         const vault = screen.name !== "the cities of a new direction";
         const field = page.locator(".field").filter({ has: generate });
         const password = vault ? field.locator(".field-box > input") : null;
-        if (vault) await expect(generate).toBeVisible();
-        else await expect(page.locator(".input-action").first()).toBeVisible();
+        if (vault) {
+          // In a window over the page (backlog 2.21.3), measured once it has stopped growing.
+          const form = page.getByRole("dialog", { name: t("vault.newOwn"), exact: true });
+          await expect(form.locator(generate)).toBeVisible();
+          await form.evaluate((d) =>
+            Promise.all(d.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+          );
+        } else await expect(page.locator(".input-action").first()).toBeVisible();
         // Typed, not generated: nothing is asked of the server and the text is the same
         // every run. The demo's systems want 12 characters.
         await password?.fill(TWELVE_CHARACTERS);
