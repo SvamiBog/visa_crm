@@ -1448,30 +1448,43 @@ const PASSPORT_LINES =
 const BELARUS_LINES =
   "P<BLRALIAKSANDRAVA<<KATSIARYNA<<<<<<<<<<<<<<\nMP12345677BLR8804123F31091554120488A001PB598";
 
-/** The smallest Word file there is, with one paragraph: a template to give. */
-const DOCX =
-  "UEsDBBQAAAAIAAAAIVyWsN0u5AAAAHUBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbJWQvVLDMAzHX8WnlUscGDiOS9" +
-  "KBjxEYygPobCXx1ZZ9llvat8dpoQMbo/3/+EnqN8fg1YGyuMgD3LYdKGITreN5gM/ta/MASgqyRR+ZBjiRwGbst6dE" +
-  "omqWZYCllPSotZiFAkobE3FVppgDlvrMs05odjiTvuu6e20iF+LSlLUDxv6ZJtz7ol6O9fsyRyYvoJ4uxpU1AKbknc" +
-  "FSdX1g+4fS/BDamjx7ZHFJbqoB9Ni/1wWzs6Q+MJc3DLVOf8VstY1mHyqiXY3/4sVpcoau+bUt5WhIpF4u+PaqBHT8" +
-  "O4c+n238BlBLAwQUAAAACAAAACFcm/036q0AAAApAQAACwAAAF9yZWxzLy5yZWxzjc87DsIwDAbgq0TeaVoGhFDTLg" +
-  "ipKyoHsBI3rWgeSsKjtycDA0UMjLZ/f5br9mlmdqcQJ2cFVEUJjKx0arJawKU/bfbAYkKrcHaWBCwUoW3qM82Y8koc" +
-  "Jx9ZNmwUMKbkD5xHOZLBWDhPNk8GFwymXAbNPcorauLbstzx8GnA2mSdEhA6VQHrF0//2G4YJklHJ2+GbPpx4iuRZQ" +
-  "yakoCHC4qrd7vILPCm5qsXmxdQSwMEFAAAAAgAAAAhXOKGuhKZAAAAzAAAABEAAAB3b3JkL2RvY3VtZW50LnhtbEWO" +
-  "QQ6CMBBFr9J0L0UWxhCKKzyBHqC2I5DQmaZTRW5viws3789kfl6mu3z8It4QeSbU8ljVUgBacjOOWt5v18NZCk4GnV" +
-  "kIQcsNWF76bm0d2ZcHTCILkNtVyyml0CrFdgJvuKIAmG9Pit6kvMZRrRRdiGSBOfv9opq6PilvZpRF+SC3lQwFsSD1" +
-  "QzN0qgyFcWfY+Sur/yP9F1BLAQIUABQAAAAIAAAAIVyWsN0u5AAAAHUBAAATAAAAAAAAAAAAAACAAQAAAABbQ29udG" +
-  "VudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhXJv9N+qtAAAAKQEAAAsAAAAAAAAAAAAAAIABFQEAAF9yZWxzLy5y" +
-  "ZWxzUEsBAhQAFAAAAAgAAAAhXOKGuhKZAAAAzAAAABEAAAAAAAAAAAAAAIAB6wEAAHdvcmQvZG9jdW1lbnQueG1sUE" +
-  "sFBgAAAAADAAMAuQAAALMCAAAAAA==";
-
 const random = () => Math.random().toString(36).slice(2, 8);
 
-async function uploadTemplate(page: Page): Promise<void> {
-  const made = await page.request.post("/api/templates", {
-    data: { name: `E2E ${random()}`, source_name: "e2e.docx", content: DOCX },
+/** Two templates to give, so that another one than the offered can be chosen. They are
+ * answered here: a template is a file, and a stand that keeps no files (CI) has none. */
+async function withTemplates(page: Page): Promise<void> {
+  const made = "2026-06-01T00:00:00Z";
+  const templates = ["1", "2"].map((id) => ({
+    id,
+    name: `E2E ${random()}`,
+    file_name: null,
+    source_name: "e2e.docx",
+    size_bytes: 1,
+    codes: [],
+    unknown_codes: [],
+    is_active: true,
+    clients: 0,
+    created_at: made,
+    updated_at: made,
+  }));
+  const given: object[] = [];
+  await page.route("**/api/templates", (route) => route.fulfill({ json: templates }));
+  await page.route("**/api/contacts/*/templates", async (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: given });
+    const sent = route.request().postDataJSON() as { template_id: string; case_id: string | null };
+    const { name } = templates.find((template) => template.id === sent.template_id)!;
+    given.push({
+      ...sent,
+      id: random(),
+      name,
+      file_name: `${name}.docx`,
+      missing: [],
+      unknown_codes: [],
+      template_active: true,
+      created_at: made,
+    });
+    return route.fulfill({ status: 201, json: { id: sent.template_id } });
   });
-  expect(made.ok(), await made.text()).toBe(true);
 }
 
 type CardForm = {
@@ -1515,11 +1528,7 @@ const CARD_FORMS: CardForm[] = [
     block: "templates.cardTitle",
     opener: "templates.give",
     save: "templates.giveSave",
-    // Two, so that another one than the offered can be chosen.
-    prepare: async (page) => {
-      await uploadTemplate(page);
-      await uploadTemplate(page);
-    },
+    prepare: withTemplates,
     fill: async (dialog, t) => {
       const list = dialog.getByRole("combobox", { name: t("templates.template"), exact: true });
       await list.selectOption({ index: 1 });
