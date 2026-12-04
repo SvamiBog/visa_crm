@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // Backlog 1.15.14: a new entry of the Lists goes to the end of its list. Once an entry
 // stood at the highest order (999), the page asked for 1000 and the specialist got a bare
@@ -102,9 +103,8 @@ for (const lang of ["ru", "en"] as const) {
       await page.goto("/app/dictionaries");
       await page.getByRole("tab", { name: t("dict.tab.vaultSystems"), exact: true }).click();
       await page.getByRole("button", { name: t("dict.addSystem"), exact: true }).click();
-      const form = page.locator("form").filter({
-        has: page.getByRole("heading", { name: t("dict.newSystem"), exact: true }),
-      });
+      const form = page.getByRole("dialog", { name: t("dict.newSystem"), exact: true });
+      await settled(form);
       await form.getByLabel(t("dict.name"), { exact: true }).fill(added.name);
       await form.getByRole("button", { name: t("common.save"), exact: true }).click();
 

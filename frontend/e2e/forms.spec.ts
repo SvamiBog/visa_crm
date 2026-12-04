@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // Forms line up their fields: in a row of a form grid, every field's control starts on
 // the same line. And no label is cut: a label stands inside its field on one line
@@ -41,15 +42,6 @@ function card(page: Page, title: string) {
   return page
     .locator("section.card")
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-}
-
-/** A form in a window over the card (backlog 2.21.3), once it has stopped growing. */
-async function openWindow(page: Page, name: string) {
-  const form = page.getByRole("dialog", { name, exact: true });
-  await expect(form).toBeVisible();
-  await form.evaluate((d) =>
-    Promise.all(d.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-  );
 }
 
 const FORMS: Form[] = [
@@ -102,20 +94,18 @@ const FORMS: Form[] = [
     name: "vault account",
     open: async (page, t) => {
       await openCard(page, "vault");
-      await card(page, t("vault.title"))
-        .getByRole("button", { name: t("vault.add"), exact: true })
-        .click();
-      await openWindow(page, t("vault.newOwn"));
+      await openForm(
+        card(page, t("vault.title")).getByRole("button", { name: t("vault.add"), exact: true }),
+      );
     },
   },
   {
     name: "trip",
     open: async (page, t) => {
       await openCard(page, "trips");
-      await card(page, t("stay.cardTitle"))
-        .getByRole("button", { name: t("stay.add"), exact: true })
-        .click();
-      await openWindow(page, t("stay.newTitle"));
+      await openForm(
+        card(page, t("stay.cardTitle")).getByRole("button", { name: t("stay.add"), exact: true }),
+      );
     },
   },
   { name: "stay calculator", open: async (page) => void (await page.goto("/app/stay-calculator")) },
@@ -123,7 +113,7 @@ const FORMS: Form[] = [
     name: "new direction",
     open: async (page, t) => {
       await page.goto("/app/countries");
-      await page.getByRole("button", { name: t("directions.add"), exact: true }).click();
+      await openForm(page.getByRole("button", { name: t("directions.add"), exact: true }));
     },
   },
 ];
@@ -148,7 +138,7 @@ async function openCase(page: Page) {
 async function dictionaryTab(page: Page, t: (key: string) => string, tab: string, add: string) {
   await page.goto("/app/dictionaries");
   await page.getByRole("tab", { name: t(`dict.tab.${tab}`), exact: true }).click();
-  await page.getByRole("button", { name: t(add), exact: true }).click();
+  await openForm(page.getByRole("button", { name: t(add), exact: true }));
 }
 
 // More forms whose labels must not be cut (backlog 2.19.4): their fields are not all in a
@@ -165,7 +155,7 @@ const LABEL_FORMS: Form[] = [
     name: "a new employee",
     open: async (page, t) => {
       await page.goto("/app/employees");
-      await page.getByRole("button", { name: t("employees.add"), exact: true }).click();
+      await openForm(page.getByRole("button", { name: t("employees.add"), exact: true }));
     },
   },
   { name: "a new partner", open: (page, t) => dictionaryTab(page, t, "partners", "dict.addPartner") },
@@ -177,30 +167,33 @@ const LABEL_FORMS: Form[] = [
     name: "a payment",
     open: async (page, t) => {
       const panel = await openCase(page);
-      await panel
-        .locator("section.finance")
-        .getByRole("button", { name: t("finance.addPayment"), exact: true })
-        .click();
+      await openForm(
+        panel
+          .locator("section.finance")
+          .getByRole("button", { name: t("finance.addPayment"), exact: true }),
+      );
     },
   },
   {
     name: "a case's price and terms",
     open: async (page, t) => {
       const panel = await openCase(page);
-      await panel
-        .locator("section.finance > .card-head")
-        .getByRole("button", { name: t("reference.edit"), exact: true })
-        .click();
+      await openForm(
+        panel
+          .locator("section.finance > .card-head")
+          .getByRole("button", { name: t("reference.edit"), exact: true }),
+      );
     },
   },
   {
     name: "a booking",
     open: async (page, t) => {
       const panel = await openCase(page);
-      await panel
-        .locator("section.bookings")
-        .getByRole("button", { name: t("bookings.add"), exact: true })
-        .click();
+      await openForm(
+        panel
+          .locator("section.bookings")
+          .getByRole("button", { name: t("bookings.add"), exact: true }),
+      );
     },
   },
   {
@@ -213,7 +206,7 @@ const LABEL_FORMS: Form[] = [
       const { file_storage: files } = (await workspace.json()) as { file_storage: boolean };
       test.skip(!files, "the stand keeps no files, so no template can be uploaded");
       await page.goto("/app/templates");
-      await page.getByRole("button", { name: t("templates.upload"), exact: true }).click();
+      await openForm(page.getByRole("button", { name: t("templates.upload"), exact: true }));
     },
   },
   { name: "the import's file", open: async (page) => void (await page.goto("/app/import")) },
@@ -221,7 +214,7 @@ const LABEL_FORMS: Form[] = [
     name: "an item of a checklist",
     open: async (page, t) => {
       await page.goto("/app/checklists");
-      await page.getByRole("button", { name: t("checklists.add"), exact: true }).click();
+      await openForm(page.getByRole("button", { name: t("checklists.add"), exact: true }));
     },
   },
 ];

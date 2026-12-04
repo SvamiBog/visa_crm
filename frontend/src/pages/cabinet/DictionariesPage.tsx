@@ -12,6 +12,8 @@ import {
   useFieldErrors,
   type ControlProps,
 } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { pageHeading } from "../../components/pageHeading";
 import { byId, useCountries, useLocalName, type Country } from "../../reference";
 import { rulesSummary, SYSTEM_KINDS, type SystemKind, type VaultSystem } from "../../vault";
 import { ReminderSettings } from "./Attention";
@@ -391,11 +393,9 @@ function VaultSystems() {
     <>
       <div className="toolbar">
         <p className="muted small">{t("dict.vaultSystemsHint")}</p>
-        {editing === null && (
-          <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
-            {t("dict.addSystem")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
+          {t("dict.addSystem")}
+        </button>
       </div>
       {editing !== null && (
         <SystemForm
@@ -453,6 +453,8 @@ function VaultSystems() {
   );
 }
 
+/** A new system or changes to one, in a window over the list (backlog 2.21.4), as the forms
+ * of a partner and a registrar below. */
 function SystemForm({ system, onClose }: { system?: VaultSystem; onClose: () => void }) {
   const { t } = useTranslation();
   const refresh = useRefresh("vault-systems");
@@ -484,10 +486,8 @@ function SystemForm({ system, onClose }: { system?: VaultSystem; onClose: () => 
         ? apiPatch<VaultSystem>(`${BASE}/vault-systems/${system.id}`, body)
         : apiPost<VaultSystem>(`${BASE}/vault-systems`, body);
     },
-    onSuccess: () => {
-      void refresh();
-      onClose();
-    },
+    // Waited for: a form opened again over the old list would bring the old values back.
+    onSuccess: refresh,
   });
   const errors = useFieldErrors(save.error, {
     codes: { ...NAME_CODES, password_rules_empty: "password_symbols" },
@@ -500,8 +500,20 @@ function SystemForm({ system, onClose }: { system?: VaultSystem; onClose: () => 
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{system ? system.name : t("dict.newSystem")}</h2>
+    <FormDialog
+      title={system ? system.name : t("dict.newSystem")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("dict.name")} error={errors.at("name")}>
           {(control) => (
@@ -592,16 +604,7 @@ function SystemForm({ system, onClose }: { system?: VaultSystem; onClose: () => 
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         <span>{t("reference.activeLabel")}</span>
       </label>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -712,10 +715,7 @@ function Partners() {
   const { t } = useTranslation();
   const list = useList<Partner[]>("partners");
   const [editing, setEditing] = useState<Partner | "new" | null>(null);
-  // A partner deleted or switched off from the list closes its own open form.
-  const deletion = useDeletePartner((p) => {
-    if (editing !== null && editing !== "new" && editing.id === p.id) setEditing(null);
-  });
+  const deletion = useDeletePartner();
   // The form deletes on its own: an old refusal from the list must not stay on screen.
   const edit = (value: Partner | "new") => {
     deletion.reset();
@@ -725,11 +725,9 @@ function Partners() {
     <>
       <div className="toolbar">
         <p className="muted small">{t("dict.partnersHint")}</p>
-        {editing === null && (
-          <button type="button" className="btn btn-p" onClick={() => edit("new")}>
-            {t("dict.addPartner")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => edit("new")}>
+          {t("dict.addPartner")}
+        </button>
       </div>
       {editing !== null && (
         <PartnerForm
@@ -797,22 +795,18 @@ function Partners() {
 
 /** Deleting a partner: one no client card names is removed with its terms; otherwise she is
  * offered to switch it off instead. Shared by the row of the list and the form of a partner. */
-function useDeletePartner(onDone: (partner: Partner) => void) {
+function useDeletePartner() {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const refresh = useRefresh("partners");
-  const done = (partner: Partner) => {
-    void refresh();
-    onDone(partner);
-  };
   const remove = useMutation({
     mutationFn: (partner: Partner) => apiDelete<void>(`${BASE}/partners/${partner.id}`),
-    onSuccess: (_, partner) => done(partner),
+    onSuccess: refresh,
   });
   const switchOff = useMutation({
     mutationFn: (partner: Partner) =>
       apiPatch<Partner>(`${BASE}/partners/${partner.id}`, { is_active: false }),
-    onSuccess: (_, partner) => done(partner),
+    onSuccess: refresh,
   });
 
   const run = async (partner: Partner) => {
@@ -839,13 +833,20 @@ function useDeletePartner(onDone: (partner: Partner) => void) {
     remove.reset();
     switchOff.reset();
   };
-  return { run, reset, pending: remove.isPending || switchOff.isPending, error };
+  return {
+    run,
+    reset,
+    pending: remove.isPending || switchOff.isPending,
+    // Deleted or switched off, and the list shows it: the form's window closes.
+    done: remove.isSuccess || switchOff.isSuccess,
+    error,
+  };
 }
 
 function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => void }) {
   const { t } = useTranslation();
   const refresh = useRefresh("partners");
-  const deletion = useDeletePartner(() => onClose());
+  const deletion = useDeletePartner();
   const countries = useSortedCountries();
   const [name, setName] = useState(partner?.name ?? "");
   const [contact, setContact] = useState(partner?.contact ?? "");
@@ -856,6 +857,8 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
       { country_id: null, terms_type: "percent", percent: "", amount: null, currency: null },
     ],
   );
+  // A row of terms added or taken away types nothing, yet it changes the form.
+  const [start] = useState(terms);
 
   const setRow = (index: number, patch: Partial<Terms>) =>
     setTerms((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -882,16 +885,15 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
         })),
       );
     },
-    onSuccess: () => {
-      void refresh();
-      onClose();
-    },
+    onSuccess: refresh,
   });
   // The card first, then its terms as a list: a row's mistake is named by its index.
   const errors = useFieldErrors(save.error, {
     fields: ["name", "contact", "note", ...rowFields(terms.length, ["percent", "amount"])],
   });
   const rowMessage = useId();
+  const busy = save.isPending || deletion.pending;
+  const done = save.isSuccess || deletion.done;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -899,8 +901,40 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{partner ? partner.name : t("dict.newPartner")}</h2>
+    <FormDialog
+      title={partner ? partner.name : t("dict.newPartner")}
+      wide
+      formRef={errors.form}
+      onSubmit={submit}
+      error={
+        <>
+          {errors.general ? <ErrorAlert error={errors.general} /> : null}
+          {deletion.error && <ErrorAlert error={deletion.error} />}
+        </>
+      }
+      dirty={terms !== start}
+      busy={busy}
+      done={done}
+      returnFocus={pageHeading}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
+      danger={
+        partner && (
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy || done}
+            onClick={() => deletion.run(partner)}
+          >
+            {t("dict.deletePartner")}
+          </button>
+        )
+      }
+    >
       <div className="form-grid">
         <Field label={t("dict.name")} error={errors.at("name")}>
           {(control) => (
@@ -1026,27 +1060,7 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         {t("reference.activeLabel")}
       </label>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      {deletion.error && <ErrorAlert error={deletion.error} />}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.cancel")}
-        </button>
-        {partner && (
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={deletion.pending}
-            onClick={() => deletion.run(partner)}
-          >
-            {t("dict.deletePartner")}
-          </button>
-        )}
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -1061,10 +1075,7 @@ function Registrars() {
   const countryById = useMemo(() => byId(countries.data), [countries.data]);
   const purposeById = useMemo(() => byId(purposes.data), [purposes.data]);
   const [editing, setEditing] = useState<Registrar | "new" | null>(null);
-  // A registrar deleted or switched off from the list closes its own open form.
-  const deletion = useDeleteRegistrar((r) => {
-    if (editing !== null && editing !== "new" && editing.id === r.id) setEditing(null);
-  });
+  const deletion = useDeleteRegistrar();
   // The form deletes on its own: an old refusal from the list must not stay on screen.
   const edit = (value: Registrar | "new") => {
     deletion.reset();
@@ -1075,11 +1086,9 @@ function Registrars() {
     <>
       <div className="toolbar">
         <p className="muted small">{t("dict.registrarsHint")}</p>
-        {editing === null && (
-          <button type="button" className="btn btn-p" onClick={() => edit("new")}>
-            {t("dict.addRegistrar")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => edit("new")}>
+          {t("dict.addRegistrar")}
+        </button>
       </div>
       {editing !== null && (
         <RegistrarForm
@@ -1165,24 +1174,23 @@ function Registrars() {
 /** Deleting a registrar: one no case names and no payment went to is removed with its price
  * list; otherwise she is offered to switch it off instead. Shared by the row of the list and
  * the form of a registrar. */
-function useDeleteRegistrar(onDone: (registrar: Registrar) => void) {
+function useDeleteRegistrar() {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
-  const done = (registrar: Registrar) => {
-    void queryClient.invalidateQueries({ queryKey: key("registrars") });
+  const refresh = () => {
     // The settlements page lists registrars too.
     void queryClient.invalidateQueries({ queryKey: ["registrars", "ledgers"] });
-    onDone(registrar);
+    return queryClient.invalidateQueries({ queryKey: key("registrars") });
   };
   const remove = useMutation({
     mutationFn: (registrar: Registrar) => apiDelete<void>(`${BASE}/registrars/${registrar.id}`),
-    onSuccess: (_, registrar) => done(registrar),
+    onSuccess: refresh,
   });
   const switchOff = useMutation({
     mutationFn: (registrar: Registrar) =>
       apiPatch<Registrar>(`${BASE}/registrars/${registrar.id}`, { is_active: false }),
-    onSuccess: (_, registrar) => done(registrar),
+    onSuccess: refresh,
   });
 
   const run = async (registrar: Registrar) => {
@@ -1209,7 +1217,14 @@ function useDeleteRegistrar(onDone: (registrar: Registrar) => void) {
     remove.reset();
     switchOff.reset();
   };
-  return { run, reset, pending: remove.isPending || switchOff.isPending, error };
+  return {
+    run,
+    reset,
+    pending: remove.isPending || switchOff.isPending,
+    // Deleted or switched off, and the list shows it: the form's window closes.
+    done: remove.isSuccess || switchOff.isSuccess,
+    error,
+  };
 }
 
 function RegistrarForm({
@@ -1235,7 +1250,9 @@ function RegistrarForm({
   const [chosenCurrency, setCurrency] = useState<string | null>(registrar?.currency ?? null);
   const currency = chosenCurrency ?? money.data?.base_currency ?? CURRENCIES[0];
   const [lowBalance, setLowBalance] = useState(registrar?.low_balance ?? "");
-  const deletion = useDeleteRegistrar(() => onClose());
+  const deletion = useDeleteRegistrar();
+  // A price added or taken away types nothing, yet it changes the form.
+  const [start] = useState(prices);
 
   const setRow = (index: number, patch: Partial<Price>) =>
     setPrices((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -1259,15 +1276,14 @@ function RegistrarForm({
         prices.map((p) => ({ ...p, amount: toAmount(p.amount) })),
       );
     },
-    onSuccess: () => {
-      void refresh();
-      onClose();
-    },
+    onSuccess: refresh,
   });
   const errors = useFieldErrors(save.error, {
     fields: ["name", "contact", "note", "low_balance", ...rowFields(prices.length, ["amount"])],
   });
   const rowMessage = useId();
+  const busy = save.isPending || deletion.pending;
+  const done = save.isSuccess || deletion.done;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -1275,8 +1291,40 @@ function RegistrarForm({
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{registrar ? registrar.name : t("dict.newRegistrar")}</h2>
+    <FormDialog
+      title={registrar ? registrar.name : t("dict.newRegistrar")}
+      wide
+      formRef={errors.form}
+      onSubmit={submit}
+      error={
+        <>
+          {errors.general ? <ErrorAlert error={errors.general} /> : null}
+          {deletion.error && <ErrorAlert error={deletion.error} />}
+        </>
+      }
+      dirty={prices !== start}
+      busy={busy}
+      done={done}
+      returnFocus={pageHeading}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
+      danger={
+        registrar && (
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy || done}
+            onClick={() => deletion.run(registrar)}
+          >
+            {t("dict.deleteRegistrar")}
+          </button>
+        )
+      }
+    >
       <div className="form-grid">
         <Field label={t("dict.name")} error={errors.at("name")}>
           {(control) => (
@@ -1434,27 +1482,7 @@ function RegistrarForm({
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         {t("reference.activeLabel")}
       </label>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      {deletion.error && <ErrorAlert error={deletion.error} />}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.cancel")}
-        </button>
-        {registrar && (
-          <button
-            type="button"
-            className="btn btn-danger"
-            disabled={deletion.pending}
-            onClick={() => deletion.run(registrar)}
-          >
-            {t("dict.deleteRegistrar")}
-          </button>
-        )}
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // Small layout faults the design review of backlog 2.19.1 found on main: a city chip in the
 // browser's font, a heading smaller than its neighbours, a hint stuck to the fields under
@@ -85,6 +86,7 @@ test("the cities offered for a new direction are in the theme's font", async ({ 
   // The form takes the submission country of the list: it is opened once the list is in.
   await expect(page.locator(".table-wrap").getByRole("row").nth(1)).toBeVisible();
   await page.getByRole("button", { name: t("directions.add"), exact: true }).click();
+  await settled(page.getByRole("dialog"));
   const offered = page.locator(".chips").filter({ hasText: t("directions.usedElsewhere") });
   await expect(offered.locator("button").first()).toBeVisible();
 
@@ -132,6 +134,7 @@ test("a registrar's block hints stand off the fields under them", async ({ page 
   await page.goto("/app/dictionaries");
   await page.getByRole("tab", { name: t("dict.tab.registrars"), exact: true }).click();
   await page.getByRole("row").nth(1).getByRole("button", { name: t("reference.edit") }).click();
+  await settled(page.getByRole("dialog"));
 
   for (const legend of [t("dict.settlements"), t("dict.prices")]) {
     const block = page.locator("fieldset.module-block").filter({

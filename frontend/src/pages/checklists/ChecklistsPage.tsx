@@ -17,7 +17,7 @@ import {
 
 type Purpose = { id: string; name: string; is_active: boolean };
 
-// The form open at the top of «Мои пункты»: one item, a pasted list or a copy (2.18).
+// The form open over «Мои пункты»: one item, a pasted list or a copy (2.18).
 type OwnForm = "item" | "paste" | "copy";
 
 /** Workspace: the documents for a visa to a country — the specialist's own list, and the
@@ -100,10 +100,7 @@ export function ChecklistsPage() {
               control={control}
               admin={false}
               value={countryId}
-              onChange={(id) => {
-                setCountryId(id);
-                close();
-              }}
+              onChange={setCountryId}
             />
           )}
         </Field>
@@ -167,7 +164,7 @@ export function ChecklistsPage() {
           <section className="card">
             <div className="card-head card-head-wrap">
               <h2 className="h2">{t("checklists.own")}</h2>
-              {canEdit && !form && (
+              {canEdit && (
                 <div className="card-head-actions">
                   <button type="button" className="btn btn-sm" onClick={() => setForm("item")}>
                     {t("checklists.add")}
@@ -181,9 +178,9 @@ export function ChecklistsPage() {
                 </div>
               )}
             </div>
-            {form === "item" && <ItemForm admin={false} countryId={countryId} onDone={close} />}
-            {form === "paste" && <PasteForm countryId={countryId} onDone={close} />}
-            {form === "copy" && <CopyForm countryId={countryId} onDone={close} />}
+            {form === "item" && <ItemForm admin={false} countryId={countryId} onClose={close} />}
+            {form === "paste" && <PasteForm countryId={countryId} onClose={close} />}
+            {form === "copy" && <CopyForm countryId={countryId} onClose={close} />}
             <ChecklistItems
               admin={false}
               countryId={countryId}

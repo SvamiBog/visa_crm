@@ -204,6 +204,8 @@ export type FormDialogProps = {
   error?: ReactNode;
   /** The form's buttons, the main one first; the window adds «Отмена» after them. */
   actions: ReactNode;
+  /** «Удалить» of the record, after «Отмена»; a row of its own on a narrow phone. */
+  danger?: ReactNode;
   /** A change that types nothing (a row added or removed). Typing, a choice in a list and a
    * picked file are seen by the window itself, and «typed and wiped out» counts too. */
   dirty?: boolean;
@@ -231,7 +233,7 @@ export type FormDialogProps = {
  * a changed one after the question «Новый клиент» asks. Not while it saves. A link inside
  * leaves without a question, as before (the card under it is made anew for the new id). */
 export function FormDialog(props: FormDialogProps) {
-  const { title, note, wide, onSubmit, error, actions, busy, done, children } = props;
+  const { title, note, wide, onSubmit, error, actions, danger, busy, done, children } = props;
   const { t } = useTranslation();
   const confirm = useConfirm();
   const titleId = useId();
@@ -584,6 +586,7 @@ export function FormDialog(props: FormDialogProps) {
             >
               {t("common.cancel")}
             </button>
+            {danger}
           </div>
         </div>
       </form>
