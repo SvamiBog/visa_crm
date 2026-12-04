@@ -40,7 +40,7 @@ type Found = { id: string; telegram: string | null };
 async function demoCards(
   page: Page,
 ): Promise<{ plain: string; withCase: string; chat: string }> {
-  const found = await page.request.post("/api/contacts/search", { data: {} });
+  const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
   expect(found.ok()).toBe(true);
   let plain = "";
   let withCase = "";

@@ -31,7 +31,6 @@ import {
   openedToCreateCase,
   telegramUrl,
   useContactLists,
-  type Consultation,
   type ContactCard,
   type ContactDeletion,
   type ContactDocument,
@@ -46,7 +45,7 @@ import { useWorkspace } from "../../workspace";
 import { AttentionList } from "../cabinet/Attention";
 import { ContactVault } from "../vault/Vault";
 import { CARD_TABS, TAB_PARAM, caseToShow, cardPath, tabOf, type CardTab } from "./cardTabs";
-import { CaseChip, Cases } from "./Cases";
+import { CaseChip, CaseCreateForm, Cases, type NewCase } from "./Cases";
 import { useMoney } from "./Finance";
 import { ContactForm } from "./ContactForm";
 import { PassportCard } from "./Passport";
@@ -143,8 +142,10 @@ function ContactView({ id }: { id: string }) {
     queryFn: () => apiGet<{ modules: string[]; file_storage: boolean }>("/workspace"),
   });
   const [editing, setEditing] = useState(false);
-  // «Создать кейс» from a consultation, or a new case without one.
-  const [creatingCase, setCreatingCase] = useState<Consultation | "blank" | null>(null);
+  // The window of a new case: «Создать кейс» of a consultation, «+ Новый кейс», «Подать
+  // повторно». It opens over any tab.
+  const [newCase, setNewCase] = useState<NewCase | null>(null);
+  const addCaseRef = useRef<HTMLButtonElement>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["contacts"] });
   const navigate = useNavigate();
   const location = useLocation();
@@ -181,13 +182,8 @@ function ContactView({ id }: { id: string }) {
     open("cases");
     setAskedCase((last) => ({ id: caseId, times: (last?.times ?? 0) + 1 }));
   };
-  // «Создать кейс», «+ Кейс» of a consultation: the form opens on «Кейсы».
-  const createCase = (value: Consultation | "blank" | null) => {
-    if (value !== null) open("cases");
-    setCreatingCase(value);
-  };
-  // A client dropped from «Консультация» on a stage of the board: the case form opens
-  // once on «Кейсы», from the latest consultation.
+  // A client dropped from «Консультация» on a stage of the board: the window of a new case
+  // opens once on «Кейсы», from the latest consultation, out of «+ Новый кейс».
   useEffect(() => {
     if (!card.data || !openedToCreateCase(location.state)) return;
     // Not for a client who already has a case in work, their own or opened from their
@@ -198,11 +194,17 @@ function ContactView({ id }: { id: string }) {
       const inWork = [...card.data.cases, ...(latest?.cases ?? [])].some(
         (c) => c.stage !== "result",
       );
-      if (!inWork) setCreatingCase(latest && latest.decision !== "no" ? latest : "blank");
+      if (!inWork) {
+        addCaseRef.current?.scrollIntoView({ block: "nearest" });
+        setNewCase({
+          consultation: latest && latest.decision !== "no" ? latest : undefined,
+          opener: addCaseRef.current,
+        });
+      }
     }
     open(card.data.cases !== null ? "cases" : tab, keptState());
   }, [card.data, location.state, location.pathname, navigate]);
-  // A case without a result dropped on «Результат» of the board: its form opens at the
+  // A case without a result dropped on «Результат» of the board: its window opens at the
   // result, once, the same way.
   const [resultCaseId, setResultCaseId] = useState<string | null>(null);
   useEffect(() => {
@@ -346,6 +348,22 @@ function ContactView({ id }: { id: string }) {
         />
       )}
 
+      {newCase && (
+        <CaseCreateForm
+          {...newCase}
+          card={card.data}
+          // «Создать кейс» goes once its consultation has a case.
+          returnFocus={() => document.getElementById(`card-tab-${tab}`)}
+          onClose={(created) => {
+            setNewCase(null);
+            // The client's own case shows on «Кейсы»; one only for someone else is on their
+            // card, and the consultation links to it.
+            const own = created.find((c) => c.contact_id === contact.id);
+            if (own) showCaseOnTab(own.id);
+          }}
+        />
+      )}
+
       <Hints hints={card.data.hints} />
       {workspace.data?.modules.includes("tasks") && <AttentionList contactId={contact.id} />}
 
@@ -360,7 +378,9 @@ function ContactView({ id }: { id: string }) {
           <div className="column">
             <Consultations
               card={card.data}
-              onCreateCase={card.data.cases !== null ? createCase : undefined}
+              onCreateCase={
+                card.data.cases !== null ? (consultation) => setNewCase({ consultation }) : undefined
+              }
             />
             <Timeline contactId={contact.id} notes={notes} />
           </div>
@@ -370,8 +390,8 @@ function ContactView({ id }: { id: string }) {
         <TabPanel tab="cases" shown={tab === "cases"}>
           <Cases
             card={card.data}
-            creating={creatingCase}
-            onCreating={createCase}
+            onCreate={(previous) => setNewCase({ previous })}
+            addRef={addCaseRef}
             resultCaseId={resultCaseId}
             asked={askedCase}
           />

@@ -1284,6 +1284,11 @@ button.chip:active:not(:disabled) {
   margin-left: auto;
 }
 
+/* «+ Заявитель …» stand as far off the frame below as off its sides */
+.module-block > .actions {
+  margin-bottom: 8px;
+}
+
 /* Directions builder: how a destination is booked, one card per way (backlog 1.20) */
 .booking-options {
   display: grid;
@@ -2943,19 +2948,6 @@ html:has(.form-footer) {
   font-weight: 600;
 }
 
-/* A form inside a case says which case it writes into, on a band that is seen before the
-   first field is touched (the colours of the blue chip, checked for contrast in each theme). */
-.form-title {
-  margin: 0;
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--c-primary-soft);
-  color: var(--c-primary-hover);
-  font-family: var(--font-heading);
-  font-size: var(--h2-size);
-  font-weight: 600;
-}
-
 @media (max-width: 720px) {
   .case-head,
   .case-body {
@@ -3824,10 +3816,6 @@ html:has(.form-footer) {
 
 .finance .h3 {
   margin: 0;
-}
-
-.finance-form {
-  margin-bottom: 12px;
 }
 
 .money-table td {

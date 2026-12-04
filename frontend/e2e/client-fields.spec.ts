@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // Every field of the client's screens is built by one component, Field (backlog 2.19.2),
 // so that labels inside the fields (2.19.4) change one component, not thirty places. Its
@@ -66,7 +67,7 @@ async function expectNamed(scope: Locator, labels: string[]): Promise<void> {
 
 /** The demo's oldest card: never one other tests make and delete meanwhile. */
 async function oldestCard(page: Page): Promise<string> {
-  const found = await page.request.post("/api/contacts/search", { data: {} });
+  const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
   expect(found.ok(), await found.text()).toBe(true);
   const [first] = ((await found.json()).items as { id: string }[]).reverse();
   return first.id;
@@ -210,7 +211,7 @@ for (const lang of ["ru", "en"] as const) {
 
     test("a new case: its place and its applicants", async ({ page }) => {
       await page.goto(`/app/clients/${await oldestCard(page)}?tab=cases`);
-      await page.getByRole("button", { name: t("cases.add"), exact: true }).click();
+      await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
       const form = page.locator("form").filter({
         has: page.getByRole("heading", { name: t("cases.newTitle"), exact: true }),
       });
@@ -236,15 +237,19 @@ for (const lang of ["ru", "en"] as const) {
       const panel = page.locator("article.case-panel");
 
       // The case's form: the number and the email, the result and the visa.
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       await panel
         .locator(".head-actions")
         .getByRole("button", { name: t("reference.edit"), exact: true })
         .click();
-      const caseForm = page.getByRole("form", { name: t("caseBlocks.caseEdit", { case: caseName }) });
+      const caseForm = page.getByRole("dialog", { name: t("caseBlocks.caseEdit", { case: caseName }) });
       await caseForm
         .getByRole("combobox", { name: t("cases.outcomeLabel"), exact: true })
         .selectOption("visa");
+      // The cities come with the directions, after the window is open.
+      await expect(
+        caseForm.getByRole("combobox", { name: t("cases.city"), exact: true }),
+      ).toBeEnabled();
       const number = visaCase.identifier_type
         ? t(`reference.identifier.${visaCase.identifier_type}`)
         : t("queues.number");
@@ -259,11 +264,11 @@ for (const lang of ["ru", "en"] as const) {
       ]);
 
       // «Стоимость и условия»: the talon's currency and the partner's terms.
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       const finance = panel.locator("section.finance");
-      await finance.getByRole("button", { name: t("reference.edit"), exact: true }).click();
+      await openForm(finance.getByRole("button", { name: t("reference.edit"), exact: true }));
       await expectNamed(
-        page.getByRole("form", { name: t("caseBlocks.financeEdit", { case: caseName }) }),
+        page.getByRole("dialog", { name: t("caseBlocks.financeEdit", { case: caseName }) }),
         [t("finance.currency"), t("finance.partnerTerms")],
       );
 
@@ -276,9 +281,9 @@ for (const lang of ["ru", "en"] as const) {
       };
       const other = accepted.find((c) => c !== base);
       expect(other, "the demo takes payments in a second currency").toBeTruthy();
-      await page.goto(cases);
-      await finance.getByRole("button", { name: t("finance.addPayment"), exact: true }).click();
-      const payment = page.getByRole("form", { name: t("caseBlocks.paymentTo", { case: caseName }) });
+      await page.goto(cases, { waitUntil: "networkidle" });
+      await openForm(finance.getByRole("button", { name: t("finance.addPayment"), exact: true }));
+      const payment = page.getByRole("dialog", { name: t("caseBlocks.paymentTo", { case: caseName }) });
       const currency = payment.getByRole("combobox", { name: t("finance.currency"), exact: true });
       const asked = page.waitForResponse((r) => r.url().includes(`/api/rates?currency=${other}`));
       await currency.selectOption(other!);
@@ -293,19 +298,49 @@ for (const lang of ["ru", "en"] as const) {
       await expectNamed(payment, [t("finance.currency")]);
 
       // A new booking, then the one the case has.
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       const bookings = panel.locator("section.bookings");
-      await bookings.getByRole("button", { name: t("bookings.add"), exact: true }).click();
+      await openForm(bookings.getByRole("button", { name: t("bookings.add"), exact: true }));
       await expectNamed(
-        page.getByRole("form", { name: t("caseBlocks.bookingTo", { case: caseName }) }),
+        page.getByRole("dialog", { name: t("caseBlocks.bookingTo", { case: caseName }) }),
         [t("bookings.kindLabel")],
       );
-      await page.goto(cases);
-      await bookings.getByRole("button", { name: t("reference.edit"), exact: true }).click();
+      await page.goto(cases, { waitUntil: "networkidle" });
+      await openForm(bookings.getByRole("button", { name: t("reference.edit"), exact: true }));
       await expectNamed(
-        page.getByRole("form", { name: t("caseBlocks.bookingEdit", { case: caseName }) }),
+        page.getByRole("dialog", { name: t("caseBlocks.bookingEdit", { case: caseName }) }),
         [t("bookings.kindLabel"), t("bookings.statusLabel")],
       );
+    });
+
+    test("a case's form says nothing of its direction until the directions come", async ({
+      page,
+    }) => {
+      const { contactId, visaCase, poland } = await ownCase(page);
+      const caseName = `${t("cases.number", { number: visaCase.number })} · ${
+        lang === "en" ? poland.name_en : poland.name_ru
+      }`;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/api/reference/rules?**", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto(`/app/clients/${contactId}?tab=cases`);
+      await openForm(
+        page
+          .locator("article.case-panel .head-actions")
+          .getByRole("button", { name: t("reference.edit"), exact: true }),
+      );
+      const form = page.getByRole("dialog", { name: t("caseBlocks.caseEdit", { case: caseName }) });
+      const city = form.getByRole("combobox", { name: t("cases.city"), exact: true });
+      // The demo has the direction: to say «не настроено» while it loads would be untrue, and
+      // the fields under the hint would jump once it is gone.
+      await expect(city).toBeDisabled();
+      await expect(city).toHaveAccessibleDescription("");
+      release();
+      await expect(city).toBeEnabled();
+      await expect(city).toHaveAccessibleDescription("");
     });
 
     test("a case: its waiting list and its package", async ({ page }) => {
@@ -313,7 +348,7 @@ for (const lang of ["ru", "en"] as const) {
       const cases = `/app/clients/${contactId}?tab=cases`;
       const panel = page.locator("article.case-panel");
 
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       await panel.getByRole("button", { name: t("queues.putInQueue"), exact: true }).click();
       await expectNamed(panel, [t("queues.queuedOn")]);
 
@@ -321,10 +356,10 @@ for (const lang of ["ru", "en"] as const) {
         data: { queued_on: new Date().toISOString().slice(0, 10) },
       });
       expect(queued.ok(), await queued.text()).toBe(true);
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       await panel.getByRole("button", { name: t("queues.dateCame"), exact: true }).click();
       await expectNamed(panel, [t("queues.letterDate"), t("cases.submissionOn")]);
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       await panel.getByRole("button", { name: t("queues.remove"), exact: true }).click();
       await expectNamed(panel, [t("queues.removedOn"), t("queues.removedReason")]);
 
@@ -332,7 +367,7 @@ for (const lang of ["ru", "en"] as const) {
       expect(items.ok(), await items.text()).toBe(true);
       const count = ((await items.json()) as { items: unknown[] }).items.length;
       expect(count, "the demo's checklist for Poland").toBeGreaterThan(0);
-      await page.goto(cases);
+      await page.goto(cases, { waitUntil: "networkidle" });
       const pack = panel.locator("section.package");
       await pack.getByRole("button", { name: t("package.show", { count }), exact: true }).click();
       await expectNamed(pack.locator("li.package-item").first(), [t("package.state")]);

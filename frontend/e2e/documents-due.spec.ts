@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // The day the client is to bring the documents, «Документы → Собрать до» in the case form
 // (the specialist's answer to question 26, 2026-11-24, docs/decisions.md → «Ответы
@@ -88,22 +89,23 @@ for (const [lang, width] of [
 
     await page.goto(`/app/clients/${contactId}?tab=cases`);
     const panel = page.locator("article.case-panel");
+    const form = page.locator("dialog.form-dialog");
     await expect(panel).toHaveCount(1);
     // «Изменить» of the case itself, in its head (its blocks have their own).
     const editCase = panel
       .locator(".head-actions")
       .getByRole("button", { name: t("reference.edit"), exact: true });
-    await editCase.click();
+    await openForm(editCase);
 
     // The documents' own block, right after the questionnaire's, with the hint.
-    const documents = panel.getByRole("group", { name: t("cases.documents"), exact: true });
+    const documents = form.getByRole("group", { name: t("cases.documents"), exact: true });
     await expect(documents).toBeVisible();
     const field = documents.getByLabel(t("cases.documentsDueOn"), { exact: true });
     await expect(field).toHaveValue("");
     await expect(documents.getByText(t("cases.documentsDueHint"), { exact: true })).toBeVisible();
     const due = inDays(10);
     await field.fill(due);
-    await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await form.getByRole("button", { name: t("common.save"), exact: true }).click();
     await expect(documents).toHaveCount(0);
 
     // The case shows the day; the family filed together has it too.
@@ -114,10 +116,10 @@ for (const [lang, width] of [
     expect((await caseOf(page, family.id)).documents_due_on).toBe(due);
 
     // Emptied, the field clears the day.
-    await editCase.click();
+    await openForm(editCase);
     await expect(field).toHaveValue(due);
     await field.fill("");
-    await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await form.getByRole("button", { name: t("common.save"), exact: true }).click();
     await expect(documents).toHaveCount(0);
     await expect(shown).toHaveCount(0);
     expect((await caseOf(page, own.id)).documents_due_on).toBeNull();

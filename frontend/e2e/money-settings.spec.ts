@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // The specialist sets the accounting currency and the tax rate herself (pilot T8,
 // 2026-11-20) on «My account»: an empty rate is «not set», 0 is no tax, a new accounting
@@ -179,8 +180,10 @@ for (const [lang, width] of [
       // A case's price in another currency: what was typed is not converted, the form says so.
       await page.goto(`/app/clients/${await cardWithOneCase(page)}?tab=cases`);
       const section = page.locator("section.finance").first();
-      await section.getByRole("button", { name: t("reference.edit"), exact: true }).first().click();
-      const form = section.locator("form.finance-form");
+      await openForm(
+        section.getByRole("button", { name: t("reference.edit"), exact: true }).first(),
+      );
+      const form = page.locator("dialog.form-dialog");
       const priceCurrency = form.getByRole("combobox", {
         name: t("finance.priceCurrency"),
         exact: true,
@@ -202,6 +205,7 @@ for (const [lang, width] of [
       await expect(form.getByText(keeps, { exact: true })).toBeVisible();
       // Not saved: the case stays as it was.
       await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+      await page.getByRole("button", { name: t("formDialog.discard"), exact: true }).click();
       await expect(form).toHaveCount(0);
     } finally {
       await page.unrouteAll({ behavior: "ignoreErrors" });

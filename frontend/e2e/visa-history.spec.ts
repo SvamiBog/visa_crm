@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // A visa granted in the client's case is in the visa history of the questionnaire by
 // itself (backlog A3, docs/clients-module.md → «Анкета консультации»): the specialist does
@@ -170,15 +171,17 @@ for (const [lang, width] of [
     expect(overflow, "no sideways scroll").toBeLessThanOrEqual(0);
 
     // The result corrected to a refusal in the case: the visa leaves the history at once.
-    await caseBlock
-      .locator(".case-head")
-      .getByRole("button", { name: t("reference.edit"), exact: true })
-      .click();
-    await caseBlock
+    await openForm(
+      caseBlock
+        .locator(".case-head")
+        .getByRole("button", { name: t("reference.edit"), exact: true }),
+    );
+    const form = page.locator("dialog.form-dialog");
+    await form
       .getByRole("combobox", { name: t("cases.outcomeLabel"), exact: true })
       .selectOption({ label: t("cases.outcome.refusal") });
-    await caseBlock.getByRole("button", { name: t("common.save"), exact: true }).click();
-    await expect(caseBlock.getByRole("button", { name: t("common.save"), exact: true })).toHaveCount(0);
+    await form.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await expect(form).toHaveCount(0);
     // The questionnaire is on «Клиент» (backlog 1.15.17).
     await page.getByRole("tab", { name: t("cardTabs.client"), exact: true }).click();
     await expect(visas).toHaveCount(0);

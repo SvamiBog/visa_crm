@@ -129,7 +129,7 @@ for (const lang of ["ru", "en"] as const) {
       {
         name: "a client's details",
         open: async (page) => {
-          const found = await page.request.post("/api/contacts/search", { data: {} });
+          const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
           // Oldest first: a demo card, not one other tests make and delete meanwhile.
           const [first] = ((await found.json()).items as { id: string }[]).reverse();
           await page.goto(`/app/clients/${first.id}`);

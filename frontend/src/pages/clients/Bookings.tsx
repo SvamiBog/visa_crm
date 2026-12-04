@@ -1,21 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import {
   BOOKING_KINDS,
   BOOKING_STATUSES,
+  contactKey,
   formatDate,
   type Booking,
   type BookingKind,
   type BookingStatus,
+  type ContactCard,
   type VisaCase,
 } from "../../contacts";
 import { byId } from "../../reference";
 import { useOwnVault, useVaultSystems, vaultKey, type VaultEntry } from "../../vault";
 import { useHasModule, useWorkspace } from "../../workspace";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { ErrorAlert, useCaseName } from "./ui";
 
 // Bookings for the document package (backlog 1.8): hotels with their free cancellation
@@ -87,6 +90,30 @@ function useRefreshCards() {
   };
 }
 
+/** Puts a saved booking on its case's card at once, before the card is read again: the window
+ * goes with the server's answer, and a booking opened again starts from what was saved. */
+function usePutBooking(c: VisaCase) {
+  const queryClient = useQueryClient();
+  return (saved: Booking) =>
+    queryClient.setQueryData<ContactCard>(contactKey(c.contact_id), (card) =>
+      card?.cases
+        ? {
+            ...card,
+            cases: card.cases.map((x) =>
+              x.id === c.id
+                ? {
+                    ...x,
+                    bookings: x.bookings.some((b) => b.id === saved.id)
+                      ? x.bookings.map((b) => (b.id === saved.id ? saved : b))
+                      : [...x.bookings, saved],
+                  }
+                : x,
+            ),
+          }
+        : card,
+    );
+}
+
 /** The «dates» of a booking: 03.12.2026 – 07.12.2026. */
 export function useStay() {
   const { i18n } = useTranslation();
@@ -116,11 +143,9 @@ export function CaseBookings({ visaCase: c }: { visaCase: VisaCase }) {
             </span>
           )}
         </h4>
-        {editing === null && (
-          <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
-            {t("bookings.add")}
-          </button>
-        )}
+        <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
+          {t("bookings.add")}
+        </button>
       </div>
       {unclosed > 0 && (
         <div className="alert alert-warn" role="alert">
@@ -130,16 +155,14 @@ export function CaseBookings({ visaCase: c }: { visaCase: VisaCase }) {
       {editing !== null && (
         <BookingForm
           key={editing === "new" ? "new" : editing.id}
-          caseId={c.id}
+          visaCase={c}
           caseName={caseName}
           booking={editing === "new" ? undefined : editing}
           accounts={accounts}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
       )}
-      {c.bookings.length === 0 && editing === null && (
-        <p className="muted small">{t("bookings.empty")}</p>
-      )}
+      {c.bookings.length === 0 && <p className="muted small">{t("bookings.empty")}</p>}
       <ul className="booking-list">
         {c.bookings.map((b) => (
           <BookingItem
@@ -243,22 +266,22 @@ function BookingItem({
 }
 
 function BookingForm({
-  caseId,
+  visaCase: c,
   caseName,
   booking,
   accounts,
-  onDone,
+  onClose,
 }: {
-  caseId: string;
+  visaCase: VisaCase;
   // «№9 · Испания»: the case the booking goes into (pilot fix 9).
   caseName: string;
   booking?: Booking;
   accounts: ReturnType<typeof useBookingAccounts>;
-  onDone: () => void;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const refresh = useRefreshCards();
-  const titleId = useId();
+  const putBooking = usePutBooking(c);
   const [kind, setKind] = useState<BookingKind>(booking?.kind ?? "hotel");
   const [status, setStatus] = useState<BookingStatus>(booking?.status ?? "active");
   const [place, setPlace] = useState(booking?.place ?? "");
@@ -287,11 +310,11 @@ function BookingForm({
       };
       return booking
         ? apiPatch<Booking>(`/bookings/${booking.id}`, { ...body, status })
-        : apiPost<Booking>(`/cases/${caseId}/bookings`, body);
+        : apiPost<Booking>(`/cases/${c.id}/bookings`, body);
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
+      putBooking(saved);
       refresh();
-      onDone();
     },
   });
   // The deadline is one field on the form: the hotel's free cancellation or the flight's.
@@ -311,15 +334,20 @@ function BookingForm({
   };
 
   return (
-    <form
-      ref={errors.form}
-      className="form-card booking-form"
-      aria-labelledby={titleId}
+    <FormDialog
+      title={t(booking ? "caseBlocks.bookingEdit" : "caseBlocks.bookingTo", { case: caseName })}
+      formRef={errors.form}
       onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
     >
-      <h5 className="form-title" id={titleId}>
-        {t(booking ? "caseBlocks.bookingEdit" : "caseBlocks.bookingTo", { case: caseName })}
-      </h5>
       <div className="form-grid">
         <Field label={t("bookings.kindLabel")}>
           {(control) => (
@@ -431,15 +459,6 @@ function BookingForm({
           />
         )}
       </Field>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

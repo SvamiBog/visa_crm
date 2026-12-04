@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // The price of a case in its own currency, and payments as income (pilot fixes 4 and 5,
 // 2026-11-19): the specialist picks the price's currency among the ones she accepts, the
@@ -103,8 +104,10 @@ for (const [lang, width] of [
         expect(cell.trim()).not.toMatch(/^[−-]/);
       }
 
-      await section.getByRole("button", { name: t("reference.edit"), exact: true }).first().click();
-      const form = section.locator("form.finance-form");
+      await openForm(
+        section.getByRole("button", { name: t("reference.edit"), exact: true }).first(),
+      );
+      const form = page.locator("dialog.form-dialog");
       await form
         .getByRole("combobox", { name: t("finance.priceCurrency"), exact: true })
         .selectOption(other!);

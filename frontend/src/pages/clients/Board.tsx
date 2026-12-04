@@ -212,7 +212,7 @@ export function BoardView({ filters, query }: { filters: Filters; query: string 
         tone: "neutral",
       });
       if (yes) {
-        navigate(`/app/clients/${contactId}`, { state: { ...FROM_INDEX, ...CREATE_CASE } });
+        navigate(cardPath(contactId, "cases"), { state: { ...FROM_INDEX, ...CREATE_CASE } });
       }
       return;
     }
@@ -227,7 +227,7 @@ export function BoardView({ filters, query }: { filters: Filters; query: string 
         tone: "neutral",
       });
       if (yes) {
-        navigate(`/app/clients/${noResult.contactId}`, {
+        navigate(cardPath(noResult.contactId, "cases"), {
           state: { ...FROM_INDEX, ...enterResult(noResult.caseId) },
         });
       }

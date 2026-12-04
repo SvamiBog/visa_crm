@@ -157,9 +157,22 @@ for (const [which, lang] of (["ru", "en"] as const).entries()) {
       await answer(page, t("confirm.enterResult"));
       // The card opens on «Кейсы» (backlog 1.15.17).
       await expect(page).toHaveURL(new RegExp(`/app/clients/${kept.contact_id}\\?tab=cases$`));
-      await expect(page.getByText(t("cases.resultNeedsOutcome"))).toBeVisible();
-      await expect(page.getByRole("combobox", { name: t("cases.outcomeLabel") })).toBeFocused();
+      // …with the case's window open at the result, the focus on the outcome (backlog 2.21.2).
+      const form = page.locator("dialog.form-dialog");
+      await expect(form.getByText(t("cases.resultNeedsOutcome"))).toBeInViewport();
+      const outcome = form.getByRole("combobox", { name: t("cases.outcomeLabel") });
+      await expect(outcome).toBeFocused();
+      await expect(outcome).toBeInViewport({ ratio: 1 });
       expect((await board(page)).cases.find((c) => c.id === kept.id)?.stage).toBe(kept.stage);
+      // Closed, it is back at «Изменить» of that case.
+      await page.keyboard.press("Escape");
+      await expect(form).toHaveCount(0);
+      await expect(
+        page.locator(`#case-${kept.id} .head-actions`).getByRole("button", {
+          name: t("reference.edit"),
+          exact: true,
+        }),
+      ).toBeFocused();
     });
 
     test("a client from «Консультация» dropped on a stage opens the case form", async ({
@@ -181,9 +194,15 @@ for (const [which, lang] of (["ru", "en"] as const).entries()) {
       await answer(page, t("confirm.openCase"));
       // The card opens on «Кейсы» (backlog 1.15.17).
       await expect(page).toHaveURL(new RegExp(`/app/clients/${lead.contact_id}\\?tab=cases$`));
-      await expect(
-        page.getByRole("heading", { name: t("cases.createFromConsultation"), exact: true }),
-      ).toBeVisible();
+      const form = page.getByRole("dialog", {
+        name: t("cases.createFromConsultation"),
+        exact: true,
+      });
+      await expect(form).toBeVisible();
+      // Out of «+ Новый кейс» and back to it (backlog 2.21.2).
+      await page.keyboard.press("Escape");
+      await expect(form).toHaveCount(0);
+      await expect(page.getByRole("button", { name: t("cases.add"), exact: true })).toBeFocused();
     });
 
     test("«Результат» shows the results of the chosen period and remembers it", async ({

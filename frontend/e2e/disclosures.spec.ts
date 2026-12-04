@@ -26,7 +26,9 @@ type Card = {
 /** A client in work with a case and a passport of only the Latin name, from the API, on
  * one tab of the card (backlog 1.15.17). */
 async function openClient(page: Page, tab: "cases" | "documents"): Promise<void> {
-  const found = await page.request.post("/api/contacts/search", { data: { tab: "work" } });
+  const found = await page.request.post("/api/contacts/search", {
+    data: { query: "demo_", tab: "work" },
+  });
   expect(found.ok()).toBe(true);
   const items = (await found.json()).items as { id: string; full_name_latin: string | null }[];
   for (const item of items.filter((i) => i.full_name_latin)) {
@@ -55,7 +57,9 @@ async function openPackage(
     code: string;
   }[];
   const poland = countries.find((c) => c.code === "PL")?.id;
-  const found = await page.request.post("/api/contacts/search", { data: { tab: "work" } });
+  const found = await page.request.post("/api/contacts/search", {
+    data: { query: "demo_", tab: "work" },
+  });
   expect(found.ok()).toBe(true);
   let seen = 0;
   for (const item of (await found.json()).items as { id: string }[]) {

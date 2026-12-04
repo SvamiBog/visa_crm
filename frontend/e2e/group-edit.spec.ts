@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // A family filed together is edited as one (owner's decision 2026-11-15, docs/decisions.md
 // → «Правка группы подачи»): the case form has «То же для всей группы» ticked, and the
@@ -88,11 +89,12 @@ for (const lang of ["ru", "en"] as const) {
     // they are all in.
     await page.goto(`/app/clients/${mother.contact_id}?tab=cases`, { waitUntil: "networkidle" });
     const panel = page.locator("article.case-panel");
+    const form = page.locator("dialog.form-dialog");
     const save = async () => {
       const saved = page.waitForResponse(
         (r) => r.url().endsWith(`/api/cases/${mother.id}`) && r.request().method() === "PATCH",
       );
-      await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
+      await form.getByRole("button", { name: t("common.save"), exact: true }).click();
       expect((await saved).ok()).toBe(true);
     };
     // «Изменить» of the case itself, in its own heading (finances and the rest have theirs).
@@ -100,13 +102,13 @@ for (const lang of ["ru", "en"] as const) {
       name: t("reference.edit"),
       exact: true,
     });
-    await edit.click();
-    const whole = panel.getByRole("checkbox", {
+    await openForm(edit);
+    const whole = form.getByRole("checkbox", {
       name: t("cases.applyToGroup").replace("{{names}}", sonName),
       exact: true,
     });
     await expect(whole).toBeChecked();
-    await panel.getByLabel(t("cases.submissionOn"), { exact: true }).fill("2026-12-01");
+    await form.getByLabel(t("cases.submissionOn"), { exact: true }).fill("2026-12-01");
     await save();
 
     // The son's case took the date and moved on to collecting documents with his mother.
@@ -114,9 +116,9 @@ for (const lang of ["ru", "en"] as const) {
     expect([sonNow.submission_on, sonNow.stage]).toEqual(["2026-12-01", "documents"]);
 
     // Unticked, the edit stays in the mother's case.
-    await edit.click();
+    await openForm(edit);
     await whole.uncheck();
-    await panel.getByLabel(t("cases.submissionOn"), { exact: true }).fill("2026-12-05");
+    await form.getByLabel(t("cases.submissionOn"), { exact: true }).fill("2026-12-05");
     await save();
     expect((await caseOf(page, mother.id)).submission_on).toBe("2026-12-05");
     expect((await caseOf(page, son.id)).submission_on).toBe("2026-12-01");
@@ -135,22 +137,23 @@ for (const lang of ["ru", "en"] as const) {
 
     await page.goto(`/app/clients/${mother.contact_id}?tab=cases`, { waitUntil: "networkidle" });
     const panel = page.locator("article.case-panel");
+    const form = page.locator("dialog.form-dialog");
     const edit = panel.locator(":scope > .case-head").getByRole("button", {
       name: t("reference.edit"),
       exact: true,
     });
-    await edit.click();
+    await openForm(edit);
     // The mark appears with the result, ticked, and names only those without one.
-    const same = panel.getByRole("checkbox", {
+    const same = form.getByRole("checkbox", {
       name: t("cases.resultToGroup").replace("{{names}}", "Семейный Сын"),
       exact: true,
     });
     await expect(same).toHaveCount(0);
-    await panel
+    await form
       .getByRole("combobox", { name: t("cases.outcomeLabel"), exact: true })
       .selectOption("visa");
     await expect(same).toBeChecked();
-    await panel.getByLabel(t("cases.decidedOn"), { exact: true }).fill("2026-09-10");
+    await form.getByLabel(t("cases.decidedOn"), { exact: true }).fill("2026-09-10");
     // The card is fetched again after the save. «Изменить» pressed before it comes back
     // must open the saved case, not the one before the save: saving that form again would
     // wipe the result. The fetch is held back here to make that moment certain.
@@ -163,7 +166,7 @@ for (const lang of ["ru", "en"] as const) {
     const saved = page.waitForResponse(
       (r) => r.url().endsWith(`/api/cases/${mother.id}`) && r.request().method() === "PATCH",
     );
-    await panel.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await form.getByRole("button", { name: t("common.save"), exact: true }).click();
     expect((await saved).ok()).toBe(true);
 
     const sonNow = await caseOf(page, son.id);
@@ -176,14 +179,14 @@ for (const lang of ["ru", "en"] as const) {
     expect([daughterNow.outcome, daughterNow.decided_on]).toEqual(["refusal", "2026-09-01"]);
 
     // Opened again, with every result in, the form offers no copy.
-    await edit.click();
+    await openForm(edit);
     await expect(
-      panel.getByRole("combobox", { name: t("cases.outcomeLabel"), exact: true }),
+      form.getByRole("combobox", { name: t("cases.outcomeLabel"), exact: true }),
     ).toHaveValue("visa");
     const prefix = t("cases.resultToGroup").split("{{names}}")[0];
     const anySame = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
-    await expect(panel.getByRole("checkbox", { name: anySame })).toHaveCount(0);
-    await expect(panel.getByLabel(t("cases.decidedOn"), { exact: true })).toHaveValue(
+    await expect(form.getByRole("checkbox", { name: anySame })).toHaveCount(0);
+    await expect(form.getByLabel(t("cases.decidedOn"), { exact: true })).toHaveValue(
       "2026-09-10",
     );
     release();

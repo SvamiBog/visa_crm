@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { apiDelete, apiGet, apiPatch, apiPost, errorCode } from "../../api";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, errorCode } from "../../api";
 import { Field, useFieldErrors, type FieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { formatDate, type VisaCase } from "../../contacts";
 import { deferDelete, useDeleting } from "../../undo";
-import { ErrorAlert, todayIso, useCaseName } from "./ui";
+import { ErrorAlert, todayIso, useCaseName, useLeft } from "./ui";
 
 // Case finances (backlog 1.9): the price and the balance in the case's own currency (pilot
 // fix 4), the talon, payout, tax, expenses and profit in the specialist's base currency;
@@ -189,7 +190,13 @@ export function CaseFinance({ visaCase: c }: { visaCase: VisaCase }) {
   const [saved, setSaved] = useState<string | null>(null);
 
   if (finance.isPending) return <p className="muted small">{t("common.loading")}</p>;
-  if (finance.isError) return <ErrorAlert error={finance.error} />;
+  // When reading the figures again fails on the way, they stay only under an open form, which
+  // keeps what is typed: no other form starts from old figures. An answer that the case is
+  // gone or no longer hers takes the form off too.
+  const refused = finance.error instanceof ApiError && finance.error.status < 500;
+  if (finance.isError && (!finance.data || refused || editing === null)) {
+    return <ErrorAlert error={finance.error} />;
+  }
   const f = finance.data;
   const base = f.base_currency;
   const cur = f.currency;
@@ -202,7 +209,7 @@ export function CaseFinance({ visaCase: c }: { visaCase: VisaCase }) {
     setEditing(null);
     setPayment(null);
     setExpense(null);
-    setSaved(message ?? null);
+    if (message !== undefined) setSaved(message);
   };
   const edit = (form: "finance" | "payment" | "expense") => {
     setSaved(null);
@@ -213,22 +220,21 @@ export function CaseFinance({ visaCase: c }: { visaCase: VisaCase }) {
     <section className="finance">
       <div className="card-head">
         <h4 className="h3">{t("finance.heading")}</h4>
-        {editing === null && (
-          <span className="actions">
-            {/* A payment is the frequent one; the price and terms change rarely. */}
-            <button type="button" className="btn btn-sm btn-p" onClick={() => edit("payment")}>
-              {t("finance.addPayment")}
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => edit("expense")}>
-              {t("finance.addExpense")}
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => edit("finance")}>
-              {t("reference.edit")}
-            </button>
-          </span>
-        )}
+        <span className="actions">
+          {/* A payment is the frequent one; the price and terms change rarely. */}
+          <button type="button" className="btn btn-sm btn-p" onClick={() => edit("payment")}>
+            {t("finance.addPayment")}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => edit("expense")}>
+            {t("finance.addExpense")}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => edit("finance")}>
+            {t("reference.edit")}
+          </button>
+        </span>
       </div>
 
+      {finance.isError && <ErrorAlert error={finance.error} />}
       {saved !== null && (
         <p className="alert alert-ok small" role="status">
           {saved}
@@ -238,15 +244,30 @@ export function CaseFinance({ visaCase: c }: { visaCase: VisaCase }) {
         <FinanceForm
           finance={f}
           caseName={caseName}
-          onDone={close}
+          onClose={close}
+          onLate={setSaved}
           registrar={c.registrar_id !== null}
         />
       )}
       {editing === "payment" && (
-        <PaymentForm finance={f} caseName={caseName} payment={payment} onDone={close} />
+        <PaymentForm
+          key={payment?.id ?? "new"}
+          finance={f}
+          caseName={caseName}
+          payment={payment}
+          onClose={close}
+          onLate={setSaved}
+        />
       )}
       {editing === "expense" && (
-        <ExpenseForm finance={f} caseName={caseName} expense={expense} onDone={close} />
+        <ExpenseForm
+          key={expense?.id ?? "new"}
+          finance={f}
+          caseName={caseName}
+          expense={expense}
+          onClose={close}
+          onLate={setSaved}
+        />
       )}
 
       {f.price === null &&
@@ -554,47 +575,40 @@ function refreshBalances(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ["registrars"] });
 }
 
-/** Saves a form; the API answers with the case's finance counted again. */
-function useSave(caseId: string, onSaved: () => void, request: () => Promise<Finance>) {
+/** Saves a form; the API answers with the case's finance counted again. `late` is called when
+ * the answer comes after the window was left. */
+function useSave(caseId: string, late: () => void, request: () => Promise<Finance>) {
   const queryClient = useQueryClient();
+  const left = useLeft();
   return useMutation({
     mutationFn: request,
     onSuccess: (data: Finance) => {
       queryClient.setQueryData(financeKey(caseId), data);
       refreshBalances(queryClient);
-      onSaved();
+      if (left.current) late();
     },
   });
 }
 
-/** A form's heading, «Платёж в кейс №11 · Польша», which also names the form. */
-function FormTitle({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <h5 className="form-title" id={id}>
-      {children}
-    </h5>
-  );
-}
-
-/** Each form says which case it writes into and, once saved, says it again. */
+/** Each form's window is named by the case it writes into («Платёж в кейс №11 · Польша»)
+ * and, once saved, says it again. */
 type FormProps = {
   finance: Finance;
   caseName: string;
-  /** Closes the form; after a save, with what was saved and where. */
-  onDone: (saved?: string) => void;
+  /** The window has closed; after a save, with what was saved and where. Said then and not
+   * at once: a screen reader does not read the page under an open window. */
+  onClose: (saved?: string) => void;
+  /** Saved after all, when she had already left the window of a silent server: said on the
+   * page, so she does not enter it again. */
+  onLate: (saved: string) => void;
 };
 
-function FormButtons({ pending, onCancel }: { pending: boolean; onCancel: () => void }) {
+function SaveButton({ pending }: { pending: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="form-actions">
-      <button type="submit" className="btn btn-sm btn-p" disabled={pending}>
-        {t("common.save")}
-      </button>
-      <button type="button" className="btn btn-sm" onClick={onCancel}>
-        {t("common.cancel")}
-      </button>
-    </div>
+    <button type="submit" className="btn btn-p" disabled={pending}>
+      {t("common.save")}
+    </button>
   );
 }
 
@@ -603,11 +617,11 @@ function FormButtons({ pending, onCancel }: { pending: boolean; onCancel: () => 
 function FinanceForm({
   finance: f,
   caseName,
-  onDone,
+  onClose,
+  onLate,
   registrar,
 }: FormProps & { registrar: boolean }) {
   const { t } = useTranslation();
-  const titleId = useId();
   const hints = f.suggestions;
   const base = f.base_currency;
   const currencies = usePaymentCurrencies(base);
@@ -653,8 +667,8 @@ function FinanceForm({
       ? { currency: f.registrar_fee_currency, rate: f.registrar_fee_rate }
       : null,
   );
-  const done = t("caseBlocks.financeSaved", { case: caseName });
-  const save = useSave(f.case_id, () => onDone(done), () =>
+  const saved = t("caseBlocks.financeSaved", { case: caseName });
+  const save = useSave(f.case_id, () => onLate(saved), () =>
     apiPatch<Finance>(`/cases/${f.case_id}/finance`, {
       currency,
       ...(currency !== base && priceRate ? { rate: toDecimal(priceRate) } : {}),
@@ -704,16 +718,20 @@ function FinanceForm({
     prepayment !== "" && !(f.prepayment === null && prepayment === listed(currency));
 
   return (
-    <form
-      ref={errors.form}
-      className="form-card finance-form"
-      aria-labelledby={titleId}
-      onSubmit={(e: FormEvent) => {
+    <FormDialog
+      wide
+      title={t("caseBlocks.financeEdit", { case: caseName })}
+      formRef={errors.form}
+      onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={() => onClose(save.isSuccess ? saved : undefined)}
+      actions={<SaveButton pending={save.isPending} />}
     >
-      <FormTitle id={titleId}>{t("caseBlocks.financeEdit", { case: caseName })}</FormTitle>
       <div className="form-grid">
         <Field
           label={t("finance.priceCurrency")}
@@ -881,9 +899,7 @@ function FinanceForm({
           )}
         </div>
       </fieldset>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <FormButtons pending={save.isPending} onCancel={() => onDone()} />
-    </form>
+    </FormDialog>
   );
 }
 
@@ -1024,10 +1040,10 @@ function PaymentForm({
   finance: f,
   caseName,
   payment,
-  onDone,
+  onClose,
+  onLate,
 }: FormProps & { payment: Payment | null }) {
   const { t } = useTranslation();
-  const titleId = useId();
   const base = f.base_currency;
   const [paidOn, setPaidOn] = useState(payment?.paid_on ?? todayIso());
   const [amount, setAmount] = useState(payment?.amount ?? "");
@@ -1035,10 +1051,10 @@ function PaymentForm({
   const [rate, setRate] = useState(payment && payment.currency !== base ? payment.rate : "");
   const [official, setOfficial] = useState(payment?.official ?? false);
   const [note, setNote] = useState(payment?.note ?? "");
-  const done = t(payment ? "caseBlocks.paymentChanged" : "caseBlocks.paymentSaved", {
+  const saved = t(payment ? "caseBlocks.paymentChanged" : "caseBlocks.paymentSaved", {
     case: caseName,
   });
-  const save = useSave(f.case_id, () => onDone(done), () => {
+  const save = useSave(f.case_id, () => onLate(saved), () => {
     const body = {
       paid_on: paidOn,
       amount: toDecimal(amount),
@@ -1056,18 +1072,19 @@ function PaymentForm({
     fields: PAYMENT_FIELDS,
   });
   return (
-    <form
-      ref={errors.form}
-      className="form-card finance-form"
-      aria-labelledby={titleId}
-      onSubmit={(e: FormEvent) => {
+    <FormDialog
+      title={t(payment ? "caseBlocks.paymentEdit" : "caseBlocks.paymentTo", { case: caseName })}
+      formRef={errors.form}
+      onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
+      error={errors.general ? <SaveError error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={() => onClose(save.isSuccess ? saved : undefined)}
+      actions={<SaveButton pending={save.isPending} />}
     >
-      <FormTitle id={titleId}>
-        {t(payment ? "caseBlocks.paymentEdit" : "caseBlocks.paymentTo", { case: caseName })}
-      </FormTitle>
       <div className="form-grid">
         <Field label={t("finance.paidOnField")} error={errors.at("paid_on")}>
           {(control) => (
@@ -1111,9 +1128,7 @@ function PaymentForm({
         <input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} />
         <span>{t("finance.officialLabel")}</span>
       </label>
-      {errors.general ? <SaveError error={errors.general} /> : null}
-      <FormButtons pending={save.isPending} onCancel={() => onDone()} />
-    </form>
+    </FormDialog>
   );
 }
 
@@ -1121,20 +1136,20 @@ function ExpenseForm({
   finance: f,
   caseName,
   expense,
-  onDone,
+  onClose,
+  onLate,
 }: FormProps & { expense: Expense | null }) {
   const { t } = useTranslation();
-  const titleId = useId();
   const base = f.base_currency;
   const [spentOn, setSpentOn] = useState(expense?.spent_on ?? todayIso());
   const [description, setDescription] = useState(expense?.description ?? "");
   const [amount, setAmount] = useState(expense?.amount ?? "");
   const [currency, setCurrency] = useState(expense?.currency ?? base);
   const [rate, setRate] = useState(expense && expense.currency !== base ? expense.rate : "");
-  const done = t(expense ? "caseBlocks.expenseChanged" : "caseBlocks.expenseSaved", {
+  const saved = t(expense ? "caseBlocks.expenseChanged" : "caseBlocks.expenseSaved", {
     case: caseName,
   });
-  const save = useSave(f.case_id, () => onDone(done), () => {
+  const save = useSave(f.case_id, () => onLate(saved), () => {
     const body = {
       spent_on: spentOn,
       description: description.trim(),
@@ -1151,18 +1166,19 @@ function ExpenseForm({
     fields: EXPENSE_FIELDS,
   });
   return (
-    <form
-      ref={errors.form}
-      className="form-card finance-form"
-      aria-labelledby={titleId}
-      onSubmit={(e: FormEvent) => {
+    <FormDialog
+      title={t(expense ? "caseBlocks.expenseEdit" : "caseBlocks.expenseTo", { case: caseName })}
+      formRef={errors.form}
+      onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
+      error={errors.general ? <SaveError error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={() => onClose(save.isSuccess ? saved : undefined)}
+      actions={<SaveButton pending={save.isPending} />}
     >
-      <FormTitle id={titleId}>
-        {t(expense ? "caseBlocks.expenseEdit" : "caseBlocks.expenseTo", { case: caseName })}
-      </FormTitle>
       <p className="muted small">{t("finance.expenseHint")}</p>
       <div className="form-grid">
         <Field label={t("finance.spentOn")} error={errors.at("spent_on")}>
@@ -1204,9 +1220,7 @@ function ExpenseForm({
           errors={errors}
         />
       </div>
-      {errors.general ? <SaveError error={errors.general} /> : null}
-      <FormButtons pending={save.isPending} onCancel={() => onDone()} />
-    </form>
+    </FormDialog>
   );
 }
 
