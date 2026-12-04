@@ -8,6 +8,7 @@ import { givenKey, useTemplates, type GivenTemplate } from "../../templates";
 import { deferDelete, useDeleting } from "../../undo";
 import { useCaseOptions } from "../vault/Vault";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { ErrorAlert } from "./ui";
 
 /** «Документы по шаблонам» on a client's card (backlog 2.1): the specialist's templates
@@ -52,28 +53,23 @@ export function ContactTemplates({ contactId, cases }: { contactId: string; case
     <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("templates.cardTitle")}</h2>
-        {!adding && (
-          <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
-            {t("templates.give")}
-          </button>
-        )}
+        {/* It stays while the form's window is open: the window grows out of it and goes
+            back into it (backlog 2.21.1). */}
+        <button type="button" className="btn btn-sm" onClick={() => setAdding(true)}>
+          {t("templates.give")}
+        </button>
       </div>
       {adding && (
         <GiveForm
           contactId={contactId}
           cases={cases}
           given={given.data ?? []}
-          onDone={() => {
-            setAdding(false);
-            refresh();
-          }}
-          onCancel={() => setAdding(false)}
+          onSaved={refresh}
+          onClose={() => setAdding(false)}
         />
       )}
       {given.isError && <ErrorAlert error={given.error} />}
-      {given.data?.length === 0 && !adding && (
-        <p className="muted small">{t("templates.cardEmpty")}</p>
-      )}
+      {given.data?.length === 0 && <p className="muted small">{t("templates.cardEmpty")}</p>}
       {given.data && given.data.length > 0 && (
         <ul className="booking-list templates">
           {given.data.map((item) => (
@@ -145,18 +141,21 @@ export function ContactTemplates({ contactId, cases }: { contactId: string; case
   );
 }
 
+/** «Выдать шаблон» in a window over the card (backlog 2.21.3). */
 function GiveForm({
   contactId,
   cases,
   given,
-  onDone,
-  onCancel,
+  onSaved,
+  onClose,
 }: {
   contactId: string;
   cases: VisaCase[];
   given: GivenTemplate[];
-  onDone: () => void;
-  onCancel: () => void;
+  /** Resolves once the block under the window shows the template. */
+  onSaved: () => Promise<unknown>;
+  /** The window has closed: saved or not. */
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const templates = useTemplates();
@@ -164,21 +163,25 @@ function GiveForm({
   // The newest case by default: a letter is mostly for the trip being prepared.
   const newest = [...cases].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   const [caseId, setCaseId] = useState(newest?.id ?? "");
-  const taken = new Set(
-    given.filter((g) => (g.case_id ?? "") === caseId).map((g) => g.template_id),
-  );
-  const offered = (templates.data ?? []).filter((tpl) => tpl.is_active && !taken.has(tpl.id));
   const [templateId, setTemplateId] = useState("");
-  const chosen = offered.some((tpl) => tpl.id === templateId) ? templateId : offered[0]?.id ?? "";
-
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (template: string) =>
       apiPost<{ id: string }>(`/contacts/${contactId}/templates`, {
-        template_id: chosen,
+        template_id: template,
         case_id: caseId || null,
       }),
-    onSuccess: onDone,
+    onSuccess: onSaved,
   });
+  // The one just given stays chosen until the window has gone, though the list under the
+  // window already has it.
+  const sent = save.isPending || save.isSuccess ? save.variables : undefined;
+  const taken = new Set(
+    given
+      .filter((g) => (g.case_id ?? "") === caseId && g.template_id !== sent)
+      .map((g) => g.template_id),
+  );
+  const offered = (templates.data ?? []).filter((tpl) => tpl.is_active && !taken.has(tpl.id));
+  const chosen = offered.some((tpl) => tpl.id === templateId) ? templateId : offered[0]?.id ?? "";
   const errors = useFieldErrors(save.error, {
     codes: {
       template_switched_off: "template_id",
@@ -188,57 +191,64 @@ function GiveForm({
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (chosen) save.mutate();
+    if (chosen) save.mutate(chosen);
   };
 
-  if (templates.data && templates.data.filter((tpl) => tpl.is_active).length === 0) {
-    return (
-      <p className="muted small">
-        {t("templates.noTemplates")} <Link to="/app/templates">{t("templates.cardLink")}</Link>
-      </p>
-    );
-  }
+  // No template to give: the window says where they are kept, and there is nothing to save.
+  const none = templates.data?.every((tpl) => !tpl.is_active);
   return (
-    <form ref={errors.form} className="form-card booking-form" onSubmit={submit}>
-      <div className="form-grid">
-        <Field label={t("templates.template")} error={errors.at("template_id")}>
-          {(control) => (
-            <select {...control} value={chosen} onChange={(e) => setTemplateId(e.target.value)}>
-              {offered.length === 0 && <option value="">{t("templates.allGiven")}</option>}
-              {offered.map((tpl) => (
-                <option key={tpl.id} value={tpl.id}>
-                  {tpl.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field
-          label={t("templates.case")}
-          hint={t("templates.caseHint")}
-          error={errors.at("case_id")}
-        >
-          {(control) => (
-            <select {...control} value={caseId} onChange={(e) => setCaseId(e.target.value)}>
-              {caseOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-              <option value="">{t("templates.forClient")}</option>
-            </select>
-          )}
-        </Field>
-      </div>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={!chosen || save.isPending}>
-          {t("templates.giveSave")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onCancel}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    <FormDialog
+      title={t("templates.giveTitle")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        !none && (
+          <button type="submit" className="btn btn-p" disabled={!chosen || save.isPending}>
+            {t("templates.giveSave")}
+          </button>
+        )
+      }
+    >
+      {none ? (
+        <p className="muted small">
+          {t("templates.noTemplates")} <Link to="/app/templates">{t("templates.cardLink")}</Link>
+        </p>
+      ) : (
+        <div className="form-grid">
+          <Field label={t("templates.template")} error={errors.at("template_id")}>
+            {(control) => (
+              <select {...control} value={chosen} onChange={(e) => setTemplateId(e.target.value)}>
+                {offered.length === 0 && <option value="">{t("templates.allGiven")}</option>}
+                {offered.map((tpl) => (
+                  <option key={tpl.id} value={tpl.id}>
+                    {tpl.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field
+            label={t("templates.case")}
+            hint={t("templates.caseHint")}
+            error={errors.at("case_id")}
+          >
+            {(control) => (
+              <select {...control} value={caseId} onChange={(e) => setCaseId(e.target.value)}>
+                {caseOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+                <option value="">{t("templates.forClient")}</option>
+              </select>
+            )}
+          </Field>
+        </div>
+      )}
+    </FormDialog>
   );
 }

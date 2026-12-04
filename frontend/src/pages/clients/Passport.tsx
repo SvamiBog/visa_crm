@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { apiPatch, apiPost } from "../../api";
 import { PASSPORT_FIELDS, contactKey, formatDate, type ContactCard } from "../../contacts";
@@ -8,6 +8,7 @@ import { useCountries, useLocalName } from "../../reference";
 import { useHasModule } from "../../workspace";
 import { Field, useFieldErrors } from "../../components/Field";
 import { FileField } from "../../components/FileField";
+import { FormDialog } from "../../components/FormDialog";
 import { ErrorAlert, Row } from "./ui";
 
 // The passport on the client's card: the Latin name and the data page, entered with the
@@ -47,7 +48,9 @@ export function PassportCard({ card }: { card: ContactCard }) {
     <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("contacts.passport")}</h2>
-        {canRead && !reading && (
+        {/* It stays while the reader's window is open: the window grows out of it and goes
+            back into it (backlog 2.21.1). */}
+        {canRead && (
           <div className="actions">
             <button type="button" className="btn btn-sm" onClick={() => setReading(true)}>
               {t("mrz.open")}
@@ -55,7 +58,7 @@ export function PassportCard({ card }: { card: ContactCard }) {
           </div>
         )}
       </div>
-      {reading && <PassportReader card={card} onDone={() => setReading(false)} />}
+      {reading && <PassportReader card={card} onClose={() => setReading(false)} />}
       {filled ? (
         <>
           <div id={rowsId}>
@@ -120,7 +123,7 @@ const failedChecks = (text: string): Promise<number> =>
     () => Infinity,
   );
 
-type Field = {
+type ReadField = {
   key: string;
   label: string;
   value: string | null;
@@ -128,117 +131,9 @@ type Field = {
   current: ReactNode;
 };
 
-export function PassportReader({ card, onDone }: { card: ContactCard; onDone: () => void }) {
-  const { t } = useTranslation();
-  const [lines, setLines] = useState("");
-  const [progress, setProgress] = useState<number | null>(null);
-  const [photoError, setPhotoError] = useState<"notFound" | "photoUnreadable" | null>(null);
-  // The photo's name in its field; a new key after each pick, so the same photo can be
-  // chosen again.
-  const [photo, setPhoto] = useState<{ key: number; name: string | null }>({ key: 0, name: null });
-  const read = useMutation({
-    mutationFn: (text: string) => apiPost<MrzReading>("/mrz/read", { text }),
-  });
-  // A check, not a form: the message goes under the lines, the focus stays on the button.
-  const errors = useFieldErrors(read.error, {
-    codes: { mrz_not_found: "text" },
-    fields: ["text"],
-  });
-
-  const choose = async (file: File | undefined) => {
-    if (!file) return;
-    setPhoto(({ key }) => ({ key: key + 1, name: file.name }));
-    setPhotoError(null);
-    read.reset();
-    setProgress(0);
-    try {
-      // Each way of reading the photo is checked: the first whose check digits agree is
-      // taken, else the one failing the fewest checks, for the specialist to correct.
-      let best: string | null = null;
-      let fewest = Infinity;
-      for await (const text of readZones(file, setProgress)) {
-        const failed = await failedChecks(text);
-        if (best === null || failed < fewest) {
-          best = text;
-          fewest = failed;
-        }
-        if (failed === 0) break;
-      }
-      if (best === null) {
-        setPhotoError("notFound");
-        return;
-      }
-      setLines(best);
-      read.mutate(best);
-    } catch (error) {
-      setPhotoError(error instanceof PhotoUnreadable ? "photoUnreadable" : "notFound");
-    } finally {
-      setProgress(null);
-    }
-  };
-
-  return (
-    <div className="form-card passport-reader">
-      <h3 className="h3">{t("mrz.title")}</h3>
-      <p className="muted small">{t("mrz.hint")}</p>
-      <FileField
-        label={t("mrz.photo")}
-        accept="image/*"
-        disabled={progress !== null}
-        fileName={photo.name}
-        inputKey={photo.key}
-        onChoose={(file) => void choose(file)}
-      />
-      {progress !== null && (
-        <p className="muted small" role="status">
-          {t("mrz.reading", { percent: Math.round(progress * 100) })}
-        </p>
-      )}
-      {photoError && <p className="alert alert-warn small">{t(`mrz.${photoError}`)}</p>}
-      <Field label={t("mrz.lines")} hint={t("mrz.linesHint")} error={errors.at("text")}>
-        {(control) => (
-          <textarea
-            {...control}
-            className="mono mrz-lines"
-            rows={3}
-            spellCheck={false}
-            value={lines}
-            onChange={(e) => setLines(e.target.value)}
-          />
-        )}
-      </Field>
-      <div className="form-actions">
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={!lines.trim() || read.isPending}
-          onClick={() => read.mutate(lines)}
-        >
-          {t("mrz.check")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      {read.data && (
-        <Reading key={read.data.lines.join()} card={card} mrz={read.data} onDone={onDone} />
-      )}
-    </div>
-  );
-}
-
-function Reading({
-  card,
-  mrz,
-  onDone,
-}: {
-  card: ContactCard;
-  mrz: MrzReading;
-  onDone: () => void;
-}) {
+/** What a reading offers for the card, next to what the card has now. */
+function useReadFields(card: ContactCard): (mrz: MrzReading) => ReadField[] {
   const { t, i18n } = useTranslation();
-  const queryClient = useQueryClient();
   const name = useLocalName();
   const countries = useCountries();
   const country = (code: string | null) =>
@@ -248,7 +143,7 @@ function Reading({
   const q = card.questionnaire;
   const c = card.contact;
 
-  const fields: Field[] = [
+  return (mrz) => [
     {
       key: "last_name_latin",
       label: t("contacts.lastNameLatin"),
@@ -306,49 +201,203 @@ function Reading({
       current: q.personal_number,
     },
   ];
-  // What differs from the card is ticked; a reading with failed checks is left to the
-  // specialist to tick after comparing with the passport.
-  const [chosen, setChosen] = useState<Set<string>>(
-    () =>
-      new Set(
-        mrz.valid
-          ? fields.filter((f) => f.value !== null && f.shown !== f.current).map((f) => f.key)
-          : [],
-      ),
-  );
-  const toggle = (key: string) =>
-    setChosen((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+}
 
+/** In a window over the card (backlog 2.21.3). What is read and not yet moved to the card is
+ * a change the window asks about; its closing stops the reading. */
+function PassportReader({ card, onClose }: { card: ContactCard; onClose: () => void }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const fieldsOf = useReadFields(card);
+  const [lines, setLines] = useState("");
+  const [progress, setProgress] = useState<number | null>(null);
+  const [photoError, setPhotoError] = useState<"notFound" | "photoUnreadable" | null>(null);
+  // The photo's name in its field; a new key after each pick, so the same photo can be
+  // chosen again.
+  const [photo, setPhoto] = useState<{ key: number; name: string | null }>({ key: 0, name: null });
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const read = useMutation({
+    mutationFn: (text: string) => apiPost<MrzReading>("/mrz/read", { text }),
+    onMutate: () => apply.reset(),
+    // What differs from the card is ticked; a reading with failed checks is left to the
+    // specialist to tick after comparing with the passport.
+    onSuccess: (mrz) =>
+      setChosen(
+        new Set(
+          mrz.valid
+            ? fieldsOf(mrz)
+                .filter((f) => f.value !== null && f.shown !== f.current)
+                .map((f) => f.key)
+            : [],
+        ),
+      ),
+  });
   const apply = useMutation({
-    mutationFn: () => {
-      const picked = fields.filter((f) => chosen.has(f.key) && f.value !== null);
+    mutationFn: (mrz: MrzReading) => {
+      const picked = fieldsOf(mrz).filter((f) => chosen.has(f.key) && f.value !== null);
       const isPassport = (key: string) => (PASSPORT_FIELDS as readonly string[]).includes(key);
       // One change of the card: the passport goes with the questionnaire, the rest on the
       // contact; only the fields sent change.
-      return apiPatch(`/contacts/${c.id}`, {
+      return apiPatch(`/contacts/${card.contact.id}`, {
         ...Object.fromEntries(picked.filter((f) => !isPassport(f.key)).map((f) => [f.key, f.value])),
         passport: Object.fromEntries(
           picked.filter((f) => isPassport(f.key)).map((f) => [f.key, f.value]),
         ),
       });
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: contactKey(c.id) });
-      onDone();
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: contactKey(card.contact.id) }),
   });
+  // A check, not a form: the message goes under the lines, the focus stays on the button.
+  const errors = useFieldErrors(read.error, {
+    codes: { mrz_not_found: "text" },
+    fields: ["text"],
+  });
+  const general = apply.error ?? errors.general;
+
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), []);
+
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    setPhoto(({ key }) => ({ key: key + 1, name: file.name }));
+    setPhotoError(null);
+    read.reset();
+    apply.reset();
+    setProgress(0);
+    const { signal } = (reading.current = new AbortController());
+    try {
+      // Each way of reading the photo is checked: the first whose check digits agree is
+      // taken, else the one failing the fewest checks, for the specialist to correct.
+      let best: string | null = null;
+      let fewest = Infinity;
+      for await (const text of readZones(file, setProgress, signal)) {
+        if (signal.aborted) break;
+        const failed = await failedChecks(text);
+        if (best === null || failed < fewest) {
+          best = text;
+          fewest = failed;
+        }
+        if (failed === 0) break;
+      }
+      if (signal.aborted) return;
+      if (best === null) {
+        setPhotoError("notFound");
+        return;
+      }
+      setLines(best);
+      read.mutate(best);
+    } catch (error) {
+      setPhotoError(error instanceof PhotoUnreadable ? "photoUnreadable" : "notFound");
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!read.data || chosen.size === 0) return;
+    // A photo still being read would bring other lines under what is being saved.
+    reading.current?.abort();
+    apply.mutate(read.data);
+  };
+
+  return (
+    <FormDialog
+      title={t("mrz.title")}
+      onSubmit={submit}
+      error={general ? <ErrorAlert error={general} /> : null}
+      // A photo dropped on its field and what was read from it type nothing.
+      dirty={photo.name !== null || lines !== ""}
+      busy={apply.isPending}
+      done={apply.isSuccess}
+      onClose={onClose}
+      actions={
+        <button
+          type="submit"
+          className="btn btn-p"
+          disabled={!read.data || chosen.size === 0 || apply.isPending}
+        >
+          {t("mrz.apply")}
+        </button>
+      }
+    >
+      <p className="muted small">{t("mrz.hint")}</p>
+      <FileField
+        label={t("mrz.photo")}
+        accept="image/*"
+        disabled={progress !== null}
+        fileName={photo.name}
+        inputKey={photo.key}
+        onChoose={(file) => void choose(file)}
+      />
+      {progress !== null && (
+        <p className="muted small" role="status">
+          {t("mrz.reading", { percent: Math.round(progress * 100) })}
+        </p>
+      )}
+      {photoError && <p className="alert alert-warn small">{t(`mrz.${photoError}`)}</p>}
+      <Field label={t("mrz.lines")} hint={t("mrz.linesHint")} error={errors.at("text")}>
+        {(control) => (
+          <textarea
+            {...control}
+            className="mono mrz-lines"
+            rows={3}
+            spellCheck={false}
+            value={lines}
+            onChange={(e) => setLines(e.target.value)}
+          />
+        )}
+      </Field>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={!lines.trim() || read.isPending}
+          onClick={() => read.mutate(lines)}
+        >
+          {t("mrz.check")}
+        </button>
+      </div>
+      {read.data && (
+        <Reading mrz={read.data} fields={fieldsOf(read.data)} chosen={chosen} onChoose={setChosen} />
+      )}
+    </FormDialog>
+  );
+}
+
+/** What was read: whether its check digits agree, and its fields to tick for the card. */
+function Reading({
+  mrz,
+  fields,
+  chosen,
+  onChoose,
+}: {
+  mrz: MrzReading;
+  fields: ReadField[];
+  chosen: Set<string>;
+  onChoose: (chosen: Set<string>) => void;
+}) {
+  const { t } = useTranslation();
+  // It may come out below the window's edge: its verdict goes up under the heading.
+  const verdict = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    void verdict.current?.scrollIntoView({ block: "start" });
+  }, []);
+  const toggle = (key: string) => {
+    const next = new Set(chosen);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    onChoose(next);
+  };
 
   return (
     <>
       {mrz.valid ? (
-        <p className="alert alert-ok small">{t("mrz.valid")}</p>
+        <p ref={verdict} className="alert alert-ok small">
+          {t("mrz.valid")}
+        </p>
       ) : (
-        <p className="alert alert-error small">
+        <p ref={verdict} className="alert alert-error small">
           {t("mrz.invalid", {
             fields: mrz.failed.map((f) => t(`mrz.field.${f}`)).join(", "),
           })}
@@ -357,45 +406,38 @@ function Reading({
       {mrz.corrected.length > 0 && <p className="alert alert-warn small">{t("mrz.corrected")}</p>}
       {mrz.expired && <p className="alert alert-warn small">{t("mrz.expired")}</p>}
       <div className="table-wrap">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th aria-label={t("mrz.col.take")} />
-              <th>{t("mrz.col.field")}</th>
-              <th>{t("mrz.col.value")}</th>
-              <th>{t("mrz.col.current")}</th>
+        {/* On a phone its rows are grids, which some screen readers stop taking for a
+            table's: the roles say it is one. */}
+        <table className="tbl mrz-fields" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{t("mrz.col.field")}</th>
+              <th role="columnheader">{t("mrz.col.value")}</th>
+              <th role="columnheader">{t("mrz.col.current")}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {fields.map((f) => (
-              <tr key={f.key}>
-                <td>
-                  <input
-                    type="checkbox"
-                    aria-label={f.label}
-                    disabled={f.value === null}
-                    checked={chosen.has(f.key)}
-                    onChange={() => toggle(f.key)}
-                  />
+              <tr key={f.key} role="row">
+                <td role="cell" className="muted">
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      disabled={f.value === null}
+                      checked={chosen.has(f.key)}
+                      onChange={() => toggle(f.key)}
+                    />
+                    <span>{f.label}</span>
+                  </label>
                 </td>
-                <td className="muted">{f.label}</td>
-                <td>{f.shown || "—"}</td>
-                <td className="muted">{f.current || "—"}</td>
+                <td role="cell">{f.shown || "—"}</td>
+                <td role="cell" className="muted">
+                  {f.current || "—"}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-      {apply.isError && <ErrorAlert error={apply.error} />}
-      <div className="form-actions">
-        <button
-          type="button"
-          className="btn btn-sm btn-p"
-          disabled={chosen.size === 0 || apply.isPending}
-          onClick={() => apply.mutate()}
-        >
-          {t("mrz.apply")}
-        </button>
       </div>
     </>
   );

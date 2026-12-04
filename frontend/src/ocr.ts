@@ -45,10 +45,12 @@ export function zoneLines(text: string): string[] {
 }
 
 /** The text of the zone from each attempt that finds its lines, in the order of ATTEMPTS.
- * The caller stops asking once a reading checks out; the engine shuts down then. */
+ * The caller stops asking once a reading checks out; the engine shuts down then. `signal`
+ * stops it before that, after the attempt under way. */
 export async function* readZones(
   file: File,
   onProgress: (share: number) => void,
+  signal: AbortSignal,
 ): AsyncGenerator<string, void, undefined> {
   let bitmap: ImageBitmap;
   try {
@@ -77,7 +79,7 @@ export async function* readZones(
       tessedit_char_whitelist: MRZ_CHARS,
       tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
     });
-    for (; attempt < ATTEMPTS.length; attempt++) {
+    for (; attempt < ATTEMPTS.length && !signal.aborted; attempt++) {
       const { data } = await worker.recognize(prepare(bitmap, ATTEMPTS[attempt]));
       const lines = zoneLines(data.text);
       if (lines.length >= 2) yield lines.join("\n");

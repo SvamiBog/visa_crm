@@ -43,6 +43,15 @@ function card(page: Page, title: string) {
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
 }
 
+/** A form in a window over the card (backlog 2.21.3), once it has stopped growing. */
+async function openWindow(page: Page, name: string) {
+  const form = page.getByRole("dialog", { name, exact: true });
+  await expect(form).toBeVisible();
+  await form.evaluate((d) =>
+    Promise.all(d.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+  );
+}
+
 const FORMS: Form[] = [
   { name: "new client", open: async (page) => void (await page.goto("/app/clients?new=1")) },
   {
@@ -96,13 +105,17 @@ const FORMS: Form[] = [
       await card(page, t("vault.title"))
         .getByRole("button", { name: t("vault.add"), exact: true })
         .click();
+      await openWindow(page, t("vault.newOwn"));
     },
   },
   {
     name: "trip",
     open: async (page, t) => {
       await openCard(page, "trips");
-      await card(page, t("stay.cardTitle")).getByRole("button").first().click();
+      await card(page, t("stay.cardTitle"))
+        .getByRole("button", { name: t("stay.add"), exact: true })
+        .click();
+      await openWindow(page, t("stay.newTitle"));
     },
   },
   { name: "stay calculator", open: async (page) => void (await page.goto("/app/stay-calculator")) },

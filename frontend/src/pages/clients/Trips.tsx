@@ -5,7 +5,8 @@ import { Link } from "react-router-dom";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api";
 import { useDisclosure } from "../../components/Disclosure";
 import { Field, useFieldErrors } from "../../components/Field";
-import { formatDateShort } from "../../contacts";
+import { FormDialog } from "../../components/FormDialog";
+import { formatDate, formatDateShort } from "../../contacts";
 import { byId, useCountries, useLocalName } from "../../reference";
 import { tripsKey, type ContactTrips as ContactTripsData, type Trip, type TripResult } from "../../stay";
 import { deferDelete, useDeleting } from "../../undo";
@@ -28,11 +29,11 @@ export function ContactTrips({ contactId }: { contactId: string }) {
     <section className="card stay-block">
       <div className="card-head">
         <h2 className="h2">{t("stay.cardTitle")}</h2>
-        {editing === null && (
-          <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
-            {t("stay.add")}
-          </button>
-        )}
+        {/* It stays while the form's window is open: the window grows out of it and goes
+            back into it (backlog 2.21.1). */}
+        <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
+          {t("stay.add")}
+        </button>
       </div>
       {data.isPending && <p className="muted">{t("common.loading")}</p>}
       {data.isError && <ErrorAlert error={data.error} />}
@@ -41,12 +42,12 @@ export function ContactTrips({ contactId }: { contactId: string }) {
           key={editing === "new" ? "new" : editing.id}
           contactId={contactId}
           trip={editing === "new" ? undefined : editing}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
       )}
       {data.data && (
         <>
-          {data.data.trips.length === 0 && editing === null ? (
+          {data.data.trips.length === 0 ? (
             <p className="muted small">{t("stay.empty")}</p>
           ) : (
             <StaySummaryView stay={data.data.stay} />
@@ -168,16 +169,18 @@ function TripItem({
   );
 }
 
+/** A new trip or changes to one, in a window over the card (backlog 2.21.3). */
 function TripForm({
   contactId,
   trip,
-  onDone,
+  onClose,
 }: {
   contactId: string;
   trip?: Trip;
-  onDone: () => void;
+  /** The window has closed: saved or not. */
+  onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [country, setCountry] = useState(trip?.country_id ?? "");
   const [enteredOn, setEnteredOn] = useState(trip?.entered_on ?? "");
@@ -198,10 +201,8 @@ function TripForm({
         ? apiPatch<Trip>(`/trips/${trip.id}`, body)
         : apiPost<Trip>(`/contacts/${contactId}/trips`, body);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: tripsKey(contactId) });
-      onDone();
-    },
+    // Waited for: a form opened again over the old list would bring the old dates back.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: tripsKey(contactId) }),
   });
   // A date the rules of 90/180 turn down: the exit, or the entry of a trip with no exit.
   const errors = useFieldErrors(save.error, {
@@ -221,13 +222,31 @@ function TripForm({
   };
 
   return (
-    <form ref={errors.form} className="form-card booking-form" onSubmit={submit}>
+    <FormDialog
+      title={
+        trip
+          ? t("stay.tripTitle", { date: formatDate(trip.entered_on, i18n.language) })
+          : t("stay.newTitle")
+      }
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
+    >
+      <Field label={t("stay.country")} error={errors.at("country_id")}>
+        {(control) => (
+          <CountrySelect control={control} required value={country} onChange={setCountry} />
+        )}
+      </Field>
+      {/* The entry and the exit side by side. */}
       <div className="form-grid">
-        <Field label={t("stay.country")} error={errors.at("country_id")}>
-          {(control) => (
-            <CountrySelect control={control} required value={country} onChange={setCountry} />
-          )}
-        </Field>
         <Field label={t("stay.entry")} error={errors.at("entered_on")}>
           {(control) => (
             <input
@@ -265,15 +284,6 @@ function TripForm({
           />
         )}
       </Field>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

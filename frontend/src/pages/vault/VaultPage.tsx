@@ -24,25 +24,20 @@ export function VaultPage() {
           <h1>{t("vault.pageTitle")}</h1>
           <div className="muted">{t("vault.pageSubtitle")}</div>
         </div>
-        {editing === null && (
-          <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
-            {t("vault.addOwn")}
-          </button>
-        )}
+        {/* It stays while the form's window is open: the window grows out of it and goes
+            back into it (backlog 2.21.1). */}
+        <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
+          {t("vault.addOwn")}
+        </button>
       </header>
 
       {editing !== null && (
-        <section className="card">
-          <h2 className="h2">
-            {editing === "new" ? t("vault.newOwn") : systemName(editing.system_id)}
-          </h2>
-          <VaultEntryForm
-            key={editing === "new" ? "new" : editing.id}
-            entry={editing === "new" ? undefined : editing}
-            contactId={null}
-            onDone={() => setEditing(null)}
-          />
-        </section>
+        <VaultEntryForm
+          key={editing === "new" ? "new" : editing.id}
+          entry={editing === "new" ? undefined : editing}
+          contactId={null}
+          onClose={() => setEditing(null)}
+        />
       )}
 
       <section className="card">
