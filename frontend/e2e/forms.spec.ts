@@ -29,7 +29,7 @@ type Form = {
 
 /** The oldest card on one of its tabs (backlog 1.15.17); «Клиент» without a parameter. */
 async function openCard(page: Page, tab = ""): Promise<void> {
-  const found = await page.request.post("/api/contacts/search", { data: {} });
+  const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
   expect(found.ok()).toBe(true);
   // Oldest first: a demo card, not one other tests make and delete meanwhile.
   const [first] = ((await found.json()).items as { id: string }[]).reverse();

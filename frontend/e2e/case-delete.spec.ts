@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // Deleting a case (pilot fix 1, docs/decisions.md → «Пилот: правки визовика
 // (2026-11-19)»; owner's decision 2026-11-24 → «Удаление кейса и карточки со всем
@@ -235,10 +236,10 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
       const edit = finance
         .locator(".card-head")
         .getByRole("button", { name: t("reference.edit"), exact: true });
-      const form = finance.locator("form.finance-form");
+      const form = page.locator("dialog.form-dialog");
       const talon = form.getByRole("group", { name: t("finance.talonField"), exact: true });
       const amount = talon.getByLabel(t("finance.amount"), { exact: true });
-      await edit.click();
+      await openForm(edit);
       await expect(amount).toHaveValue("40.00");
       await amount.fill("");
       await expect(talon.getByRole("status")).toHaveText(t("finance.talonOff"));
@@ -248,7 +249,7 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
       expect([after.paid, after.charged, after.balance]).toEqual(["40.00", "0.00", "40.00"]);
 
       // Opened again, the talon stays empty; the payout's date cleared, it stays off.
-      await edit.click();
+      await openForm(edit);
       await expect(amount).toHaveValue("");
       await form.getByLabel(t("finance.partnerPaidOn"), { exact: true }).fill("");
       await form.getByRole("button", { name: t("common.save"), exact: true }).click();
@@ -329,7 +330,7 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
         const edit = finance
           .locator(".card-head")
           .getByRole("button", { name: t("reference.edit"), exact: true });
-        const form = finance.locator("form.finance-form");
+        const form = page.locator("dialog.form-dialog");
         const prepayment = form.getByLabel(t("finance.prepaymentField", { currency: base }), {
           exact: true,
         });
@@ -338,7 +339,7 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
           exact: true,
         });
         const save = form.getByRole("button", { name: t("common.save"), exact: true });
-        await edit.click();
+        await openForm(edit);
         await expect(prepayment).toHaveValue("150.00");
         await expect(partnerTerms).toHaveValue("percent");
         await form
@@ -350,12 +351,12 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
         await expect(form).toHaveCount(0);
 
         // Opened again they stay empty, and saved as they are, they do not come back.
-        await edit.click();
+        await openForm(edit);
         await expect(prepayment).toHaveValue("");
         await expect(partnerTerms).toHaveValue("");
         await save.click();
         await expect(form).toHaveCount(0);
-        await edit.click();
+        await openForm(edit);
         await expect(prepayment).toHaveValue("");
         await expect(partnerTerms).toHaveValue("");
         await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
@@ -473,16 +474,15 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
         await held;
         await route.fallback();
       });
-      await page.getByRole("button", { name: t("cases.add"), exact: true }).click();
-      const form = page.locator("form").filter({
-        has: page.getByRole("heading", { name: t("cases.newTitle"), exact: true }),
-      });
+      await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
+      const form = page.getByRole("dialog", { name: t("cases.newTitle"), exact: true });
       await form.getByLabel(t("cases.country"), { exact: true }).selectOption(poland);
       const create = form.getByRole("button", { name: t("cases.create", { count: 1 }) });
       await create.click();
       await expect(create).toBeDisabled();
       await create.click({ force: true });
-      await form.getByLabel(t("cases.country"), { exact: true }).press("Enter");
+      // While it saves no field takes an Enter; a submit that gets through sends nothing.
+      await form.evaluate((d) => d.querySelector("form")!.requestSubmit());
       const answer = page.waitForResponse(
         (r) => r.url().endsWith(`/api/contacts/${contactId}/cases`) && r.status() === 201,
       );

@@ -1,12 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // The cases of one client are kept apart on the card (pilot fix 9, docs/decisions.md →
 // «Пилот: правки визовика (2026-11-19)», T4). The specialist put payments into №11 Польша
 // instead of №9 Испания because she did not see Spain below. Now each case is a block of
 // its own with «№9 · Испания · Туризм» and its stage in the head; with two cases or more a
 // list of them stands at the top and leads to each; a case with a result is folded; the
-// payment form and its confirmation name the case the payment goes to. Phone and desktop.
+// payment's window (backlog 2.21.2) and its confirmation name the case the payment goes to,
+// and it goes there. Phone and desktop.
 //
 // The spec makes cards of its own with a unique name and keeps them: other specs borrow
 // the demo's cards (search «demo_»), never these. Like Nikita, the client files with a
@@ -55,6 +57,15 @@ async function openCases(
   );
   expect(response.ok(), await response.text()).toBe(true);
   return (await response.json()) as Case[];
+}
+
+/** The amounts paid in the case, as the API keeps them. */
+async function payments(page: Page, caseId: string): Promise<string[]> {
+  const response = await page.request.get(`/api/cases/${caseId}/finance`);
+  expect(response.ok(), await response.text()).toBe(true);
+  return ((await response.json()) as { payments: { amount: string }[] }).payments.map(
+    (p) => p.amount,
+  );
 }
 
 /** The case's block on the card, found by the number in its head. */
@@ -159,14 +170,21 @@ for (const [lang, width] of [
     await expect(polandFinance).toBeVisible();
     await expect(polandBlock.getByRole("heading", { level: 3 })).toBeInViewport();
 
-    // «+ Платёж» of Spain: the form and its confirmation say where the payment goes.
-    await spainBlock.getByRole("button", { name: t("finance.addPayment"), exact: true }).click();
-    const form = page.getByRole("form", { name: t("caseBlocks.paymentTo", { case: spainCase }) });
+    // «+ Платёж» of Spain: the window and its confirmation say where the payment goes, and it
+    // goes there, with the other case open above it.
+    const addPayment = spainBlock.getByRole("button", { name: t("finance.addPayment"), exact: true });
+    await openForm(addPayment);
+    const form = page.getByRole("dialog", {
+      name: t("caseBlocks.paymentTo", { case: spainCase }),
+      exact: true,
+    });
     await expect(form).toBeVisible();
-    await expect(spainBlock.locator("form.finance-form")).toHaveCount(1);
     await form.getByLabel(t("finance.amount"), { exact: true }).fill("10");
     await form.getByRole("button", { name: t("common.save"), exact: true }).click();
     await expect(form).toHaveCount(0);
+    await expect(addPayment).toBeFocused();
+    expect(await payments(page, inWork.id)).toEqual(["10.00"]);
+    expect(await payments(page, done.id), "nothing in the other case").toEqual([]);
     const finance = spainBlock.locator("section.finance");
     await expect(finance.getByRole("status")).toHaveText(
       t("caseBlocks.paymentSaved", { case: spainCase }),
@@ -178,10 +196,160 @@ for (const [lang, width] of [
     ).toBeVisible();
     await expect(finance.getByRole("status")).toHaveCount(0);
 
+    // «Результат» of the stages, without a result yet: the case's window opens at it, the
+    // focus on the outcome. With «reduce motion» it gets there at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.evaluate(() => {
+      const w = window as unknown as { glided: boolean };
+      w.glided = false;
+      const scroll = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (options) {
+        if (typeof options === "object" && options.behavior === "smooth") w.glided = true;
+        scroll.call(this, options);
+      };
+    });
+    const toResult = spainBlock.getByRole("button", { name: t("cases.stage.result"), exact: true });
+    await toResult.click();
+    const caseWindow = page.getByRole("dialog", {
+      name: t("caseBlocks.caseEdit", { case: spainCase }),
+      exact: true,
+    });
+    const outcome = caseWindow.getByRole("combobox", { name: t("cases.outcomeLabel"), exact: true });
+    await expect(outcome).toBeFocused();
+    await expect(outcome).toBeInViewport({ ratio: 1 });
+    await expect(caseWindow.getByText(t("cases.resultNeedsOutcome"), { exact: true })).toBeInViewport();
+    await expect(outcome).toHaveAccessibleDescription(t("cases.resultNeedsOutcome"));
+    expect(
+      await page.evaluate(() => (window as unknown as { glided: boolean }).glided),
+      "no gliding with «reduce motion»",
+    ).toBe(false);
+    // Saved with a result, the stage is the result: its button sleeps, the case has the focus.
+    await outcome.selectOption("not_submitted");
+    // A press while the window still fades in is taken for the second half of a double one.
+    await caseWindow.evaluate((d) =>
+      Promise.all(d.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+    );
+    await caseWindow.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await expect(caseWindow).toHaveCount(0);
+    await expect(toResult).toBeDisabled();
+    await expect(spainBlock.getByRole("heading", { level: 3 })).toBeFocused();
+
     // Nothing runs off the side of a phone.
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, "no sideways scroll").toBeLessThanOrEqual(0);
+  });
+
+  test(`the result asked for on the board leaves her at that case (${lang}, ${width}px)`, async ({
+    page,
+  }) => {
+    await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+    await page.setViewportSize({ width, height: 900 });
+    const login = await page.request.post("/api/auth/login", {
+      data: { email: EMAIL, password: PASSWORD },
+    });
+    expect(login.ok(), await login.text()).toBe(true);
+    const stamp = `${lang}${Date.now()}`;
+    const made = await page.request.post("/api/contacts", {
+      data: { last_name: "Досков", first_name: stamp },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const contactId = ((await made.json()) as { id: string }).id;
+    const country = await countries(page);
+    const belarus = country.get("BY")!;
+    const relative = { last_name: "Доскова", first_name: stamp, label: "жена" };
+    const first = await openCases(page, contactId, relative, country.get("ES")!, belarus);
+    const wife = first.find((c) => c.contact_id !== contactId)!.contact_id;
+    const own = first.find((c) => c.contact_id === contactId)!;
+    await openCases(page, contactId, { contact_id: wife }, country.get("PL")!, belarus);
+
+    // As the board opens the card, with the case that stands below the newer one. That one's
+    // finances come late and push it down.
+    await page.goto(`/app/clients/${contactId}?tab=cases`);
+    await page.evaluate(
+      (id) => history.replaceState({ ...history.state, usr: { enterResult: id } }, ""),
+      own.id,
+    );
+    let load: () => void = () => {};
+    const slow = new Promise<void>((resolve) => (load = resolve));
+    await page.route("**/api/cases/*/finance", async (route) => {
+      await slow;
+      await route.fallback();
+    });
+    await page.reload();
+    const form = page.locator("dialog.form-dialog");
+    await expect(form.getByText(t("cases.resultNeedsOutcome"), { exact: true })).toBeVisible();
+    load();
+    await expect(page.locator("section.finance")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await expect(form).toHaveCount(0);
+    const heading = page.locator(`#case-${own.id} .case-title`);
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    const top = (await heading.boundingBox())!.y;
+    expect(top, "the case she gave a result to is at the top").toBeLessThan(200);
+  });
+
+  test(`what reaches the server late is said on the page and shown once (${lang}, ${width}px)`, async ({
+    page,
+  }) => {
+    await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+    await page.setViewportSize({ width, height: 900 });
+    const login = await page.request.post("/api/auth/login", {
+      data: { email: EMAIL, password: PASSWORD },
+    });
+    expect(login.ok(), await login.text()).toBe(true);
+    const stamp = `${lang}${Date.now()}`;
+    const made = await page.request.post("/api/contacts", {
+      data: { last_name: "Опоздалов", first_name: stamp },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const contactId = ((await made.json()) as { id: string }).id;
+    const country = await countries(page);
+    const spain = country.get("ES")!;
+    const relative = { last_name: "Опоздалова", first_name: stamp, label: "жена" };
+    const own = (await openCases(page, contactId, relative, spain, country.get("BY")!)).find(
+      (c) => c.contact_id === contactId,
+    )!;
+    const title = `${t("cases.number", { number: own.number })} · ${lang === "en" ? spain.name_en : spain.name_ru}`;
+    await page.goto(`/app/clients/${contactId}?tab=cases`);
+    const form = page.locator("dialog.form-dialog");
+    const save = form.getByRole("button", { name: t("common.save"), exact: true });
+
+    // A booking: the card is read again for long, and the window does not wait for it.
+    let cardRead: () => void = () => {};
+    const slowCard = new Promise<void>((resolve) => (cardRead = resolve));
+    await openForm(page.getByRole("button", { name: t("bookings.add"), exact: true }));
+    await page.route(`**/api/contacts/${contactId}`, async (route) => {
+      await slowCard;
+      await route.fallback();
+    });
+    await form.getByLabel(t("bookings.hotel"), { exact: true }).fill("Hotel Late");
+    await save.click();
+    await expect(form).toHaveCount(0);
+    await expect(page.locator(".booking-list > li")).toHaveText([/Hotel Late/]);
+    cardRead();
+
+    // A payment: the server is silent, she leaves the window, and then it answers.
+    let letGo: () => void = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    await page.route(`**/api/cases/${own.id}/payments`, async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await openForm(page.getByRole("button", { name: t("finance.addPayment"), exact: true }));
+    await form.getByLabel(t("finance.amount"), { exact: true }).fill("10");
+    await save.click();
+    await expect(form.getByRole("status")).toHaveText(t("formDialog.slow"), { timeout: 15_000 });
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: t("formDialog.leave"), exact: true }).click();
+    await expect(form).toHaveCount(0);
+    const finance = page.locator("section.finance");
+    await expect(finance.getByRole("status")).toHaveCount(0);
+    letGo();
+    await expect(finance.getByRole("status")).toHaveText(
+      t("caseBlocks.paymentSaved", { case: title }),
+    );
+    expect(await payments(page, own.id)).toEqual(["10.00"]);
   });
 }

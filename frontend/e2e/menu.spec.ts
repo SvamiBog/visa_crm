@@ -94,7 +94,7 @@ for (const lang of ["ru", "en"] as const) {
     test("a client's card keeps «Клиенты» marked in the menu", async ({ page }) => {
       await logIn(page, EMAIL);
       await page.setViewportSize(COMPUTER);
-      const found = await page.request.post("/api/contacts/search", { data: {} });
+      const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
       expect(found.ok()).toBe(true);
       // Oldest first: a demo card, not one other tests make and delete meanwhile.
       const [first] = ((await found.json()).items as { id: string }[]).reverse();

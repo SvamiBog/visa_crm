@@ -19,7 +19,7 @@ import { readFileSync } from "node:fs";
 // Both languages; 1280px with a mouse, 768px (the menu on the left), 390px with a finger.
 
 type Lang = "ru" | "en";
-type T = (key: string) => string;
+type T = (key: string, values?: Record<string, string | number>) => string;
 
 const LOCALES: Record<Lang, Record<string, string>> = {
   ru: JSON.parse(readFileSync(new URL("../src/locales/ru.json", import.meta.url), "utf8")),
@@ -97,6 +97,196 @@ const FORMS: DialogForm[] = [
 ];
 
 const DETAILS = FORMS[0];
+
+/** A form of another tab or page: it goes through all of the window's promises in one pass
+ * (below), in Russian on a phone and in English on a desktop. The long checks above stay
+ * with the three forms of «Клиент». */
+type OtherForm = {
+  name: string;
+  /** Makes what the form is for; gives its page's address and the window's name. */
+  at: (page: Page, t: T, lang: Lang) => Promise<{ path: string; title: string }>;
+  opener: (page: Page, t: T) => Locator;
+  /** Changes the form; what it gives back proves the change is still there. */
+  change: (dialog: Locator, t: T) => Promise<() => Promise<void>>;
+  /** The window's width on a wide screen, 600px when not given. */
+  width?: number;
+};
+
+/** Types into a field of the form, found by its label. */
+function typing(label: string, value: string): OtherForm["change"] {
+  return async (dialog, t) => {
+    const field = dialog.getByLabel(t(label), { exact: true });
+    await field.fill(value);
+    return () => expect(field).toHaveValue(value);
+  };
+}
+
+type CaseMade = { card: string; id: string; number: number; name: string };
+
+/** A card of this test's own with a case of two applicants, so that the board's tests, which
+ * take single cases in work, never pick it. `name`: «№9 · Испания», as the headings say. */
+async function ownCase(page: Page, t: T, lang: Lang): Promise<CaseMade> {
+  const countries = (await (await page.request.get("/api/reference/countries")).json()) as {
+    id: string;
+    code: string;
+    name_ru: string;
+    name_en: string;
+  }[];
+  const country = (code: string) => countries.find((c) => c.code === code)!;
+  const card = await ownCard(page);
+  const made = await page.request.post(`/api/contacts/${card}/cases`, {
+    data: {
+      destination_id: country("ES").id,
+      submission_country_id: country("BY").id,
+      applicants: [{ contact_id: card }, { last_name: "Окно", first_name: "E2E семья" }],
+    },
+  });
+  expect(made.ok(), await made.text()).toBe(true);
+  const own = ((await made.json()) as { id: string; number: number; contact_id: string }[]).find(
+    (c) => c.contact_id === card,
+  )!;
+  const place = lang === "en" ? country("ES").name_en : country("ES").name_ru;
+  return {
+    card,
+    id: own.id,
+    number: own.number,
+    name: `${t("cases.number", { number: own.number })} · ${place}`,
+  };
+}
+
+/** A form of the card's «Кейсы», its window named by the case it writes into; `add`: what
+ * the form changes, made first. */
+function caseForm(title: string, add?: { path: string; data: object }): OtherForm["at"] {
+  return async (page, t, lang) => {
+    const made = await ownCase(page, t, lang);
+    if (add) {
+      const workspace = await (await page.request.get("/api/workspace")).json();
+      const currency = add.path === "bookings" ? {} : { currency: workspace.base_currency };
+      const added = await page.request.post(`/api/cases/${made.id}/${add.path}`, {
+        data: { ...currency, ...add.data },
+      });
+      expect(added.ok(), await added.text()).toBe(true);
+    }
+    return {
+      path: `/app/clients/${made.card}?tab=cases`,
+      title: t(title, { case: made.name, number: made.number }),
+    };
+  };
+}
+
+const CASE = "article.case-panel";
+const FINANCE = `${CASE} section.finance`;
+const BOOKINGS = `${CASE} section.bookings`;
+const inside = (place: string, name: string) => (page: Page, t: T) =>
+  page.locator(place).getByRole("button", { name: t(name), exact: true });
+
+const WIDE = 992;
+const PAYMENT = { paid_on: "2026-06-01", amount: "10", official: false };
+const EXPENSE = { spent_on: "2026-06-01", description: "Окно E2E", amount: "5" };
+const BOOKING = { kind: "hotel", place: "Окно E2E" };
+
+// The forms of the card's «Кейсы» (backlog 2.21.2).
+const OTHER_FORMS: OtherForm[] = [
+  {
+    name: "a new case",
+    at: async (page, t) => ({
+      path: `/app/clients/${await ownCard(page)}?tab=cases`,
+      title: t("cases.newTitle"),
+    }),
+    opener: (page, t) => page.getByRole("button", { name: t("cases.add"), exact: true }),
+    change: async (dialog, t) => {
+      // A row that types nothing: the window is told of it.
+      await dialog.getByRole("button", { name: t("cases.addApplicant"), exact: true }).click();
+      return () => expect(dialog.locator(".applicant-row")).toHaveCount(1);
+    },
+    width: WIDE,
+  },
+  {
+    name: "a case filed again",
+    at: async (page, t, lang) => {
+      const made = await ownCase(page, t, lang);
+      const refused = await page.request.patch(`/api/cases/${made.id}`, {
+        data: { outcome: "refusal", decided_on: "2026-06-01" },
+      });
+      expect(refused.ok(), await refused.text()).toBe(true);
+      return {
+        path: `/app/clients/${made.card}?tab=cases`,
+        title: t("cases.fileAgainTitle", { number: made.number }),
+      };
+    },
+    opener: inside(`${CASE} .head-actions`, "cases.fileAgain"),
+    change: typing("cases.submissionOn", "2026-12-24"),
+    width: WIDE,
+  },
+  {
+    name: "a case from a consultation",
+    at: async (page, t) => {
+      const card = await ownCard(page);
+      const held = await page.request.post(`/api/contacts/${card}/consultations`, {
+        data: { held_on: "2026-06-01", decision: "yes" },
+      });
+      expect(held.ok(), await held.text()).toBe(true);
+      return { path: `/app/clients/${card}`, title: t("cases.createFromConsultation") };
+    },
+    opener: inside("ul.consultations", "cases.createFromHere"),
+    change: typing("cases.submissionOn", "2026-12-24"),
+    width: WIDE,
+  },
+  {
+    name: "a case",
+    at: caseForm("caseBlocks.caseEdit"),
+    opener: inside(`${CASE} .head-actions`, "reference.edit"),
+    change: typing("queues.email", "window@example.com"),
+    width: WIDE,
+  },
+  {
+    name: "a case's price and terms",
+    at: caseForm("caseBlocks.financeEdit"),
+    opener: inside(`${FINANCE} > .card-head`, "reference.edit"),
+    change: async (dialog) => {
+      const price = dialog.locator("input[inputmode=decimal]").first();
+      await price.fill("800");
+      return () => expect(price).toHaveValue("800");
+    },
+    width: WIDE,
+  },
+  {
+    name: "a new payment",
+    at: caseForm("caseBlocks.paymentTo"),
+    opener: inside(FINANCE, "finance.addPayment"),
+    change: typing("finance.amount", "10"),
+  },
+  {
+    name: "a payment",
+    at: caseForm("caseBlocks.paymentEdit", { path: "payments", data: PAYMENT }),
+    opener: inside(`${FINANCE} .finance-actions`, "reference.edit"),
+    change: typing("finance.amount", "12"),
+  },
+  {
+    name: "a new expense",
+    at: caseForm("caseBlocks.expenseTo"),
+    opener: inside(FINANCE, "finance.addExpense"),
+    change: typing("finance.description", "Курьер"),
+  },
+  {
+    name: "an expense",
+    at: caseForm("caseBlocks.expenseEdit", { path: "expenses", data: EXPENSE }),
+    opener: inside(`${FINANCE} .finance-actions`, "reference.edit"),
+    change: typing("finance.description", "Курьер"),
+  },
+  {
+    name: "a new booking",
+    at: caseForm("caseBlocks.bookingTo"),
+    opener: inside(BOOKINGS, "bookings.add"),
+    change: typing("bookings.hotel", "Hotel Window"),
+  },
+  {
+    name: "a booking",
+    at: caseForm("caseBlocks.bookingEdit", { path: "bookings", data: BOOKING }),
+    opener: inside(`${BOOKINGS} .booking-item`, "reference.edit"),
+    change: typing("bookings.hotel", "Hotel Window"),
+  },
+];
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -304,12 +494,19 @@ function watchWrites(page: Page): string[] {
   return writes;
 }
 
-for (const lang of ["ru", "en"] as Lang[]) {
-  const t: T = (key) => {
+function texts(lang: Lang): T {
+  return (key, values = {}) => {
     const value = LOCALES[lang][key];
     if (value === undefined) throw new Error(`${lang}.json has no ${key}`);
-    return value;
+    return Object.entries(values).reduce(
+      (text, [name, part]) => text.replace(`{{${name}}}`, String(part)),
+      value,
+    );
   };
+}
+
+for (const lang of ["ru", "en"] as Lang[]) {
+  const t = texts(lang);
 
   test.describe(`the form window in ${lang}`, () => {
     test.beforeEach(async ({ page }) => {
@@ -1140,6 +1337,97 @@ for (const lang of ["ru", "en"] as Lang[]) {
           );
           expect(hit, "the last field is not covered").toBe(true);
         });
+      });
+    }
+  });
+}
+
+// --- The forms of the other tabs and pages, one pass each ------------------------------
+
+for (const [lang, name, device] of [
+  ["ru", "390px", PHONE],
+  ["en", "1280px", DESKTOP],
+] as const) {
+  const t = texts(lang);
+
+  test.describe(`every other form at ${name} in ${lang}`, () => {
+    test.use(device);
+
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+      await page.addInitScript(recordAnimations);
+      await logIn(page);
+    });
+
+    for (const form of OTHER_FORMS) {
+      test(`${form.name}: a window from its own button, closed like one`, async ({ page }) => {
+        const { path, title } = await form.at(page, t, lang);
+        await page.goto(path, { waitUntil: "networkidle" });
+        const opener = form.opener(page, t);
+        await opener.scrollIntoViewIfNeeded();
+        const button = (await opener.boundingBox())!;
+        const viewport = page.viewportSize()!;
+        const dialog = page.getByRole("dialog", { name: title, exact: true });
+
+        // Out of the pressed button on a desktop, from the bottom edge on a phone.
+        await hold(page);
+        await opener.click();
+        await expect(dialog).toBeVisible();
+        const frames = await heldFrames(page);
+        if (device === PHONE) {
+          expect(frames.first.y).toBeGreaterThanOrEqual(viewport.height - NEAR);
+        } else {
+          expectNear(frames.first, button, "the first frame stands on the button");
+          const centre = await page.evaluate(() => document.documentElement.clientWidth / 2);
+          const width = Math.min(form.width ?? 600, centre * 2 - 32);
+          expect(Math.abs(frames.last.width - width), "its width").toBeLessThanOrEqual(1);
+        }
+        await release(page);
+        expect(await dialog.evaluate((d) => d.matches(":modal"))).toBe(true);
+        await expect(opener, "the button stays on the page").toBeVisible();
+
+        // It fits the screen; however long, its heading and buttons stay in sight.
+        const box = (await dialog.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + NEAR);
+        const sideways = await dialog
+          .locator(".form-dialog-body")
+          .evaluate((body) => {
+            body.scrollTop = body.scrollHeight;
+            return body.scrollWidth - body.clientWidth;
+          });
+        expect(sideways, "nothing runs off its side").toBeLessThanOrEqual(0);
+        for (const pinned of [
+          dialog.getByRole("heading", { name: title, exact: true }),
+          cross(dialog, t),
+          dialog.locator("button[type=submit]"),
+        ]) {
+          await expect(pinned).toBeInViewport({ ratio: 1 });
+        }
+
+        // Untouched, it closes at once and gives the focus back to its button.
+        const writes = watchWrites(page);
+        await page.keyboard.press("Escape");
+        await expect(dialog).toHaveCount(0);
+        await expect(question(page, t)).toHaveCount(0);
+        await expect(opener).toBeFocused();
+
+        // Changed, it asks, and keeps what was changed.
+        await opener.click();
+        await settled(dialog);
+        const kept = await form.change(dialog, t);
+        await page.keyboard.press("Escape");
+        await question(page, t)
+          .getByRole("button", { name: t("formDialog.keepTyping"), exact: true })
+          .click();
+        await kept();
+        await cross(dialog, t).click();
+        await question(page, t)
+          .getByRole("button", { name: t("formDialog.discard"), exact: true })
+          .click();
+        await expect(dialog).toHaveCount(0);
+        await expect(opener).toBeFocused();
+        expect(writes, "closed without saving, it writes nothing").toEqual([]);
       });
     }
   });

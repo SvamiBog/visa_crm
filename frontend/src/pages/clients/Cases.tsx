@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -14,6 +15,7 @@ import { ApiError, apiDelete, apiGet, apiPatch, apiPost, errorCode } from "../..
 import { useMe } from "../../auth";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Field, useFieldErrors, type FieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import {
   CASE_STAGES,
   EMAIL_OWNERS,
@@ -48,7 +50,7 @@ import { CaseBookings } from "./Bookings";
 import { ContactSearch } from "./ContactSearch";
 import { CaseFinance, useMoney } from "./Finance";
 import { CasePackage } from "./Package";
-import { useCaseName } from "./ui";
+import { useCaseName, useLeft } from "./ui";
 import { flushPending } from "../../undo";
 import { useHasModule, useWorkspace } from "../../workspace";
 import { contentLines, type CaseContents } from "../../deletion";
@@ -110,14 +112,14 @@ function useSortedCountries(): Country[] {
 }
 
 /** Every card that shows a case: the applicants' and their family's, and the reminders
- * a new date or result adds or removes. */
+ * a new date or result adds or removes. What it gives back is done with the cards. */
 function useRefreshCards() {
   const queryClient = useQueryClient();
   return () => {
-    void queryClient.invalidateQueries({ queryKey: ["contacts"] });
     void queryClient.invalidateQueries({ queryKey: ["queues"] });
     void queryClient.invalidateQueries({ queryKey: ["reminders"] });
     void queryClient.invalidateQueries({ queryKey: ["home"] });
+    return queryClient.invalidateQueries({ queryKey: ["contacts"] });
   };
 }
 
@@ -153,29 +155,27 @@ export function CaseChip({ stage, outcome }: { stage: CaseStage; outcome?: Outco
 
 // --- The cases block -----------------------------------------------------------------
 
-/** `creating`: a consultation to open cases from («Создать кейс»), "blank" for a case
- * without one, null when no form is open. `resultCaseId`: a case whose form opens at its
- * result (dropped on «Результат» of the board without one). `asked`: a case asked for
- * from another block of the card (a visa of the questionnaire granted in it), each ask a
- * new number: it unfolds and comes into view like one picked in the list. */
+/** `onCreate` opens the window of a new case: empty («+ Новый кейс», whose button is
+ * `addRef`) or filled in from the case it repeats («Подать повторно»). `resultCaseId`: a
+ * case whose window opens at its result (dropped on «Результат» of the board without one).
+ * `asked`: a case asked for from elsewhere (a visa of the questionnaire granted in it, a
+ * case just created), each ask a new number: it unfolds and comes into view like one picked
+ * in the list. */
 export function Cases({
   card,
-  creating,
-  onCreating,
+  onCreate,
+  addRef,
   resultCaseId = null,
   asked = null,
 }: {
   card: ContactCard;
-  creating: Consultation | "blank" | null;
-  onCreating: (value: Consultation | "blank" | null) => void;
+  onCreate: (previous?: VisaCase) => void;
+  addRef?: Ref<HTMLButtonElement>;
   resultCaseId?: string | null;
   asked?: { id: string; times: number } | null;
 }) {
   const { t } = useTranslation();
-  const ref = useRef<HTMLElement>(null);
   const cases = card.cases ?? [];
-  // «Подать повторно»: a new case filled in from the one it repeats.
-  const [repeating, setRepeating] = useState<VisaCase | null>(null);
   const numbers = useMemo(() => new Map(cases.map((c) => [c.id, c.number])), [cases]);
   // Two cases or more: a list of them at the top, and a case with a result folded, so that
   // a payment does not go into the case above the one meant (pilot fix 9).
@@ -187,43 +187,15 @@ export function Cases({
     if (asked !== null) pick(asked.id);
   }, [asked]);
 
-  useEffect(() => {
-    if (creating !== null || repeating !== null) {
-      // With «reduce motion» set on the device the page jumps instead of gliding.
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      ref.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-    }
-  }, [creating, repeating]);
-
   return (
-    <section className="card" ref={ref}>
+    <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("cases.title")}</h2>
-        {creating === null && repeating === null && (
-          <button type="button" className="btn btn-sm" onClick={() => onCreating("blank")}>
-            {t("cases.add")}
-          </button>
-        )}
+        <button ref={addRef} type="button" className="btn btn-sm" onClick={() => onCreate()}>
+          {t("cases.add")}
+        </button>
       </div>
-      {creating !== null && (
-        <CaseCreateForm
-          key={creating === "blank" ? "blank" : creating.id}
-          card={card}
-          consultation={creating === "blank" ? undefined : creating}
-          onDone={() => onCreating(null)}
-        />
-      )}
-      {repeating !== null && creating === null && (
-        <CaseCreateForm
-          key={`repeat-${repeating.id}`}
-          card={card}
-          previous={repeating}
-          onDone={() => setRepeating(null)}
-        />
-      )}
-      {cases.length === 0 && creating === null && (
-        <p className="muted small">{t("cases.empty")}</p>
-      )}
+      {cases.length === 0 && <p className="muted small">{t("cases.empty")}</p>}
       {several && (
         <CaseList cases={cases} onPick={pick} />
       )}
@@ -236,10 +208,7 @@ export function Cases({
             picked={picked?.id === c.id ? picked.times : 0}
             askResult={c.id === resultCaseId}
             previousNumber={c.previous_case_id ? numbers.get(c.previous_case_id) : undefined}
-            onFileAgain={() => {
-              onCreating(null);
-              setRepeating(c);
-            }}
+            onFileAgain={() => onCreate(c)}
           />
         ))}
       </div>
@@ -288,7 +257,7 @@ function CasePanel({
   foldable: boolean;
   // Above zero: the case was picked in the list of cases, each pick a new number.
   picked: number;
-  // Open the form at the result: the case was dropped on «Результат» of the board.
+  // Open the case's window at the result: it was dropped on «Результат» of the board.
   askResult: boolean;
   // The number of the case this one was filed again after.
   previousNumber?: number;
@@ -300,20 +269,22 @@ function CasePanel({
   const bodyId = useId();
   const ref = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
   // Folded once, when the card opens: a result entered now does not fold the case away.
   const [open, setOpen] = useState(() => !foldable || c.outcome === null || askResult);
-  const [editing, setEditing] = useState(false);
+  // The case's window: at its first field («Изменить»), or at the result, which the stage
+  // «Результат» needs (CRM audit 2026-11-18). It grows out of the pressed button; `opener`
+  // is for a press on another page.
+  const [editing, setEditing] = useState<{ atResult: boolean; opener?: HTMLElement | null } | null>(
+    null,
+  );
   const [deleteError, setDeleteError] = useState<unknown>(null);
-  // «Результат» needs the result (CRM audit 2026-11-18): asking for that stage opens
-  // the form at the result instead; each ask brings the form to it again.
-  const [resultAsked, setResultAsked] = useState(0);
-  const askForResult = () => {
-    setOpen(true);
-    setEditing(true);
-    setResultAsked((n) => n + 1);
-  };
   useEffect(() => {
-    if (askResult) askForResult();
+    if (!askResult) return;
+    // From the board: the case comes into view, and the window out of its «Изменить».
+    setOpen(true);
+    ref.current?.scrollIntoView({ block: "start" });
+    setEditing({ atResult: true, opener: editRef.current });
   }, [askResult]);
   // Picked in the list: unfolded, brought to the top of the screen, and the focus on its
   // heading, so the keyboard goes on from the case.
@@ -339,24 +310,28 @@ function CasePanel({
         <div className="case-name">
           {/* «№9 · Испания · Туризм»: which case this is, before anything is entered in it. */}
           <h3 className="h3 case-title" ref={headingRef} tabIndex={-1}>
-            {[caseName(c), purpose?.name].filter(Boolean).join(" · ")}
+            {[caseName(c), purpose?.name].filter(Boolean).join(" · ")}
           </h3>
           <CaseChip stage={c.stage} outcome={c.outcome} />
         </div>
         <div className="head-actions">
-          {open && !editing && (
-            <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+          {open && (
+            <button
+              ref={editRef}
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setEditing({ atResult: false })}
+            >
               {t("reference.edit")}
             </button>
           )}
-          {open && !editing && c.outcome !== null && (
+          {open && c.outcome !== null && (
             <button type="button" className="btn btn-sm" onClick={onFileAgain}>
               {t("cases.fileAgain")}
             </button>
           )}
-          {open && !editing && <DeleteCase visaCase={c} onError={setDeleteError} />}
-          {/* Not while the case's form is open: folding would drop what is typed in it. */}
-          {foldable && !editing && (
+          {open && <DeleteCase visaCase={c} onError={setDeleteError} />}
+          {foldable && (
             <button
               type="button"
               className="btn btn-sm"
@@ -373,38 +348,40 @@ function CasePanel({
         {open && (
           <CaseBody
             visaCase={c}
-            editing={editing}
-            onFormDone={() => {
-              setEditing(false);
-              setResultAsked(0);
-            }}
-            resultAsked={resultAsked}
-            askForResult={askForResult}
+            askForResult={() => setEditing({ atResult: true })}
             deleteError={deleteError}
             previousNumber={previousNumber}
           />
         )}
       </div>
+      {editing && (
+        <CaseEditForm
+          visaCase={c}
+          atResult={editing.atResult}
+          opener={editing.opener}
+          returnFocus={() => headingRef.current}
+          onClose={() => {
+            // From the board: the case above has loaded since and pushed this one down, and its
+            // «+ Платёж» would be the one on the screen.
+            if (editing.opener) ref.current?.scrollIntoView({ block: "start" });
+            setEditing(null);
+          }}
+        />
+      )}
     </article>
   );
 }
 
-/** The unfolded case: the stage, its details or its form, and its blocks. Not drawn while
- * the case is folded, so a folded case asks the API for nothing. */
+/** The unfolded case: the stage, its details and its blocks. Not drawn while the case is
+ * folded, so a folded case asks the API for nothing. */
 function CaseBody({
   visaCase: c,
-  editing,
-  onFormDone,
-  resultAsked,
   askForResult,
   deleteError,
   previousNumber,
 }: {
   visaCase: VisaCase;
-  // The case's form is open instead of its details («Изменить» in the head).
-  editing: boolean;
-  onFormDone: () => void;
-  resultAsked: number;
+  // Opens the case's window at the result.
   askForResult: () => void;
   deleteError: unknown;
   previousNumber?: number;
@@ -474,42 +451,32 @@ function CaseBody({
       </ol>
       {moveTo.isError && <ErrorAlert error={moveTo.error} />}
 
-      {editing ? (
-        <CaseEditForm
-          visaCase={c}
-          resultAsked={resultAsked}
-          onDone={onFormDone}
-        />
-      ) : (
-        <>
-          <Row label={t("cases.purpose")}>{purpose?.name}</Row>
-          <Row label={t("cases.where")}>
-            {[center && name.city(center), name.country(countryById.get(c.submission_country_id))]
-              .filter(Boolean)
-              .join(", ")}
-          </Row>
-          <Row label={t("cases.registrar")}>
-            {[registrar?.name, c.hall && t(`dict.hall.${c.hall}`)].filter(Boolean).join(" · ")}
-          </Row>
-          <Row label={t("cases.submissionOn")}>{date(c.submission_on)}</Row>
-          {(c.questionnaire_due_on || c.questionnaire_received_on) && (
-            <Row label={t("cases.questionnaire")}>
-              {c.questionnaire_received_on
-                ? t("cases.questionnaireReceived", { date: date(c.questionnaire_received_on) })
-                : t("cases.questionnaireDue", { date: date(c.questionnaire_due_on) })}
-            </Row>
-          )}
-          {packageCheck && c.documents_due_on && (
-            <Row label={t("cases.documents")}>
-              {t("cases.documentsDue", { date: date(c.documents_due_on) })}
-            </Row>
-          )}
-          <Appointment visaCase={c} />
-          {c.outcome && <Result visaCase={c} />}
-          <Group visaCase={c} />
-          <CaseAccess visaCase={c} />
-        </>
+      <Row label={t("cases.purpose")}>{purpose?.name}</Row>
+      <Row label={t("cases.where")}>
+        {[center && name.city(center), name.country(countryById.get(c.submission_country_id))]
+          .filter(Boolean)
+          .join(", ")}
+      </Row>
+      <Row label={t("cases.registrar")}>
+        {[registrar?.name, c.hall && t(`dict.hall.${c.hall}`)].filter(Boolean).join(" · ")}
+      </Row>
+      <Row label={t("cases.submissionOn")}>{date(c.submission_on)}</Row>
+      {(c.questionnaire_due_on || c.questionnaire_received_on) && (
+        <Row label={t("cases.questionnaire")}>
+          {c.questionnaire_received_on
+            ? t("cases.questionnaireReceived", { date: date(c.questionnaire_received_on) })
+            : t("cases.questionnaireDue", { date: date(c.questionnaire_due_on) })}
+        </Row>
       )}
+      {packageCheck && c.documents_due_on && (
+        <Row label={t("cases.documents")}>
+          {t("cases.documentsDue", { date: date(c.documents_due_on) })}
+        </Row>
+      )}
+      <Appointment visaCase={c} />
+      {c.outcome && <Result visaCase={c} />}
+      <Group visaCase={c} />
+      <CaseAccess visaCase={c} />
       {packageCheck && <CasePackage visaCase={c} />}
       <CaseBookings visaCase={c} />
       {finances && <CaseFinance visaCase={c} />}
@@ -886,6 +853,8 @@ function PlaceFields({
         label={t("cases.city")}
         error={errors.at("visa_center_id")}
         hint={
+          // Not before the directions come: until then nobody knows there is none.
+          rules.data &&
           place.destination &&
           centers.length === 0 && (
             <>
@@ -1012,17 +981,27 @@ function familyOf(card: ContactCard, previous?: VisaCase): Person[] {
 /** An applicant's case in work, in the API's 409 `case_in_work`. */
 type CaseInWork = { contact_id: string; full_name: string; number: number; destination_id: string };
 
-function CaseCreateForm({
-  card,
-  consultation,
-  previous,
-  onDone,
-}: {
-  card: ContactCard;
+/** What a new case is opened from; nothing of it for «+ Новый кейс». */
+export type NewCase = {
   consultation?: Consultation;
   // Filing again: where and how the previous case went, and its family.
   previous?: VisaCase;
-  onDone: () => void;
+  // The button the window grows out of when it was not pressed on this page (the board).
+  opener?: HTMLElement | null;
+};
+
+/** The window of a new case. `onClose` gets the cases it created, one per applicant. */
+export function CaseCreateForm({
+  card,
+  consultation,
+  previous,
+  opener,
+  returnFocus,
+  onClose,
+}: NewCase & {
+  card: ContactCard;
+  returnFocus: () => HTMLElement | null;
+  onClose: (created: VisaCase[]) => void;
 }) {
   const { t } = useTranslation();
   const name = useLocalName();
@@ -1090,6 +1069,11 @@ function CaseCreateForm({
         })),
       ],
     });
+  // While she is asked about a second case the server is not at work: the window must not
+  // say it is slow.
+  const [asking, setAsking] = useState(false);
+  // She left the window of a silent server: its late answer asks her nothing on the page.
+  const left = useLeft();
   const create = useMutation({
     // An applicant with a case in work is asked about first: a second case is most often
     // a duplicate (pilot fix 8). Null when the specialist decided not to create it.
@@ -1098,6 +1082,7 @@ function CaseCreateForm({
         return await send("");
       } catch (error) {
         if (!(error instanceof ApiError) || error.code !== "case_in_work") throw error;
+        if (left.current) return null;
         const inWork = (error.data.cases ?? []) as CaseInWork[];
         const message = [
           ...inWork.map((c) =>
@@ -1109,16 +1094,17 @@ function CaseCreateForm({
           ),
           t("cases.createAnother"),
         ].join(" ");
+        setAsking(true);
+        // After a «no» it stays on until the next press: the form is hers again at once.
         if (!(await confirm({ message, action: t("cases.createAnyway") }))) return null;
+        setAsking(false);
         return await send("?allow_case_in_work=true");
       }
     },
-    onSuccess: (created) => {
-      if (created === null) return;
-      void refresh();
-      onDone();
-    },
+    // Waited for: the window closes over the card with the new case on it.
+    onSuccess: (created) => (created === null ? undefined : refresh()),
   });
+  const busy = create.isPending && !asking;
   const errors = useFieldErrors(create.error, { codes: PLACE_CODES, fields: PLACE_FIELDS });
 
   const change = (key: number, patch: Partial<NewApplicant>) =>
@@ -1133,21 +1119,41 @@ function CaseCreateForm({
     });
 
   return (
-    <form
-      ref={errors.form}
-      className="form-card consultation-form"
-      onSubmit={(e: FormEvent) => {
+    <FormDialog
+      wide
+      title={
+        previous
+          ? t("cases.fileAgainTitle", { number: previous.number })
+          : t(consultation ? "cases.createFromConsultation" : "cases.newTitle")
+      }
+      formRef={errors.form}
+      onSubmit={(e) => {
         e.preventDefault();
         // One press opens the cases once: a second submit while the first is on its way
         // would open them twice (pilot fix 1).
-        if (!create.isPending) create.mutate();
+        if (create.isPending) return;
+        setAsking(false);
+        create.mutate();
       }}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      // Rows and people added by a button; a typed name and a tick are seen by the window.
+      dirty={added.length > 0 || found.length > 0}
+      busy={busy}
+      // Not when she decided against a second case: the window stays with what is chosen.
+      done={create.isSuccess && create.data !== null}
+      opener={opener}
+      returnFocus={returnFocus}
+      onClose={() => onClose(create.data ?? [])}
+      actions={
+        <button
+          type="submit"
+          className="btn btn-p"
+          disabled={busy || count === 0 || !place.destination || !place.submission}
+        >
+          {t("cases.create", { count })}
+        </button>
+      }
     >
-      <h3 className="h3">
-        {previous
-          ? t("cases.fileAgainTitle", { number: previous.number })
-          : t(consultation ? "cases.createFromConsultation" : "cases.newTitle")}
-      </h3>
       <PlaceFields place={place} onChange={setPlace} suggested={suggested} errors={errors} />
       <fieldset className="module-block">
         <legend>{t("cases.applicants")}</legend>
@@ -1222,46 +1228,39 @@ function CaseCreateForm({
         </div>
         {consultation && <p className="muted small">{t("cases.applicantsNotTheVisitor")}</p>}
       </fieldset>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button
-          type="submit"
-          className="btn btn-sm btn-p"
-          disabled={create.isPending || count === 0 || !place.destination || !place.submission}
-        >
-          {t("cases.create", { count })}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
+/** The case's window; its heading says which case the change goes to (pilot fix 9). */
 function CaseEditForm({
   visaCase: c,
-  resultAsked,
-  onDone,
+  atResult,
+  opener,
+  returnFocus,
+  onClose,
 }: {
   visaCase: VisaCase;
-  // Above zero: the specialist asked for «Результат», which needs the result first.
-  resultAsked: number;
-  onDone: () => void;
+  // The specialist asked for the stage «Результат», which needs the result first.
+  atResult: boolean;
+  opener?: HTMLElement | null;
+  returnFocus: () => HTMLElement | null;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const refresh = useRefreshCards();
   const putCase = usePutCase();
   const caseName = useCaseName();
-  const titleId = useId();
   const resultRef = useRef<HTMLFieldSetElement>(null);
   const outcomeRef = useRef<HTMLSelectElement>(null);
+  const whyId = useId();
+  // After the window has opened and put the focus on its first field.
   useEffect(() => {
-    if (resultAsked === 0) return;
+    if (!atResult) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     resultRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
     outcomeRef.current?.focus({ preventScroll: true });
-  }, [resultAsked]);
+  }, [atResult]);
   const [place, setPlace] = useState<Place>({
     destination: c.destination_id,
     submission: c.submission_country_id,
@@ -1333,25 +1332,31 @@ function CaseEditForm({
     onSuccess: (saved) => {
       putCase(saved);
       void refresh();
-      onDone();
     },
   });
   const errors = useFieldErrors(save.error, { codes: PLACE_CODES, fields: CASE_FIELDS });
 
   return (
-    <form
-      ref={errors.form}
-      className="form-card"
-      aria-labelledby={titleId}
-      onSubmit={(e: FormEvent) => {
+    <FormDialog
+      wide
+      title={t("caseBlocks.caseEdit", { case: caseName(c) })}
+      formRef={errors.form}
+      onSubmit={(e) => {
         e.preventDefault();
         save.mutate();
       }}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      opener={opener}
+      returnFocus={returnFocus}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
     >
-      {/* Which case the change goes to (pilot fix 9). */}
-      <h4 className="form-title" id={titleId}>
-        {t("caseBlocks.caseEdit", { case: caseName(c) })}
-      </h4>
       <PlaceFields place={place} onChange={setPlace} errors={errors} />
       <fieldset className="module-block">
         <legend>{t("queues.numberAndEmail")}</legend>
@@ -1456,8 +1461,8 @@ function CaseEditForm({
       )}
       <fieldset className="module-block" ref={resultRef}>
         <legend>{t("cases.result")}</legend>
-        {resultAsked > 0 && !outcome && (
-          <p className="alert alert-warn" role="status">
+        {atResult && !outcome && (
+          <p id={whyId} className="alert alert-warn">
             {t("cases.resultNeedsOutcome")}
           </p>
         )}
@@ -1466,6 +1471,8 @@ function CaseEditForm({
             {(control) => (
               <select
                 {...control}
+                // The window opens with the focus here: the reader hears why.
+                aria-describedby={atResult && !outcome ? whyId : undefined}
                 ref={outcomeRef}
                 value={outcome}
                 onChange={(e) => setOutcome(e.target.value as Outcome | "")}
@@ -1594,15 +1601,6 @@ function CaseEditForm({
           </p>
         </div>
       )}
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

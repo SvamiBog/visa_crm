@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { errorCode } from "../../api";
 import type { VisaCase } from "../../contacts";
@@ -22,6 +22,19 @@ export function Row({ label, children }: { label: string; children: ReactNode })
       <span>{children || "—"}</span>
     </div>
   );
+}
+
+/** True once the form's window has gone. She may leave it while the server is silent, and the
+ * answer still comes. */
+export function useLeft(): RefObject<boolean> {
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
+  return left;
 }
 
 /** Today in the browser's calendar, as an ISO date for date inputs. */
@@ -50,5 +63,6 @@ export function useCaseName(): (c: VisaCase) => string {
   const countries = useCountries();
   const countryById = useMemo(() => byId(countries.data), [countries.data]);
   return (c) =>
-    `${t("cases.number", { number: c.number })} · ${name.country(countryById.get(c.destination_id))}`;
+    // A line never begins with the dot.
+    `${t("cases.number", { number: c.number })} · ${name.country(countryById.get(c.destination_id))}`;
 }

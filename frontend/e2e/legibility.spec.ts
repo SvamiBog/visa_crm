@@ -167,7 +167,7 @@ for (const lang of ["ru", "en"] as const) {
   test(`small grey text keeps ${MIN_CONTRAST}:1 in every theme (${lang})`, async ({ page }) => {
     await signIn(page, lang, 1280);
     // A card with a Telegram username shows «Написать в Telegram».
-    const found = await page.request.post("/api/contacts/search", { data: {} });
+    const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
     const chat = ((await found.json()).items as { id: string; telegram: string | null }[]).find(
       (c) => c.telegram && /^[A-Za-z0-9_]{5,32}$/.test(c.telegram),
     );

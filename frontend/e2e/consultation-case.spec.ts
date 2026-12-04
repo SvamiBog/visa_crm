@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // A case opened from someone else's consultation (pilot fixes 2 and 8, docs/decisions.md
 // → «Пилот: правки визовика (2026-11-19)», T2): the daughter came, the case is her
@@ -39,6 +40,22 @@ async function newContact(page: Page, lastName: string, firstName: string): Prom
   });
   expect(response.ok(), await response.text()).toBe(true);
   return ((await response.json()) as { id: string }).id;
+}
+
+async function openCase(
+  page: Page,
+  contactId: string,
+  destinationId: string,
+  family: { last_name: string; first_name: string; label: string }[] = [],
+) {
+  const response = await page.request.post(`/api/contacts/${contactId}/cases`, {
+    data: {
+      destination_id: destinationId,
+      submission_country_id: await countryId(page, "BY"),
+      applicants: [{ contact_id: contactId }, ...family],
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
 }
 
 async function consult(page: Page, contactId: string, destinations: string[] = []) {
@@ -110,22 +127,29 @@ for (const lang of ["ru", "en"] as const) {
       await expect(back).toBeVisible();
 
       // A second case for him is asked about first; «Отмена» creates nothing.
-      await page.getByRole("button", { name: t("cases.add"), exact: true }).click();
-      const form = page.locator("form").filter({
-        has: page.getByRole("heading", { name: t("cases.newTitle"), exact: true }),
-      });
+      await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
+      const form = page.getByRole("dialog", { name: t("cases.newTitle"), exact: true });
       // Without a consultation the visa country is empty, never a default one.
       const country = form.getByLabel(t("cases.country"), { exact: true });
       await expect(country).toHaveValue("");
       await country.selectOption(await countryId(page, "ES"));
-      await form.getByRole("button", { name: t("cases.create", { count: 1 }) }).click();
-      const ask = page.getByRole("dialog");
+      const create = form.getByRole("button", { name: t("cases.create", { count: 1 }) });
+      await create.click();
+      // The question stands over the window, which waits for the answer.
+      const ask = page.locator("dialog.confirm");
       await expect(ask).toContainText(t("cases.createAnother"));
       await expect(ask).toContainText(fatherName);
       await ask.getByRole("button", { name: t("common.cancel"), exact: true }).click();
       await expect(ask).toHaveCount(0);
       await expect(form).toBeVisible();
+      await expect(country, "what was chosen stays").not.toHaveValue("");
+      await expect(create).toBeFocused();
       await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+      await page
+        .getByRole("dialog", { name: t("formDialog.discardQuestion"), exact: true })
+        .getByRole("button", { name: t("formDialog.discard"), exact: true })
+        .click();
+      await expect(form).toHaveCount(0);
       await expect(page.locator("article.case-panel")).toHaveCount(1);
 
       await back.click();
@@ -153,7 +177,60 @@ for (const lang of ["ru", "en"] as const) {
       ).toHaveCount(1);
     });
 
-    test("the form from a consultation takes its country and says who applies", async ({
+    test("the question about a second case may be thought over", async ({ page }) => {
+      const tag = `${lang}${Date.now()}`;
+      const spain = await countryId(page, "ES");
+      const contact = await newContact(page, "Второй", `Муж${tag}`);
+      // Filed as a family both times: the board's test drags the cards of single cases, and
+      // looks for them by the client's name.
+      const wife = { last_name: "Вторая", first_name: `Жена${tag}`, label: "жена" };
+      await openCase(page, contact, spain, [wife]);
+      await page.goto(`/app/clients/${contact}?tab=cases`);
+      await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
+      const form = page.getByRole("dialog", { name: t("cases.newTitle"), exact: true });
+      await form.getByLabel(t("cases.country"), { exact: true }).selectOption(spain);
+      await form.getByRole("checkbox", { name: `Вторая Жена${tag}`, exact: true }).check();
+      await form.getByRole("button", { name: t("cases.create", { count: 2 }), exact: true }).click();
+      const ask = page.locator("dialog.confirm");
+      await expect(ask).toContainText(t("cases.createAnother"));
+      // Longer than the window waits for a silent server (SLOW_MS of FormDialog): here it is
+      // the server that waits, for her answer.
+      await page.waitForTimeout(10_500);
+      await expect(page.getByText(t("formDialog.slow"), { exact: true })).toHaveCount(0);
+      await ask.getByRole("button", { name: t("cases.createAnyway"), exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await expect(page.locator("article.case-panel")).toHaveCount(2);
+    });
+
+    test("a window left while the server was silent asks nothing later", async ({ page }) => {
+      const tag = `${lang}${Date.now()}`;
+      const spain = await countryId(page, "ES");
+      const contact = await newContact(page, "Поздний", `Ответ${tag}`);
+      await openCase(page, contact, spain);
+      await page.goto(`/app/clients/${contact}?tab=cases`);
+      let letGo: () => void = () => {};
+      const held = new Promise<void>((resolve) => (letGo = resolve));
+      await page.route("**/api/contacts/*/cases*", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.fallback();
+      });
+      await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
+      const form = page.getByRole("dialog", { name: t("cases.newTitle"), exact: true });
+      await form.getByLabel(t("cases.country"), { exact: true }).selectOption(spain);
+      await form.getByRole("button", { name: t("cases.create", { count: 1 }), exact: true }).click();
+      await expect(form.getByRole("status")).toHaveText(t("formDialog.slow"), { timeout: 15_000 });
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: t("formDialog.leave"), exact: true }).click();
+      await expect(form).toHaveCount(0);
+      const answered = page.waitForResponse((r) => r.status() === 409);
+      letGo();
+      await (await answered).finished();
+      await page.waitForTimeout(300);
+      await expect(page.locator("dialog.confirm")).toHaveCount(0);
+      await expect(page.locator("article.case-panel")).toHaveCount(1);
+    });
+
+    test("a case from a consultation: the window over «Клиент», then the new case", async ({
       page,
     }) => {
       const tag = `${lang}${Date.now()}`;
@@ -161,16 +238,68 @@ for (const lang of ["ru", "en"] as const) {
       const visitor = await newContact(page, "Визит", `Тест${tag}`);
       await consult(page, visitor, [france]);
       await page.goto(`/app/clients/${visitor}`);
-      await page
+      const open = page
         .locator("ul.consultations")
-        .getByRole("button", { name: t("cases.createFromHere"), exact: true })
-        .click();
-      const form = page.locator("form").filter({
-        has: page.getByRole("heading", { name: t("cases.createFromConsultation"), exact: true }),
+        .getByRole("button", { name: t("cases.createFromHere"), exact: true });
+      const form = page.getByRole("dialog", {
+        name: t("cases.createFromConsultation"),
+        exact: true,
       });
+      const client = page.getByRole("tab", { name: t("cardTabs.client"), exact: true });
+      await openForm(open);
+      // «Клиент» stays under the window, and «Отмена» goes back to it.
       await expect(form.getByLabel(t("cases.country"), { exact: true })).toHaveValue(france);
       await expect(form).toContainText(t("cases.applicantsNotTheVisitor"));
+      await expect(client).toHaveAttribute("aria-selected", "true");
       await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/app/clients/${visitor}$`));
+      await expect(open).toBeFocused();
+
+      // Created, «Кейсы» show the new case with the focus on its heading.
+      await openForm(open);
+      const created = page.waitForResponse(
+        (r) => r.url().endsWith(`/api/contacts/${visitor}/cases`) && r.status() === 201,
+      );
+      await form.getByRole("button", { name: t("cases.create", { count: 1 }), exact: true }).click();
+      const [made] = (await (await created).json()) as Case[];
+      await expect(form).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/app/clients/${visitor}\\?tab=cases$`));
+      const heading = page.getByRole("heading", {
+        level: 3,
+        name: t("cases.number", { number: made.number }),
+      });
+      await expect(heading).toBeFocused();
+      await expect(heading).toBeInViewport();
+    });
+
+    test("a case from a consultation for someone else only: «Клиент» stays, with the link", async ({
+      page,
+    }) => {
+      const tag = `${lang}${Date.now()}`;
+      const poland = await countryId(page, "PL");
+      const visitor = await newContact(page, "Визит", `Дочь${tag}`);
+      await consult(page, visitor, [poland]);
+      await page.goto(`/app/clients/${visitor}`);
+      const consultations = page.locator("ul.consultations");
+      await openForm(
+        consultations.getByRole("button", { name: t("cases.createFromHere"), exact: true }),
+      );
+      const form = page.getByRole("dialog", {
+        name: t("cases.createFromConsultation"),
+        exact: true,
+      });
+      await form.getByRole("checkbox", { name: `Визит Дочь${tag}`, exact: true }).uncheck();
+      await form.getByRole("button", { name: t("cases.addApplicant"), exact: true }).click();
+      await form.getByLabel(t("contacts.lastName"), { exact: true }).fill("Визит");
+      await form.getByLabel(t("contacts.firstName"), { exact: true }).fill(`Отец${tag}`);
+      await form.getByRole("button", { name: t("cases.create", { count: 1 }), exact: true }).click();
+      await expect(form).toHaveCount(0);
+      const link = consultations.getByRole("link", { name: `Визит Отец${tag}`, exact: true });
+      await expect(link).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/app/clients/${visitor}$`));
+      // «Создать кейс» is gone with its case: the keyboard goes on from the card's tab.
+      await expect(page.getByRole("tab", { name: t("cardTabs.client"), exact: true })).toBeFocused();
     });
   });
 }

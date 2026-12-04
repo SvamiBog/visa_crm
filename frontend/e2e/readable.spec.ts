@@ -35,7 +35,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 
 /** The oldest demo card whose Telegram is a username, so it shows «Написать в Telegram». */
 async function chatCard(page: Page): Promise<string> {
-  const found = await page.request.post("/api/contacts/search", { data: {} });
+  const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
   expect(found.ok()).toBe(true);
   for (const { id, telegram } of ((await found.json()).items as Found[]).reverse()) {
     // The rule of telegramUrl in src/contacts.ts.

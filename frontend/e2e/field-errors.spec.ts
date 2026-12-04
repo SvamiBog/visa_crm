@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // A mistake in one field is shown under that field and tied to it (UI audit 2026-11-17):
 // the message sits right under the control, the control is aria-invalid and described
@@ -34,7 +35,7 @@ async function signIn(page: Page): Promise<void> {
 
 /** The demo's own cards, oldest first: not the ones other tests make and delete meanwhile. */
 async function demoCards(page: Page): Promise<Found[]> {
-  const found = await page.request.post("/api/contacts/search", { data: {} });
+  const found = await page.request.post("/api/contacts/search", { data: { query: "demo_" } });
   expect(found.ok()).toBe(true);
   return ((await found.json()).items as Found[]).reverse();
 }
@@ -140,8 +141,10 @@ for (const lang of ["ru", "en"] as const) {
       test("payment: an amount of zero", async ({ page }) => {
         await signIn(page);
         await page.goto(`/app/clients/${await cardWithCase(page)}?tab=cases`);
-        await page.getByRole("button", { name: t("finance.addPayment"), exact: true }).first().click();
-        const form = page.locator("form.finance-form");
+        await openForm(
+          page.getByRole("button", { name: t("finance.addPayment"), exact: true }).first(),
+        );
+        const form = page.locator("dialog.form-dialog");
         const amount = form.getByLabel(t("finance.amount"), { exact: true });
         await amount.fill("0");
         await form.getByRole("button", { name: t("common.save"), exact: true }).click();
@@ -157,7 +160,7 @@ for (const lang of ["ru", "en"] as const) {
         const belarus = countries.find((c) => c.code === "BY")!.id;
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}?tab=cases`);
-        await page.getByRole("button", { name: t("cases.add"), exact: true }).click();
+        await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
         const form = page.locator("form").filter({
           has: page.getByRole("heading", { name: t("cases.newTitle"), exact: true }),
         });

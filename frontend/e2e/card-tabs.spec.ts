@@ -180,23 +180,18 @@ for (const [lang, width] of [
       await expect(page.getByRole("heading", { level: 2, name: t("contacts.timeline") })).toBeHidden();
       await noSideScroll(page);
 
-      // An amount typed in the case in work waits there while other tabs are looked at.
-      const block = page
-        .locator("article.case-panel")
-        .filter({ has: headingOf(page, client.inWork, client.spain) });
-      await block.getByRole("button", { name: t("finance.addPayment"), exact: true }).click();
-      const amount = block.locator("form.finance-form").getByLabel(t("finance.amount"), {
-        exact: true,
-      });
-      await amount.fill("123");
+      // A note typed on «Клиент» waits there while other tabs are looked at.
       await tab(page, "client").click();
       await expect(page).not.toHaveURL(/tab=/);
-      await expect(amount).toBeHidden();
+      const note = page.getByRole("textbox", { name: t("contacts.newNote"), exact: true });
+      await note.fill("123");
+      await tab(page, "cases").click();
+      await expect(note).toBeHidden();
       await tab(page, "documents").click();
       await expect(page).toHaveURL(/\?tab=documents$/);
       await expect(page.getByRole("heading", { name: t("contacts.passport"), exact: true })).toBeVisible();
-      await tab(page, "cases").click();
-      await expect(amount).toHaveValue("123");
+      await tab(page, "client").click();
+      await expect(note).toHaveValue("123");
 
       // After all the switches «← Все клиенты» brings back the list with its filter and search.
       await page.getByRole("link", { name: `← ${t("contacts.backToList")}`, exact: true }).click();
