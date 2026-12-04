@@ -280,7 +280,11 @@ function ContactView({ id }: { id: string }) {
   });
 
   if (card.isPending) return <p className="muted">{t("common.loading")}</p>;
-  if (card.isError) {
+  // A card read before stays when reading it again fails on the way (no connection, the
+  // server restarting): a form open over it keeps what is typed. An answer that it is gone
+  // or no longer hers takes it off the page.
+  const refused = card.error instanceof ApiError && card.error.status < 500;
+  if (card.isError && (!card.data || refused)) {
     return (
       <div className="page">
         <ErrorAlert error={card.error} />
@@ -313,12 +317,12 @@ function ContactView({ id }: { id: string }) {
               {t("contacts.writeTelegram")}
             </a>
           )}
-          {!editing && (
-            <button type="button" className="btn" onClick={() => setEditing(true)}>
-              {t("reference.edit")}
-            </button>
-          )}
-          {card.data.can_delete && !editing && (
+          {/* The buttons stay while the form's window is open over the page: it grows out
+              of «Изменить» and goes back into it (backlog 2.21.1). */}
+          <button type="button" className="btn" onClick={() => setEditing(true)}>
+            {t("reference.edit")}
+          </button>
+          {card.data.can_delete && (
             <button
               type="button"
               className="btn btn-danger"
@@ -337,11 +341,8 @@ function ContactView({ id }: { id: string }) {
         <ContactForm
           contact={contact}
           passport={card.data.questionnaire}
-          onCancel={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            void refresh();
-          }}
+          onSaved={refresh}
+          onClose={() => setEditing(false)}
         />
       )}
 

@@ -159,9 +159,8 @@ for (const [lang, width] of [
         .locator(".page-header")
         .getByRole("button", { name: t("reference.edit"), exact: true })
         .click();
-      const form = page
-        .locator("form")
-        .filter({ has: page.getByRole("heading", { name: t("contacts.editTitle") }) });
+      // The edit form opens in a window over the card (backlog 2.21.1).
+      const form = page.getByRole("dialog", { name: t("contacts.editTitle"), exact: true });
       await form.getByLabel(t("contacts.phone"), { exact: true }).fill(phone);
       await form.getByRole("button", { name: t("common.save"), exact: true }).click();
       await warned(form);

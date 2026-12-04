@@ -147,7 +147,10 @@ for (const lang of ["ru", "en"] as const) {
       test(`${screen.name}: no field zooms the page`, async ({ page }) => {
         await logIn(page);
         await screen.open(page);
-        await expect(page.locator(".page input, .page select").first()).toBeVisible();
+        // A client's details open in a window over the card (backlog 2.21.1).
+        await expect(
+          page.locator(".page input:visible, .page select:visible, dialog[open] input").first(),
+        ).toBeVisible();
         expect(await smallFields(page)).toEqual([]);
         expect(await fingerFields(page)).toEqual([]);
       });

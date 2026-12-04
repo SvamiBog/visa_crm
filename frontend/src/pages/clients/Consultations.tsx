@@ -6,6 +6,7 @@ import { apiGet, apiPatch, apiPost, apiPut, errorCode } from "../../api";
 import { PURPOSE_KINDS } from "../../checklists";
 import type { Disclosure } from "../../components/Disclosure";
 import { Field, invalidProps, RowError, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import {
   DECISIONS,
   VISA_KINDS,
@@ -185,21 +186,21 @@ export function Consultations({
     <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("contacts.consultations")}</h2>
-        {editing === null && (
-          <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
-            {t("contacts.addConsultation")}
-          </button>
-        )}
+        {/* It stays while the form's window is open: the window grows out of it and goes
+            back into it (backlog 2.21.1). */}
+        <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
+          {t("contacts.addConsultation")}
+        </button>
       </div>
       {editing !== null && (
         <ConsultationForm
           key={editing === "new" ? "new" : editing.id}
           card={card}
           consultation={editing === "new" ? undefined : editing}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
       )}
-      {card.consultations.length === 0 && editing === null && (
+      {card.consultations.length === 0 && (
         <p className="muted small">{t("contacts.noConsultations")}</p>
       )}
       <ul className="plain-list consultations">
@@ -353,21 +354,25 @@ export function useMoneySettings() {
   });
 }
 
+/** A new consultation or changes to one, in a window over the card (backlog 2.21.1). */
 function ConsultationForm({
   card,
   consultation,
-  onDone,
+  onClose,
 }: {
   card: ContactCard;
   consultation?: Consultation;
-  onDone: () => void;
+  /** The window has closed: saved or not. */
+  onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const money = useMoneySettings();
   const [draft, setDraft] = useState(() =>
     consultationDraft(consultation, card.contact.lead_channel_id ?? ""),
   );
+  // A country taken off the list types nothing, yet it changes the form.
+  const [start] = useState(draft);
 
   const save = useMutation({
     mutationFn: () => {
@@ -377,10 +382,10 @@ function ConsultationForm({
         : apiPost<Consultation>(`/contacts/${card.contact.id}/consultations`, body);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: contactKey(card.contact.id) });
       // «Связаться о решении» is a reminder: the card's «Требует внимания» shows it at once.
       void queryClient.invalidateQueries({ queryKey: ["reminders"] });
-      onDone();
+      // Waited for: a form opened again over the old card would bring the old text back.
+      return queryClient.invalidateQueries({ queryKey: contactKey(card.contact.id) });
     },
   });
   const errors = useFieldErrors(save.error, {
@@ -394,18 +399,27 @@ function ConsultationForm({
   };
 
   return (
-    <form ref={errors.form} className="form-card consultation-form" onSubmit={submit}>
-      <ConsultationInputs value={draft} onChange={setDraft} at={errors.at} />
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending}>
+    <FormDialog
+      title={
+        consultation
+          ? t("contacts.consultationTitle", { date: formatDate(consultation.held_on, i18n.language) })
+          : t("contacts.newConsultationTitle")
+      }
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      dirty={draft !== start}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
           {t("common.save")}
         </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+      }
+    >
+      <ConsultationInputs value={draft} onChange={setDraft} at={errors.at} />
+    </FormDialog>
   );
 }
 
@@ -753,69 +767,68 @@ export function QuestionnaireCard({
     <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("contacts.questionnaire")}</h2>
-        {!editing && (
-          <div className="actions">
-            <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
-              {t("reference.edit")}
-            </button>
-          </div>
-        )}
+        <div className="actions">
+          <button type="button" className="btn btn-sm" onClick={() => setEditing(true)}>
+            {t("reference.edit")}
+          </button>
+        </div>
       </div>
-      {editing ? (
-        <QuestionnaireForm card={card} onDone={() => setEditing(false)} />
-      ) : (
-        <>
-          <AnswerList label={t("contacts.visas")} empty={card.visa_history.length === 0}>
-            {card.visa_history.map((v, i) => (
-              <VisaLine
-                key={v.case_id ?? i}
-                visa={v}
-                country={country(v.country)}
-                onOpenCase={onOpenCase}
-              />
-            ))}
-          </AnswerList>
-          <AnswerList label={t("contacts.refusals")} empty={q.refusals.length === 0}>
-            {q.refusals.map((r, i) => (
-              <li key={i} className="q-item">
-                <div className="q-main">
-                  <strong>{country(r.country)}</strong>
-                  {r.year && <span className="chip st-gray">{r.year}</span>}
-                </div>
-                {r.reason && <div className="q-note">{r.reason}</div>}
-              </li>
-            ))}
-          </AnswerList>
-          <div className="kv">
-            <span className="muted">{t("contacts.relativesAbroad")}</span>
-            <span>{names(q.relatives_abroad) || "—"}</span>
-          </div>
-          {q.deportation ? (
-            <p className="alert alert-error q-deportation">
-              <strong>{t("contacts.deportationYes")}</strong>
-              {q.deportation_note && <span>{q.deportation_note}</span>}
-            </p>
-          ) : (
-            <div className="kv">
-              <span className="muted">{t("contacts.deportation")}</span>
-              <span>{t("contacts.no")}</span>
+      {/* The answers stay under the form's window (backlog 2.21.1). */}
+      {editing && <QuestionnaireForm card={card} onClose={() => setEditing(false)} />}
+      <AnswerList label={t("contacts.visas")} empty={card.visa_history.length === 0}>
+        {card.visa_history.map((v, i) => (
+          <VisaLine
+            key={v.case_id ?? i}
+            visa={v}
+            country={country(v.country)}
+            onOpenCase={onOpenCase}
+          />
+        ))}
+      </AnswerList>
+      <AnswerList label={t("contacts.refusals")} empty={q.refusals.length === 0}>
+        {q.refusals.map((r, i) => (
+          <li key={i} className="q-item">
+            <div className="q-main">
+              <strong>{country(r.country)}</strong>
+              {r.year && <span className="chip st-gray">{r.year}</span>}
             </div>
-          )}
-          <div className="kv">
-            <span className="muted">{t("contacts.humanitarianTrips")}</span>
-            <span>{names(q.humanitarian_trips) || "—"}</span>
-          </div>
-          {q.note && <p className="note-body">{q.note}</p>}
-        </>
+            {r.reason && <div className="q-note">{r.reason}</div>}
+          </li>
+        ))}
+      </AnswerList>
+      <div className="kv">
+        <span className="muted">{t("contacts.relativesAbroad")}</span>
+        <span>{names(q.relatives_abroad) || "—"}</span>
+      </div>
+      {q.deportation ? (
+        <p className="alert alert-error q-deportation">
+          <strong>{t("contacts.deportationYes")}</strong>
+          {q.deportation_note && <span>{q.deportation_note}</span>}
+        </p>
+      ) : (
+        <div className="kv">
+          <span className="muted">{t("contacts.deportation")}</span>
+          <span>{t("contacts.no")}</span>
+        </div>
       )}
+      <div className="kv">
+        <span className="muted">{t("contacts.humanitarianTrips")}</span>
+        <span>{names(q.humanitarian_trips) || "—"}</span>
+      </div>
+      {q.note && <p className="note-body">{q.note}</p>}
     </section>
   );
 }
 
-function QuestionnaireForm({ card, onDone }: { card: ContactCard; onDone: () => void }) {
+/** The questionnaire's answers in a window over the card; the view stays under it
+ * (backlog 2.21.1). */
+function QuestionnaireForm({ card, onClose }: { card: ContactCard; onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [q, setQ] = useState<Questionnaire>(card.questionnaire);
+  // A visa row added or taken away types nothing, yet it changes the answers. Kept from the
+  // opening: the card may be fetched again while the window is open.
+  const [start] = useState(q);
 
   const save = useMutation({
     mutationFn: () =>
@@ -832,10 +845,8 @@ function QuestionnaireForm({ card, onDone }: { card: ContactCard; onDone: () => 
           ...answersBody(q),
         },
       ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: contactKey(card.contact.id) });
-      onDone();
-    },
+    // Waited for: a form opened again over the old card would bring the old answers back.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: contactKey(card.contact.id) }),
     onError: (error) => {
       if (errorCode(error) === "passport_changed")
         void refreshAfterPassportPurge(queryClient, card.contact.id);
@@ -849,18 +860,23 @@ function QuestionnaireForm({ card, onDone }: { card: ContactCard; onDone: () => 
   };
 
   return (
-    <form ref={errors.form} className="form-card" onSubmit={submit}>
-      <AnswersInputs value={q} onChange={setQ} at={errors.at} />
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending}>
+    <FormDialog
+      title={t("contacts.questionnaire")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      dirty={q !== start}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
           {t("common.save")}
         </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+      }
+    >
+      <AnswersInputs value={q} onChange={setQ} at={errors.at} />
+    </FormDialog>
   );
 }
 

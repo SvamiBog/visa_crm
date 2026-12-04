@@ -174,10 +174,9 @@ for (const lang of ["ru", "en"] as const) {
     test("a card: the client's details, the questionnaire, a consultation", async ({ page }) => {
       const id = await oldestCard(page);
       await page.goto(`/app/clients/${id}`);
+      // Each opens in a window over the card (backlog 2.21.1).
       await page.locator(".page-header").getByRole("button", { name: t("reference.edit") }).click();
-      const details = page.locator("form").filter({
-        has: page.getByRole("heading", { name: t("contacts.editTitle"), exact: true }),
-      });
+      const details = page.getByRole("dialog", { name: t("contacts.editTitle"), exact: true });
       await expectNamed(details, [
         t("contacts.messenger"),
         t("contacts.channel"),
@@ -189,9 +188,10 @@ for (const lang of ["ru", "en"] as const) {
         .locator("section.card")
         .filter({ has: page.getByRole("heading", { name: t("contacts.questionnaire"), exact: true }) });
       await questionnaire.getByRole("button", { name: t("reference.edit"), exact: true }).click();
-      await questionnaire.getByRole("button", { name: t("contacts.addVisa"), exact: true }).click();
-      await questionnaire.getByRole("button", { name: t("contacts.addRefusal"), exact: true }).click();
-      await expectNamed(questionnaire.locator("form"), [
+      const answers = page.getByRole("dialog", { name: t("contacts.questionnaire"), exact: true });
+      await answers.getByRole("button", { name: t("contacts.addVisa"), exact: true }).click();
+      await answers.getByRole("button", { name: t("contacts.addRefusal"), exact: true }).click();
+      await expectNamed(answers, [
         t("dict.country"),
         t("contacts.visaPurpose"),
         t("contacts.visaKindLabel"),
@@ -199,10 +199,13 @@ for (const lang of ["ru", "en"] as const) {
 
       await page.goto(`/app/clients/${id}`);
       await page.getByRole("button", { name: t("contacts.addConsultation"), exact: true }).click();
-      await expectNamed(page.locator("form.consultation-form"), [
-        t("contacts.decisionLabel"),
-        t("contacts.channel"),
-      ]);
+      await expectNamed(
+        page.getByRole("dialog", { name: t("contacts.newConsultationTitle"), exact: true }),
+        [
+          t("contacts.decisionLabel"),
+          t("contacts.channel"),
+        ],
+      );
     });
 
     test("a new case: its place and its applicants", async ({ page }) => {

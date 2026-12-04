@@ -25,6 +25,9 @@ export type ConfirmOptions = {
   tone?: "danger" | "neutral";
   /** The button that refuses; «Отмена» unless that reads like the action itself. */
   cancel?: string;
+  /** Aborted when what the question is about has left the page: the question goes too,
+   * refused. */
+  signal?: AbortSignal;
 };
 
 type Ask = (options: ConfirmOptions) => Promise<boolean>;
@@ -42,21 +45,25 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<Request | null>(null);
   const current = useRef<Request | null>(null);
 
-  const ask = useCallback<Ask>(
-    (options) =>
-      new Promise<boolean>((resolve) => {
-        // A second question replaces an open one, which counts as refused.
-        current.current?.resolve(false);
-        current.current = { ...options, resolve };
-        setRequest(current.current);
-      }),
-    [],
-  );
   const answer = useCallback((yes: boolean) => {
     current.current?.resolve(yes);
     current.current = null;
     setRequest(null);
   }, []);
+  const ask = useCallback<Ask>(
+    (options) =>
+      new Promise<boolean>((resolve) => {
+        // A second question replaces an open one, which counts as refused.
+        current.current?.resolve(false);
+        const asked: Request = { ...options, resolve };
+        current.current = asked;
+        setRequest(asked);
+        options.signal?.addEventListener("abort", () => {
+          if (current.current === asked) answer(false);
+        });
+      }),
+    [answer],
+  );
 
   return (
     <ConfirmContext.Provider value={ask}>

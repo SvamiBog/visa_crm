@@ -163,10 +163,9 @@ for (const [lang, width] of [
 
     const editButton = (page: Page) =>
       page.locator(".page-header").getByRole("button", { name: t("reference.edit"), exact: true });
+    // The edit form opens in a window over the card (backlog 2.21.1).
     const editForm = (page: Page) =>
-      page
-        .locator("form")
-        .filter({ has: page.getByRole("heading", { name: t("contacts.editTitle") }) });
+      page.getByRole("dialog", { name: t("contacts.editTitle"), exact: true });
 
     test("after «Remove now» the card shows no passport and «Save» does not bring it back", async ({
       page,

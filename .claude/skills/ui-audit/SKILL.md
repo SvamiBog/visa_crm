@@ -30,6 +30,13 @@ node .claude/skills/ui-audit/audit.cjs --out <scratchpad>/mockup --file docs/pro
 
 The audit sees a screen as it loads. Checkboxes, fields and buttons mostly live in forms and blocks that open on a press: audit each form the change adds or alters with `--open` (the button's, link's or tab's visible name; several `--open` are pressed in order). In Git Bash on Windows put `MSYS_NO_PATHCONV=1` before the command, or `/app/…` turns into a Windows path.
 
+**A form's window.** A form that writes opens in a window over the page (`FormDialog`, `frontend/src/components/FormDialog.tsx`, backlog 2.21.1): «Изменить» in the card's header, the questionnaire, a consultation. `--open` presses its button; with a window open only the window is measured, and the shot is the screen, not the whole page, because the window is fixed to the screen. Check on it:
+
+- at 1280 it stands in the middle, 600px wide (992px for a form with rows of several fields, `.form-dialog-wide`), never taller than the screen less 16px above and below; at 390 it is a sheet from the bottom edge, the whole width, a strip of the page above it, the theme's `--radius` on its top corners;
+- its heading with the cross and its row of buttons stay put while the middle scrolls; the cross is 44px on a touch screen; «Отмена» and the main button are the regular size (not `btn-sm`), 8px apart, the main one first;
+- the shade under it is the theme's `--c-backdrop` in every theme, and the page under it neither moves nor loses its width;
+- the motion itself (growing out of the button, the sheet rising) is not in a still shot: `frontend/e2e/form-dialog.spec.ts` checks it, and a look at the stand shows it.
+
 `--widths 390,1280`, `--themes blue,dark,warm,minimal`, `--lang ru|en` narrow or widen it. Run once with `--lang en` when labels changed: English is longer and breaks rows that fit in Russian. A screen the account cannot open (module off, redirect) is listed under «Не открылись», not silently skipped.
 
 Output in `--out`: `<screen>/<theme>-<width>.png` (whole page), `report.md` (findings by screen) and `report.json`.

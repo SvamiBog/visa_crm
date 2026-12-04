@@ -103,9 +103,9 @@ export function NewClientForm({
     if (
       typed &&
       !(await confirm({
-        message: t("newClient.discardQuestion"),
-        action: t("newClient.discard"),
-        cancel: t("newClient.keepTyping"),
+        message: t("formDialog.discardQuestion"),
+        action: t("formDialog.discard"),
+        cancel: t("formDialog.keepTyping"),
       }))
     ) {
       return;

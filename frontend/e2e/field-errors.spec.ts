@@ -273,7 +273,8 @@ for (const lang of ["ru", "en"] as const) {
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}`);
         await page.getByRole("button", { name: t("contacts.addConsultation"), exact: true }).click();
-        const form = page.locator("form.consultation-form");
+        // The form opens in a window over the card (backlog 2.21.1).
+        const form = page.getByRole("dialog", { name: t("contacts.newConsultationTitle"), exact: true });
         // A cell of the fee's row: the message goes under the row.
         const fee = form.getByLabel(t("dict.amount"), { exact: true });
         await fee.fill("abc");
