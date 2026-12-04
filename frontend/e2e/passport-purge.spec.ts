@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // The passport's data goes a week after the decision (backlog 2.8): two days before,
 // «Требует внимания» in the client's card names the fields that will go, with «Отложить
@@ -182,7 +183,7 @@ for (const [lang, width] of [
       await expect(number).toHaveCount(0);
       await expect(page.getByText(PASSPORT.birth_place, { exact: true })).toHaveCount(0);
 
-      await editButton(page).click();
+      await openForm(editButton(page));
       const form = editForm(page);
       await expect(form.getByLabel(t("contacts.passportNumber"), { exact: true })).toHaveValue("");
       await expect(form.getByLabel(t("contacts.birthPlace"), { exact: true })).toHaveValue("");
@@ -194,7 +195,7 @@ for (const [lang, width] of [
     test("a form opened before the removal says so and does not bring the passport back", async ({
       page,
     }) => {
-      await editButton(page).click();
+      await openForm(editButton(page));
       const form = editForm(page);
       await expect(form.getByLabel(t("contacts.passportNumber"), { exact: true })).toHaveValue(
         PASSPORT.passport_number,
@@ -209,7 +210,7 @@ for (const [lang, width] of [
       // The card behind the form is read again, and the form opened anew is empty and saves.
       await expect(page.getByText(PASSPORT.passport_number, { exact: true })).toHaveCount(0);
       await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
-      await editButton(page).click();
+      await openForm(editButton(page));
       await expect(form.getByLabel(t("contacts.passportNumber"), { exact: true })).toHaveValue("");
       await form.getByRole("button", { name: t("common.save"), exact: true }).click();
       await expect(form).toHaveCount(0);
