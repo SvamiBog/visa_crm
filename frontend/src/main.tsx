@@ -20,7 +20,9 @@ void i18nReady.then(() =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
+        {/* Pages change at once, as before v7: a deferred change would let the new data of
+            useMe (login, logout) reach the old page first. */}
+        <BrowserRouter useTransitions={false}>
           <ConfirmProvider>
             <App />
           </ConfirmProvider>
