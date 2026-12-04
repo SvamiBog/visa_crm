@@ -327,14 +327,14 @@ for (const [lang, width] of [
 
       await cancel.click();
       const question = page.getByRole("dialog");
-      await expect(question).toContainText(t("newClient.discardQuestion"));
-      await question.getByRole("button", { name: t("newClient.keepTyping"), exact: true }).click();
+      await expect(question).toContainText(t("formDialog.discardQuestion"));
+      await question.getByRole("button", { name: t("formDialog.keepTyping"), exact: true }).click();
       await expect(note).toHaveValue("Позвонить в понедельник");
 
       await cancel.click();
       await page
         .getByRole("dialog")
-        .getByRole("button", { name: t("newClient.discard"), exact: true })
+        .getByRole("button", { name: t("formDialog.discard"), exact: true })
         .click();
       await expect(form).toHaveCount(0);
     });

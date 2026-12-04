@@ -159,7 +159,12 @@ function measure(phone) {
   };
   const example = (el, extra) =>
     `«${name(el)}»${block(el) ? " в «" + block(el) + "»" : ""} — ${extra} (${where(el)})`;
-  const all = (selector) => [...document.querySelectorAll(selector)].filter(shown);
+  // With a window open only the window is measured: the page is under it, and a button there
+  // is no neighbour of the window's. Of two (a question over a form) it is the one with the
+  // focus.
+  const windows = [...document.querySelectorAll("dialog:modal")];
+  const top = windows.find((d) => d.contains(document.activeElement)) ?? windows.at(-1);
+  const all = (selector) => [...(top ?? document).querySelectorAll(selector)].filter(shown);
 
   // 1. One kind of control, one size. A field with its label inside (`.field-box`, 54px,
   // 56 on a touch screen; backlog 2.19.4) and a field with no visible label (the search,
@@ -339,7 +344,7 @@ function measure(phone) {
   // 7. Spaces from the 4px scale; 10px only between an icon and its label, and
   // adjustments under 4px are allowed (decisions «Отделка интерфейса»).
   const spaces = new Map();
-  for (const el of all(".page *, .content *")) {
+  for (const el of all(top ? "*" : ".page *, .content *")) {
     const s = getComputedStyle(el);
     const values = [];
     if (s.display.includes("flex") || s.display.includes("grid")) values.push(["gap", s.rowGap], ["gap", s.columnGap]);
@@ -367,6 +372,13 @@ function measure(phone) {
  * shot and goes back, which keeps the emulation.
  */
 async function shootWholePage(page, file, width) {
+  // A form's window (FormDialog, backlog 2.21.1) is fixed to the screen and never taller
+  // than it: on a page-tall viewport it would stand in the middle of nowhere, and a phone's
+  // sheet would leave the screen's bottom. The screen as it is shows it as the person sees it.
+  if (await page.evaluate(() => document.querySelector("dialog:modal") !== null)) {
+    await page.screenshot({ path: file });
+    return;
+  }
   const size = page.viewportSize();
   const height = await page.evaluate(() =>
     Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0),

@@ -53,16 +53,17 @@ const FORMS: Form[] = [
     },
   },
   {
-    // A visa and a refusal added: their fields sit in a grid of two to a row.
+    // A visa and a refusal added: their fields sit in a grid of two to a row. The form
+    // opens in a window over the card (backlog 2.21.1).
     name: "questionnaire",
     open: async (page, t) => {
       await openCard(page);
-      const questionnaire = card(page, t("contacts.questionnaire"));
-      await questionnaire.getByRole("button", { name: t("reference.edit"), exact: true }).click();
-      await questionnaire.getByRole("button", { name: t("contacts.addVisa"), exact: true }).click();
-      await questionnaire
-        .getByRole("button", { name: t("contacts.addRefusal"), exact: true })
+      await card(page, t("contacts.questionnaire"))
+        .getByRole("button", { name: t("reference.edit"), exact: true })
         .click();
+      const form = page.getByRole("dialog", { name: t("contacts.questionnaire"), exact: true });
+      await form.getByRole("button", { name: t("contacts.addVisa"), exact: true }).click();
+      await form.getByRole("button", { name: t("contacts.addRefusal"), exact: true }).click();
     },
   },
   {

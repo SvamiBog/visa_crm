@@ -72,8 +72,9 @@ for (const lang of ["ru", "en"] as const) {
       expect(page.getByRole("heading", { level: 1 })).toHaveText(
         `${card.last_name} ${card.first_name}`,
       );
+    // The edit form opens in a window over the card (backlog 2.21.1).
     const editForm = (page: Page) =>
-      page.locator("form").filter({ has: page.getByRole("heading", { name: t("contacts.editTitle") }) });
+      page.getByRole("dialog", { name: t("contacts.editTitle"), exact: true });
 
     /** On `from`'s edit form, the phone of `to`, «Save», then the «Open card» link of the
      * refusal: the way to another card the specialist meets while editing. */

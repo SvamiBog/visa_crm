@@ -1,0 +1,1975 @@
+<!doctype html>
+<!-- Mockup of backlog 2.21.1 «Окно формы и формы вкладки „Клиент“» (docs/decisions.md
+     «Формы во всплывающих окнах», 02.12.2026). Static HTML on the app's own stylesheet;
+     every client, number and address here is made up.
+     The live demo (section 1) is an iframe built from the templates at the end of the file,
+     so its window and sheet follow the real media queries at 1280 and 390 px. The static
+     states (sections 3–14) are drawn in this page itself: a desktop browser shows them as
+     windows, a phone (or «Страница: Телефон 390 px» above) as sheets. -->
+<html lang="ru" data-ui-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: формы во всплывающих окнах (2.21.1)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style id="form-dialog-css">
+/* NEW: goes to styles.css — the whole block, next to `.confirm`.
+   The form window (backlog 2.21.1, decisions «Формы во всплывающих окнах»): a form that
+   creates or changes a record opens over the page instead of inside its card. The same
+   frame, radius and shadow as `.confirm`. The head (title, close) and the foot (the form's
+   buttons) stay put while the middle scrolls, and the window is never taller than the
+   screen. On a phone it is a sheet from the bottom edge, over the tab bar.
+   Motion is not here: the component plays it with the Web Animations API (the script at
+   the end of this file, `openDialog` / `closeDialog`), because the window grows out of
+   the button that was pressed and only the script knows where that button is. */
+.form-dialog {
+  width: min(600px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  box-shadow: 0 16px 48px var(--c-backdrop);
+  overflow: hidden;
+}
+
+/* «Данные клиента»: its rows of four keep the layout the card gives them at 1280 px —
+   four fields of 220 px and three gaps of 16 px fit inside the padding. */
+.form-dialog-wide {
+  width: min(992px, calc(100vw - 32px));
+}
+
+.form-dialog::backdrop {
+  background: var(--c-backdrop);
+}
+
+.form-dialog[open] {
+  display: flex;
+}
+
+/* The form fills the window, so a press that lands on the dialog itself is a press on the
+   backdrop (as in `.confirm`). */
+.form-dialog > form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+.form-dialog-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* The title and, in a case's form, the case under it. The first line stands level with the
+   close button (36 px, 44 on a touch screen); a long title wraps beside it. */
+.form-dialog-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding-block: 8px;
+}
+
+.form-dialog-title .h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog-title .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The close button: an icon of `Icon.tsx` (a new `close` path, 24×24 outline) named
+   «Закрыть» for a screen reader. Its icon ends on the body's padding line. */
+.form-dialog-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--c-muted);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+
+.form-dialog-close:active:not(:disabled) {
+  background: var(--c-row);
+  color: var(--c-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .form-dialog-close:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .form-dialog-close:hover:not(:disabled) {
+    background: var(--c-row);
+    color: var(--c-text);
+  }
+}
+
+.form-dialog-close:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The middle scrolls; it is laid out as `.form-card` (a column, 16 px between parts). */
+.form-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.form-dialog-body p {
+  margin: 0;
+}
+
+/* The foot: an error that belongs to no field, then the form's buttons (`.form-actions`,
+   «Сохранить» first as in every form). Seen wherever the middle is scrolled. */
+.form-dialog-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--c-border);
+}
+
+/* The page under an open window does not scroll (a phone scrolls the page behind a modal
+   otherwise). `:modal` — only a window opened with showModal(). On a desktop the
+   scrollbar's place is kept, so the page does not shift under the window; not on a phone,
+   where it would leave a strip beside the sheet in a narrow desktop window. */
+html:has(.form-dialog:modal) {
+  overflow: hidden;
+}
+
+@media (min-width: 721px) {
+  html:has(.form-dialog:modal) {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (pointer: coarse) {
+  .form-dialog-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .form-dialog-title {
+    padding-block: 12px;
+  }
+}
+
+/* A narrow phone: the two buttons share the row, as in `.confirm-actions`. */
+@media (max-width: 520px) {
+  .form-dialog-foot .form-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* A phone: a sheet across the whole width from the bottom edge, over the tab bar. A strip
+   of the page stays above it, so it reads as a layer over the page, not a new page. The
+   grip on top only marks the sheet (no swipe in 2.21.1). */
+@media (max-width: 720px) {
+  .form-dialog,
+  .form-dialog-wide {
+    width: 100%;
+    max-height: calc(100dvh - 48px);
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .form-dialog-head {
+    padding: 20px 4px 4px 16px;
+  }
+
+  .form-dialog-head::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-chip);
+    background: var(--c-border-strong);
+  }
+
+  .form-dialog-body {
+    padding: 16px;
+  }
+
+  .form-dialog-foot {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+</style>
+<style>
+/* MOCKUP ONLY, not for styles.css: the page of the mockup, its screens and filmstrips. */
+html {
+  /* The mockup has no .shell; `.content` reads the tab bar's height from it. */
+  --tabbar-h: 0px;
+}
+
+.mk-head p {
+  margin: 4px 0 0;
+}
+
+.mk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  padding: 12px 0;
+  background: var(--c-bg);
+}
+
+.mk-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.mk-group > span {
+  margin-right: 4px;
+}
+
+.mk-bar .btn[aria-pressed="true"],
+.mk-controls .btn[aria-pressed="true"] {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: var(--c-on-primary);
+}
+
+.mk-embedded [data-embed-hide] {
+  display: none;
+}
+
+/* A phone's scrollbar lies over the page; a desktop's would take 15 px of the 390 */
+html.mk-embedded {
+  scrollbar-width: none;
+}
+
+#mk-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.mk-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 32px;
+  border-bottom: 1px dashed var(--c-border-strong);
+}
+
+.mk-section > .h2,
+.mk-section > p {
+  margin: 0;
+}
+
+.mk-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+}
+
+/* The live demo: an iframe of 1280 or 390 px, made smaller only where it does not fit. */
+.mk-stage {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-bg);
+}
+
+.mk-stage > iframe {
+  position: absolute;
+  top: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+
+/* A screen with a window open over the client's card: 720 px high on a desktop, a phone's
+   390 × 844 on a phone. */
+.mk-screen {
+  position: relative;
+  height: 720px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-bg);
+}
+
+.mk-under {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.mk-side {
+  flex: 0 0 232px;
+  background: var(--c-nav);
+}
+
+.mk-under-page {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 28px;
+}
+
+.mk-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--c-backdrop);
+}
+
+.mk-backdrop-top {
+  z-index: 3;
+}
+
+/* A modal window stands over the viewport; here it stands over its screen. */
+.mk-screen > .form-dialog,
+.mk-screen > .confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: auto;
+  max-height: calc(100% - 32px);
+}
+
+.mk-screen > .confirm {
+  z-index: 4;
+}
+
+.mk-focus {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .mk-bar {
+    position: static;
+  }
+
+  .mk-stage,
+  .mk-screen {
+    margin-inline: -16px;
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .mk-screen {
+    height: 844px;
+  }
+
+  .mk-side {
+    display: none;
+  }
+
+  .mk-under-page {
+    padding: 16px;
+  }
+
+  .mk-screen > .form-dialog {
+    margin: auto 0 0;
+    max-height: calc(100% - 48px);
+  }
+}
+
+/* The whole page at a phone's width, in a desktop browser */
+#mk-embed iframe {
+  display: block;
+  width: 392px;
+  height: calc(100dvh - 140px);
+  margin-inline: auto;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-bg);
+}
+
+/* Filmstrips: thumbnails of the motion at given moments */
+.mk-films {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.mk-film-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mk-film-row > p {
+  margin: 0;
+}
+
+.mk-film {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.mk-fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mk-thumb {
+  position: relative;
+  overflow: hidden;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.mk-thumb-desk {
+  width: 224px;
+  height: 126px;
+}
+
+.mk-thumb-phone {
+  width: 78px;
+  height: 169px;
+}
+
+.mk-t {
+  position: absolute;
+  display: block;
+}
+
+.mk-t-side {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  background: var(--c-nav);
+}
+
+.mk-t-card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 2px;
+}
+
+.mk-t-opener {
+  background: var(--c-primary-soft);
+  border: 1px solid var(--c-primary);
+  border-radius: 2px;
+}
+
+.mk-t-tabbar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  background: var(--c-nav);
+}
+
+.mk-t-backdrop {
+  inset: 0;
+  background: var(--c-backdrop);
+}
+
+.mk-t-win {
+  overflow: hidden;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: 3px;
+  box-shadow: 0 4px 12px var(--c-backdrop);
+}
+
+.mk-t-sheet {
+  border-radius: 4px 4px 0 0;
+}
+
+.mk-t-content {
+  position: absolute;
+  inset: 0;
+}
+
+.mk-t-bar,
+.mk-t-line {
+  position: absolute;
+  display: block;
+}
+
+.mk-t-bar {
+  border-radius: 1px;
+  background: var(--c-border-strong);
+}
+
+.mk-t-bar.is-title {
+  background: var(--c-muted);
+}
+
+.mk-t-bar.is-field {
+  background: none;
+  border: 1px solid var(--c-field-border);
+}
+
+.mk-t-bar.is-main {
+  background: var(--c-primary);
+}
+
+.mk-t-bar.is-btn {
+  background: var(--c-btn);
+  border: 1px solid var(--c-btn-border);
+}
+
+.mk-t-line {
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--c-border);
+}
+
+/* Widths of the window, drawn to scale */
+.mk-widths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+}
+
+.mk-scr {
+  position: relative;
+  overflow: hidden;
+  background: var(--c-bg);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.mk-scr-desk {
+  width: min(100%, 640px);
+  aspect-ratio: 1280 / 720;
+}
+
+.mk-scr-phone {
+  width: 160px;
+  aspect-ratio: 390 / 844;
+}
+
+.mk-scr > i {
+  position: absolute;
+}
+
+.mk-scr-nav {
+  display: block;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 18.125%;
+  background: var(--c-nav);
+}
+
+.mk-scr-win {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 8px;
+  border: 2px solid var(--c-primary);
+  border-radius: 4px;
+  font-style: normal;
+  color: var(--c-text);
+  background: color-mix(in srgb, var(--c-surface) 70%, transparent);
+}
+
+.mk-scr-win.is-wide {
+  align-items: flex-start;
+  border-style: dashed;
+  background: none;
+}
+
+.mk-notes ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mk-notes code {
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.mk-table-wrap {
+  overflow-x: auto;
+}
+</style>
+</head>
+<body>
+<main class="content">
+<div class="page">
+  <header class="mk-head">
+    <h1>Формы во всплывающих окнах</h1>
+    <p class="muted">Пункт 2.21.1. Форма, которая создаёт или меняет запись, открывается окном поверх страницы, а не внутри карточки. На компьютере окно вырастает из нажатой кнопки и уходит в неё обратно, на телефоне выезжает шторкой снизу. Все клиенты, номера и адреса здесь выдуманы.</p>
+  </header>
+
+  <div class="mk-bar" role="toolbar" aria-label="Вид макета">
+    <div class="mk-group" data-set="theme" data-embed-hide>
+      <span class="muted">Тема</span>
+      <button class="btn btn-sm" type="button" data-value="blue" aria-pressed="true">Синяя</button>
+      <button class="btn btn-sm" type="button" data-value="dark" aria-pressed="false">Тёмная</button>
+      <button class="btn btn-sm" type="button" data-value="warm" aria-pressed="false">Тёплая</button>
+      <button class="btn btn-sm" type="button" data-value="minimal" aria-pressed="false">Минимал</button>
+    </div>
+    <div class="mk-group" data-set="page" data-embed-hide>
+      <span class="muted">Страница</span>
+      <button class="btn btn-sm" type="button" data-value="window" aria-pressed="true">Как у окна браузера</button>
+      <button class="btn btn-sm" type="button" data-value="phone" aria-pressed="false">Телефон 390 px</button>
+    </div>
+  </div>
+
+  <div id="mk-embed" hidden></div>
+
+  <div id="mk-body">
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s1">
+    <h2 class="h2" id="s1">1. Живая демонстрация</h2>
+    <p class="muted">Нажмите «Изменить» в шапке, «Изменить» у анкеты, «+ Консультация» или «Изменить» у консультации. Кнопка остаётся на странице, окно вырастает из неё и уходит в неё же. На ширине 390 вместо окна шторка снизу, она закрывает и нижнюю панель. Введите что-нибудь и закройте окно: появится вопрос. «Сохранить» секунду ждёт ответа сервера, потом окно закрывается.</p>
+    <div class="mk-controls mk-demo-controls">
+      <div class="mk-group" data-set="width">
+        <span class="muted">Ширина</span>
+        <button class="btn btn-sm" type="button" data-value="1280" aria-pressed="true">1280</button>
+        <button class="btn btn-sm" type="button" data-value="390" aria-pressed="false">390</button>
+      </div>
+      <div class="mk-group" data-set="motion">
+        <span class="muted">Движение</span>
+        <button class="btn btn-sm" type="button" data-value="full" aria-pressed="true">Обычное</button>
+        <button class="btn btn-sm" type="button" data-value="reduce" aria-pressed="false">Уменьшить движение</button>
+      </div>
+      <div class="mk-group" data-set="speed">
+        <span class="muted">Скорость</span>
+        <button class="btn btn-sm" type="button" data-value="normal" aria-pressed="true">×1</button>
+        <button class="btn btn-sm" type="button" data-value="slow" aria-pressed="false">Замедлить ×5</button>
+      </div>
+      <div class="mk-group" data-set="content">
+        <span class="muted">Содержимое при росте</span>
+        <button class="btn btn-sm" type="button" data-value="early" aria-pressed="true">С 40 % пути</button>
+        <button class="btn btn-sm" type="button" data-value="with" aria-pressed="false">Вместе с рамкой</button>
+        <button class="btn btn-sm" type="button" data-value="late" aria-pressed="false">После рамки</button>
+      </div>
+      <div class="mk-group" data-set="sheet">
+        <span class="muted">Закрытие шторки</span>
+        <button class="btn btn-sm" type="button" data-value="instant" aria-pressed="false">А: сразу</button>
+        <button class="btn btn-sm" type="button" data-value="slide" aria-pressed="true">Б: вниз за 0,2 с</button>
+      </div>
+      <button class="btn btn-sm" type="button" id="demo-no-opener">Открыть консультацию не из кнопки</button>
+    </div>
+    <p class="small muted" id="demo-size"></p>
+    <div class="mk-stage" id="demo-stage">
+      <iframe id="demo-frame" title="Демонстрация: карточка клиента и окна форм"></iframe>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s2">
+    <h2 class="h2" id="s2">2. Как движется окно</h2>
+    <p class="muted">Кадры того же движения, что в демонстрации. Двигаются только сдвиг, масштаб и прозрачность. Затемнение проявляется за 240 мс.</p>
+    <div class="mk-films">
+      <div class="mk-film-row">
+        <p><strong>Компьютер, открытие: окно растёт из «+ Консультация», 300 мс.</strong> <span class="muted">Рамка непрозрачна к 35 % времени. Содержимое проявляется с 40 % времени, когда рамка выросла уже на 92 %, поэтому буквы не сплющены. Предлагаю так.</span></p>
+        <div class="mk-film" data-film="grow-early"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>Для сравнения: содержимое вместе с рамкой.</strong> <span class="muted">Пока рамка растёт, текст внутри сжат по высоте сильнее, чем по ширине: кнопка 130 × 36, окно 600 × 640.</span></p>
+        <div class="mk-film" data-film="grow-with"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>Для сравнения: содержимое после рамки, с 70 % времени.</strong> <span class="muted">Сначала вырастает пустая рамка, потом в ней проявляются поля.</span></p>
+        <div class="mk-film" data-film="grow-late"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>Компьютер, закрытие: те же кадры обратно, 210 мс.</strong> <span class="muted">Содержимое гаснет первым, пока рамка почти не изменилась, потом рамка уходит в кнопку.</span></p>
+        <div class="mk-film" data-film="shrink"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>Телефон, открытие: шторка снизу, 320 мс</strong> <span class="muted">(кривая шторки «Ещё»).</span></p>
+        <div class="mk-film" data-film="sheet-in"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>Телефон, закрытие. Вариант А: сразу, как меню «Ещё».</strong></p>
+        <div class="mk-film" data-film="sheet-out-instant"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>Телефон, закрытие. Вариант Б: уезжает вниз за 0,2 с.</strong></p>
+        <div class="mk-film" data-film="sheet-out-slide"></div>
+      </div>
+      <div class="mk-film-row">
+        <p><strong>«Уменьшить движение» и форма, открытая не кнопкой этой страницы</strong> <span class="muted">(или кнопки уже нет): окно и шторка не двигаются, только проявляются за 200 мс и гаснут за 150 мс.</span></p>
+        <div class="mk-film" data-film="reduced"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s3">
+    <h2 class="h2" id="s3">3. Короткая форма: новая консультация</h2>
+    <p class="muted">Состояние: окно открыто кнопкой «+ Консультация». Обычное окно, 600 px. Заголовок и крестик сверху, «Сохранить» и «Отмена» внизу. На экране высотой 720 px окно упирается в край и прокручивается внутри; на телефоне это шторка, над ней видна полоса страницы.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s3-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s3-title" tabindex="-1">Новая консультация</h2><!-- key: contacts.newConsultationTitle (new) -->
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть"><!-- key: formDialog.close (new) -->
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-consult-new"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button><!-- key: common.save -->
+              <button type="button" class="btn">Отмена</button><!-- key: common.cancel -->
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s4">
+    <h2 class="h2" id="s4">4. Консультация: правка</h2>
+    <p class="muted">Состояние: окно открыто кнопкой «Изменить» у консультации. Заголовок называет консультацию датой, поля заполнены, оплата отмечена.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s4-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s4-title" tabindex="-1">Консультация 12 нояб. 2026 г.</h2><!-- key: contacts.consultationTitle (new): «Консультация {{date}}» -->
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-consult-edit"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s5">
+    <h2 class="h2" id="s5">5. Самая длинная форма: «Данные клиента»</h2>
+    <p class="muted">Состояние: окно открыто кнопкой «Изменить» в шапке карточки. Широкое окно, 992 px: ряды по четыре поля стоят так же, как сейчас в карточке на 1280. Паспорт, согласие и договор ниже, до них прокручивается середина окна.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog form-dialog-wide" open aria-labelledby="s5-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s5-title" tabindex="-1">Данные клиента</h2><!-- key: contacts.editTitle (exists) -->
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-contact"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s6">
+    <h2 class="h2" id="s6">6. «Данные клиента» прокручены до паспорта</h2>
+    <p class="muted">Состояние: середина прокручена, заголовок с крестиком и кнопки остались на месте. Окно не выше экрана: 720 px на компьютере, 844 px на телефоне.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog form-dialog-wide" open aria-labelledby="s6-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s6-title" tabindex="-1">Данные клиента</h2>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-contact" data-scroll-to=".h3"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s7">
+    <h2 class="h2" id="s7">7. Форма с добавляемыми строками: анкета</h2>
+    <p class="muted">Состояние: окно открыто кнопкой «Изменить» у анкеты. Обычное окно. Визы и отказы добавляются кнопками «+ Виза» и «+ Отказ» прямо в окне, «Убрать» стоит под строкой. Ответы анкеты остаются в карточке под затемнением.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s7-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s7-title" tabindex="-1">Анкета</h2><!-- key: contacts.questionnaire (exists, the block's own title) -->
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-questionnaire"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s8">
+    <h2 class="h2" id="s8">8. Ошибка у поля</h2>
+    <p class="muted">Состояние: сервер не принял телефон. Рамка и подпись красные, текст ошибки под полем, фокус переходит на поле. Окно открыто, введённое на месте.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog form-dialog-wide" open aria-labelledby="s8-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s8-title" tabindex="-1">Данные клиента</h2>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-contact" data-variant="phone-error" data-scroll-into-view="[data-field=phone]"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s9">
+    <h2 class="h2" id="s9">9. Общая ошибка над кнопками</h2>
+    <p class="muted">Состояние: ошибка, которая не относится к полю (нет связи с сервером). Она стоит в закреплённом низу над кнопками, её видно, где бы ни была прокрутка.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s9-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s9-title" tabindex="-1">Новая консультация</h2>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-consult-new"></div>
+          <div class="form-dialog-foot">
+            <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div><!-- key: errors.network (exists) -->
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s10">
+    <h2 class="h2" id="s10">10. «Сохранить» ждёт ответа</h2>
+    <p class="muted">Состояние: нажали «Сохранить», сервер ещё не ответил. Окно не закрывается: «Сохранить», «Отмена» и крестик неактивны, Escape и нажатие мимо окна ничего не делают. Пришёл ответ — окно уходит в кнопку, а карточка под ним уже обновлена.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s10-title">
+        <form onsubmit="return false" novalidate aria-busy="true">
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s10-title" tabindex="-1">Консультация 12 нояб. 2026 г.</h2>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть" disabled>
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-consult-edit"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p" disabled>Сохранить</button>
+              <button type="button" class="btn" disabled>Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s11">
+    <h2 class="h2" id="s11">11. Вопрос перед закрытием</h2>
+    <p class="muted">Состояние: в форме что-то изменили и закрывают её (крестик, «Отмена», Escape или нажатие мимо окна). Поверх окна встаёт привычное окно вопроса, фокус на «Вернуться к форме», чтобы случайный Enter ничего не стёр. Если форму не меняли, она закрывается сразу, без вопроса.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s11-title" inert>
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s11-title" tabindex="-1">Консультация 12 нояб. 2026 г.</h2>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-consult-edit"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button>
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+      <div class="mk-backdrop mk-backdrop-top" aria-hidden="true"></div>
+      <!-- The existing window of components/ConfirmDialog.tsx, unchanged -->
+      <dialog class="confirm" open aria-labelledby="s11-q">
+        <div class="confirm-body">
+          <p id="s11-q" class="confirm-text">Закрыть форму? Изменения не сохранятся.</p><!-- key: formDialog.discardQuestion (moved from newClient.discardQuestion; «Введённое» became «Изменения» to fit the edit forms) -->
+          <div class="confirm-actions">
+            <button type="button" class="btn mk-focus">Вернуться к форме</button><!-- key: formDialog.keepTyping (moved from newClient.keepTyping) -->
+            <button type="button" class="btn btn-danger">Закрыть без сохранения</button><!-- key: formDialog.discard (moved from newClient.discard) -->
+          </div>
+        </div>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s12">
+    <h2 class="h2" id="s12">12. Ширина окна</h2>
+    <p class="muted">Два размера окна. Окно стоит посередине экрана, а не посередине страницы справа от меню. На телефоне любое окно становится шторкой во всю ширину.</p>
+    <div class="mk-widths" aria-hidden="true">
+      <div class="mk-scr mk-scr-desk">
+        <i class="mk-scr-nav"></i>
+        <i class="mk-scr-win is-wide small" style="left:11.25%;width:77.5%;top:4.4%;height:91.1%">Широкое · 992 px · «Данные клиента»</i>
+        <i class="mk-scr-win small" style="left:26.56%;width:46.88%;top:12%;height:84%">Обычное · 600 px · консультация, анкета</i>
+      </div>
+      <div class="mk-scr mk-scr-phone">
+        <i class="mk-scr-win small" style="left:0;width:100%;top:5.7%;height:94.3%;border-radius:4px 4px 0 0">Шторка · вся ширина</i>
+      </div>
+    </div>
+    <div class="mk-table-wrap">
+      <table class="tbl">
+        <thead><tr><th>Форма</th><th>Окно</th><th>Как ложатся поля на 1280</th><th>На телефоне</th></tr></thead>
+        <tbody>
+          <tr><td>Данные клиента</td><td>Широкое, 992 px</td><td>Фамилия, имя и отчество в ряд; телефон, Telegram и мессенджер по четыре места в ряду; паспорт по четыре поля в ряду (4 + 4 + 2); согласие и договор в ряд. Так же, как сейчас в карточке.</td><td>Шторка, поля в один столбец</td></tr>
+          <tr><td>Консультация</td><td>Обычное, 600 px</td><td>По два поля в ряд: дата и заявители, решение и «Связаться о решении», канал и поездка. Страны, оплата и вводные во всю ширину.</td><td>Шторка, один столбец</td></tr>
+          <tr><td>Анкета</td><td>Обычное, 600 px</td><td>В строке визы страна, цель и тип визы во всю ширину, даты в ряд. В строке отказа страна и год в ряд, причина ниже. Близкие и гуманитарные поездки друг под другом.</td><td>Шторка, один столбец</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s13">
+    <h2 class="h2" id="s13">13. Плашка кейса (для следующих форм)</h2>
+    <p class="muted">Только вид, сами формы кейса переходят в окна в пунктах 2.21.2–2.21.5. Форма внутри кейса называет его плашкой под заголовком, чтобы было видно, в какой кейс идёт платёж.</p>
+    <div class="mk-screen">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s13-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s13-title" tabindex="-1">Новый платёж</h2><!-- key: finance.newPaymentTitle (new, in 2.21.x) -->
+              <span class="chip st-gray">Кейс №9 · Испания</span><!-- key: formDialog.caseBadge (new, in 2.21.x): «Кейс №{{number}} · {{country}}» -->
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body">
+            <div class="form-grid">
+              <div class="field"><div class="field-box"><label for="p-amount">Сумма</label><input id="p-amount" inputmode="decimal" placeholder=" " value="250,00"></div></div>
+              <div class="field"><div class="field-box"><label for="p-currency">Валюта</label><select id="p-currency"><option>BYN</option><option selected>EUR</option><option>USD</option></select></div></div>
+              <div class="field"><div class="field-box"><label for="p-rate">Курс, BYN за единицу</label><input id="p-rate" inputmode="decimal" placeholder=" " value="3,4512" aria-describedby="p-rate-hint"></div><div class="field-notes"><small id="p-rate-hint" class="muted small">Это последний курс Нацбанка на сайте, его можно исправить.</small></div></div>
+              <div class="field"><div class="field-box"><label for="p-date">Дата платежа</label><input id="p-date" type="date" value="2026-12-02"></div></div>
+            </div>
+            <label class="checkbox"><input type="checkbox" checked>Оплачено официально (облагается налогом)</label>
+            <div class="field"><div class="field-box"><label for="p-note">Комментарий</label><input id="p-note" placeholder=" "></div></div>
+          </div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Добавить</button><!-- key: the payment form's own verb, as now -->
+              <button type="button" class="btn">Отмена</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section" aria-labelledby="s14">
+    <h2 class="h2" id="s14">14. Английский интерфейс: длинные подписи</h2>
+    <p class="muted">Состояние: та же новая консультация по-английски. Подписи длиннее, но в обычном окне два поля в ряд по 270 px, и все помещаются; на телефоне поле во всю ширину. Подпись, которая всё же не влезет, обрежется многоточием (правило Field), длинный заголовок перенесётся, крестик останется справа.</p>
+    <div class="mk-screen" lang="en">
+      <div class="mk-under" inert aria-hidden="true"><div class="mk-side"></div><div class="page mk-under-page" data-fill="t-card"></div></div>
+      <div class="mk-backdrop" aria-hidden="true"></div>
+      <dialog class="form-dialog" open aria-labelledby="s14-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="s14-title" tabindex="-1">New consultation</h2><!-- key: contacts.newConsultationTitle (en) -->
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Close"><!-- key: formDialog.close (en) -->
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+            </button>
+          </div>
+          <div class="form-dialog-body" data-fill="t-consult-en"></div>
+          <div class="form-dialog-foot">
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Save</button>
+              <button type="button" class="btn">Cancel</button>
+            </div>
+          </div>
+        </form>
+      </dialog>
+    </div>
+  </section>
+
+  <!-- ================================================================== -->
+  <section class="mk-section mk-notes" aria-labelledby="s15">
+    <h2 class="h2" id="s15">15. Что уходит в код</h2>
+    <ul>
+      <li>Классы окна — блок <code>form-dialog-css</code> в начале файла: <code>.form-dialog</code>, <code>.form-dialog-wide</code>, <code>::backdrop</code>, <code>.form-dialog-head</code>, <code>.form-dialog-title</code>, <code>.form-dialog-close</code>, <code>.form-dialog-body</code>, <code>.form-dialog-foot</code>, ручка шторки (<code>.form-dialog-head::before</code>) и запрет прокрутки страницы под окном. Только переменные темы.</li>
+      <li>Иконка крестика — новый путь <code>close</code> в <code>Icon.tsx</code>: <code>M6 6l12 12M18 6 6 18</code>, контур 24 × 24, класс <code>.icon</code>.</li>
+      <li>Поля — та же разметка <code>Field</code>: 54 px, на сенсорном экране 56 px и 16 px. Формы <code>ContactForm</code>, <code>ConsultationForm</code> и <code>QuestionnaireForm</code> переезжают из <code>card form-card</code> в окно; правило <code>.consultation-form</code> (отступ формы над списком) больше не нужно.</li>
+      <li>Движение: компьютер — <code>translate(центр кнопки − центр окна) scale(ширина кнопки / ширина окна, высота кнопки / высота окна)</code> → <code>none</code>, 300 мс, <code>--ease-out</code>; прозрачность рамки 0 → 1 к 35 % времени; содержимое (<code>form</code>) 0 до 40 % времени, 1 к концу. Закрытие — те же кадры обратно, 210 мс. Затемнение 240 мс. Телефон — <code>translateY(100%)</code> → <code>none</code>, 320 мс, <code>--ease-drawer</code>. «Уменьшить движение» и форма не из кнопки — только прозрачность, 200 мс. Код — функции <code>openDialog</code> и <code>closeDialog</code> в конце файла.</li>
+      <li>Escape ловить на <code>keydown</code> и спрашивать про несохранённое: событие <code>cancel</code> Chrome может пропустить при втором Escape подряд. Нажатие мимо окна считать только если и нажали, и отпустили на затемнении: выделение текста в поле, отпущенное снаружи, окно не закрывает.</li>
+      <li>Фокус: на компьютере — в первое поле, на телефоне — на заголовок окна (клавиатура не выскакивает сама). После закрытия фокус возвращается на кнопку, которая открыла окно.</li>
+      <li>Ключи локалей: новые <code>contacts.newConsultationTitle</code> («Новая консультация» / “New consultation”), <code>contacts.consultationTitle</code> («Консультация {{date}}» / “Consultation {{date}}”), <code>formDialog.close</code> («Закрыть» / “Close”); переезжают с теми же словами <code>newClient.discardQuestion</code>, <code>newClient.discard</code>, <code>newClient.keepTyping</code> → <code>formDialog.*</code>. Заголовки «Данные клиента» (<code>contacts.editTitle</code>) и «Анкета» (<code>contacts.questionnaire</code>) уже есть.</li>
+    </ul>
+  </section>
+  </div>
+</div>
+</main>
+
+<!-- ======================= Templates (cloned by the script) ======================= -->
+
+<!-- The client's card under the window: «Клиент» tab, as in clients-card-tabs.html -->
+<template id="t-card">
+  <a href="#" class="small">← Все клиенты</a>
+  <header class="page-header">
+    <div class="contact-head">
+      <span class="avatar" aria-hidden="true">МК</span>
+      <div>
+        <h1>Ковалёва Марина Игоревна</h1>
+        <div class="muted">KAVALIOVA MARYNA · как в паспорте</div>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn btn-telegram" href="#">Написать в Telegram</a>
+      <button type="button" class="btn" data-open="contact">Изменить</button>
+      <button type="button" class="btn btn-danger" data-open="delete">Удалить карточку</button>
+    </div>
+  </header>
+  <div class="tabs tabs-scroll" role="tablist" aria-label="Разделы карточки">
+    <button type="button" role="tab" class="tab active" aria-selected="true">Клиент</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1">Кейсы<span class="tab-count">2</span></button>
+    <button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1">Паспорт и документы</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1">Поездки 90/180</button>
+    <button type="button" role="tab" class="tab" aria-selected="false" tabindex="-1">Сейф</button>
+  </div>
+  <div class="card-grid">
+    <div class="column">
+      <section class="card">
+        <h2 class="h2">Контакт</h2>
+        <div class="kv"><span class="muted">Телефон</span><span>+375 29 000-12-34</span></div>
+        <div class="kv"><span class="muted">Telegram</span><span>@marina_demo</span></div>
+        <div class="kv"><span class="muted">Email</span><span>marina.demo@example.com</span></div>
+        <div class="kv"><span class="muted">Канал прихода</span><span>Instagram</span></div>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <h2 class="h2">Анкета</h2>
+          <div class="actions"><button type="button" class="btn btn-sm" data-open="questionnaire">Изменить</button></div>
+        </div>
+        <div class="q-section">
+          <h3 class="h3">Визы за 5 лет</h3>
+          <ul class="q-list">
+            <li class="q-item">
+              <div class="q-main"><strong>Франция</strong> <span class="chip st-gray">Шенген</span> <span class="chip st-gray">Туризм</span> <a href="#" class="q-case">Кейс №9</a></div>
+              <div class="q-meta">до 20 авг. 2027 г. <span class="chip st-green">действует</span></div>
+            </li>
+            <li class="q-item">
+              <div class="q-main"><strong>Италия</strong> <span class="chip st-gray">Шенген</span> <span class="chip st-gray">Гости (родственники, друзья)</span></div>
+              <div class="q-meta">10 июн. 2025 г. – 10 июл. 2025 г. <span class="chip st-gray">истекла</span></div>
+            </li>
+            <li class="q-item">
+              <div class="q-main"><strong>Польша</strong> <span class="chip st-gray">Шенген</span> <span class="chip st-gray">Туризм</span></div>
+              <div class="q-meta">1 мая 2023 г. – 1 мая 2024 г. <span class="chip st-gray">истекла</span></div>
+            </li>
+          </ul>
+        </div>
+        <div class="q-section">
+          <h3 class="h3">Отказы</h3>
+          <ul class="q-list">
+            <li class="q-item">
+              <div class="q-main"><strong>Франция</strong> <span class="chip st-gray">2024</span></div>
+              <div class="q-note">Не подтверждена цель поездки</div>
+            </li>
+          </ul>
+        </div>
+        <div class="kv"><span class="muted">Близкие за границей</span><span>Германия, Литва</span></div>
+        <div class="kv"><span class="muted">Депортация</span><span>нет</span></div>
+        <div class="kv"><span class="muted">Гуманитарные поездки</span><span>—</span></div>
+      </section>
+    </div>
+    <div class="column">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="h2">Консультации</h2>
+          <button type="button" class="btn btn-sm" data-open="consultNew">+ Консультация</button>
+        </div>
+        <ul class="plain-list consultations">
+          <li>
+            <div>
+              <strong>12 нояб. 2026 г.</strong> <span class="chip st-green">Да</span>
+              <div class="muted small">заявителей: 1 · Испания · поездка 15 янв. 2027 г. · Оплата консультации: 60,00 BYN · оплачено</div>
+              <p class="note-body">Хочет в Испанию на зимние праздники, едет одна.</p>
+            </div>
+            <div class="actions"><button type="button" class="btn btn-sm" data-open="consultEdit">Изменить</button></div>
+          </li>
+          <li>
+            <div>
+              <strong>3 окт. 2026 г.</strong> <span class="chip st-green">Да</span>
+              <div class="muted small">заявителей: 1 · Франция · Оплата консультации: 60,00 BYN · оплачено</div>
+            </div>
+            <div class="actions"><button type="button" class="btn btn-sm">Изменить</button></div>
+          </li>
+        </ul>
+      </section>
+      <section class="card timeline">
+        <h2 class="h2">Лента заметок</h2>
+        <ol class="notes">
+          <li>
+            <div class="muted small">25 нояб. 2026 г., 14:10</div>
+            <p class="note-body">Справку с работы пришлёт до пятницы. Бронь отеля в Барселоне на 15–22 января.</p>
+          </li>
+        </ol>
+      </section>
+    </div>
+  </div>
+</template>
+
+<!-- A new consultation: ConsultationInputs without `more` (pages/clients/Consultations.tsx) -->
+<template id="t-consult-new">
+  <div class="form-grid">
+    <div class="field"><div class="field-box"><label for="cn-held">Дата консультации</label><input id="cn-held" type="date" required value="2026-12-02"></div></div>
+    <div class="field"><div class="field-box"><label for="cn-app">Количество заявителей</label><input id="cn-app" type="number" min="1" max="30" required placeholder=" " value="1"></div></div>
+    <div class="field"><div class="field-box"><label for="cn-dec">Решение по визе</label><select id="cn-dec"><option value="">не решено</option><option>Да</option><option>Нет</option><option>Думает</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="cn-fu">Связаться о решении</label><input id="cn-fu" type="date" aria-describedby="cn-fu-hint"></div><div class="field-notes"><small id="cn-fu-hint" class="muted small">Когда клиент обещал дать ответ. В этот день CRM напомнит узнать его решение.</small></div></div>
+    <div class="field"><div class="field-box"><label for="cn-ch">Канал прихода</label><select id="cn-ch"><option value=""></option><option selected>Instagram</option><option>Рекомендация</option><option>Сайт</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="cn-trip">Когда планирует поездку</label><input id="cn-trip" type="date"></div></div>
+  </div>
+  <div class="field" data-picker><div class="field-box"><label for="cn-dest">Куда планирует поездку</label><select id="cn-dest"><option value="">+ Добавить страну</option><option>Испания</option><option>Италия</option><option>Франция</option><option>Польша</option><option>Германия</option></select></div></div>
+  <fieldset class="module-block">
+    <legend>Оплата консультации</legend>
+    <div class="row-editor">
+      <input aria-label="Сумма" inputmode="decimal" placeholder="Сумма">
+      <select class="select-narrow" aria-label="Валюта"><option>BYN</option><option>EUR</option><option>USD</option></select>
+      <label class="checkbox"><input type="checkbox" disabled>оплачено</label>
+    </div>
+    <p class="muted small">Оплата консультации засчитывается в стоимость, когда бы клиент ни пришёл в работу.</p>
+  </fieldset>
+  <div class="field"><div class="field-box"><label for="cn-notes">Вводные</label><textarea id="cn-notes" rows="3" maxlength="5000" placeholder=" "></textarea></div></div>
+</template>
+
+<!-- The same consultation, filled: the first row of the card's list -->
+<template id="t-consult-edit">
+  <div class="form-grid">
+    <div class="field"><div class="field-box"><label for="ce-held">Дата консультации</label><input id="ce-held" type="date" required value="2026-11-12"></div></div>
+    <div class="field"><div class="field-box"><label for="ce-app">Количество заявителей</label><input id="ce-app" type="number" min="1" max="30" required placeholder=" " value="1"></div></div>
+    <div class="field"><div class="field-box"><label for="ce-dec">Решение по визе</label><select id="ce-dec"><option value="">не решено</option><option selected>Да</option><option>Нет</option><option>Думает</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="ce-fu">Связаться о решении</label><input id="ce-fu" type="date" aria-describedby="ce-fu-hint"></div><div class="field-notes"><small id="ce-fu-hint" class="muted small">Когда клиент обещал дать ответ. В этот день CRM напомнит узнать его решение.</small></div></div>
+    <div class="field"><div class="field-box"><label for="ce-ch">Канал прихода</label><select id="ce-ch"><option value=""></option><option selected>Instagram</option><option>Рекомендация</option><option>Сайт</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="ce-trip">Когда планирует поездку</label><input id="ce-trip" type="date" value="2027-01-15"></div></div>
+  </div>
+  <div class="field" data-picker><div class="field-box"><label for="ce-dest">Куда планирует поездку</label><select id="ce-dest"><option value="">+ Добавить страну</option><option>Италия</option><option>Франция</option><option>Польша</option><option>Германия</option></select></div><div class="field-notes"><div class="chips"><span class="chip st-gray chip-removable">Испания<button type="button" aria-label="Убрать Испания">×</button></span></div></div></div>
+  <fieldset class="module-block">
+    <legend>Оплата консультации</legend>
+    <div class="row-editor">
+      <input aria-label="Сумма" inputmode="decimal" placeholder="Сумма" value="60,00">
+      <select class="select-narrow" aria-label="Валюта"><option selected>BYN</option><option>EUR</option><option>USD</option></select>
+      <label class="checkbox"><input type="checkbox" checked>оплачено</label>
+      <input type="date" aria-label="Дата оплаты" value="2026-11-12">
+    </div>
+    <p class="muted small">Оплата консультации засчитывается в стоимость, когда бы клиент ни пришёл в работу.</p>
+  </fieldset>
+  <div class="field"><div class="field-box"><label for="ce-notes">Вводные</label><textarea id="ce-notes" rows="3" maxlength="5000" placeholder=" ">Хочет в Испанию на зимние праздники, едет одна.</textarea></div></div>
+</template>
+
+<!-- A new consultation in English: the labels of en.json -->
+<template id="t-consult-en">
+  <div class="form-grid">
+    <div class="field"><div class="field-box"><label for="cx-held">Consultation date</label><input id="cx-held" type="date" required value="2026-12-02"></div></div>
+    <div class="field"><div class="field-box"><label for="cx-app">Number of applicants</label><input id="cx-app" type="number" min="1" max="30" required placeholder=" " value="1"></div></div>
+    <div class="field"><div class="field-box"><label for="cx-dec">Visa decision</label><select id="cx-dec"><option value="">not decided</option><option>Yes</option><option>No</option><option>Thinking</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="cx-fu">Ask about the decision</label><input id="cx-fu" type="date" aria-describedby="cx-fu-hint"></div><div class="field-notes"><small id="cx-fu-hint" class="muted small">When the client promised to answer. On that day the CRM will remind you to ask for the decision.</small></div></div>
+    <div class="field"><div class="field-box"><label for="cx-ch">Lead channel</label><select id="cx-ch"><option value=""></option><option selected>Instagram</option><option>Referral</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="cx-trip">When they plan to travel</label><input id="cx-trip" type="date"></div></div>
+  </div>
+  <div class="field" data-picker><div class="field-box"><label for="cx-dest">Where they plan to go</label><select id="cx-dest"><option value="">+ Add country</option><option>Spain</option><option>Italy</option><option>France</option></select></div></div>
+  <fieldset class="module-block">
+    <legend>Consultation fee</legend>
+    <div class="row-editor">
+      <input aria-label="Amount" inputmode="decimal" placeholder="Amount">
+      <select class="select-narrow" aria-label="Currency"><option>BYN</option><option>EUR</option><option>USD</option></select>
+      <label class="checkbox"><input type="checkbox" disabled>paid</label>
+    </div>
+    <p class="muted small">The consultation fee counts towards the price whenever the client comes back.</p>
+  </fieldset>
+  <div class="field"><div class="field-box"><label for="cx-notes">Details</label><textarea id="cx-notes" rows="3" maxlength="5000" placeholder=" "></textarea></div></div>
+</template>
+
+<!-- «Данные клиента»: ContactInputs, PassportInputs, PaperworkInputs (pages/clients/ContactForm.tsx) -->
+<template id="t-contact">
+  <div class="form-grid">
+    <div class="field"><div class="field-box"><label for="ct-last">Фамилия</label><input id="ct-last" placeholder=" " maxlength="100" value="Ковалёва" aria-describedby="ct-last-hint"></div><div class="field-notes"><small id="ct-last-hint" class="muted small">Достаточно фамилии или имени.</small></div></div>
+    <div class="field"><div class="field-box"><label for="ct-first">Имя</label><input id="ct-first" placeholder=" " maxlength="100" value="Марина"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-middle">Отчество</label><input id="ct-middle" placeholder=" " maxlength="100" value="Игоревна"></div></div>
+  </div>
+  <div class="form-grid form-grid-4">
+    <div class="field" data-field="phone"><div class="field-box"><label for="ct-phone">Телефон</label><input id="ct-phone" type="tel" placeholder=" " value="+375 29 000-12-34" aria-describedby="ct-phone-hint"></div><div class="field-notes"><small id="ct-phone-hint" class="muted small">С кодом страны, например +375 29 123-45-67. Белорусский номер можно писать и так, как привыкли: 8 029 123-45-67.</small></div></div>
+    <div class="field"><div class="field-box"><label for="ct-tg">Telegram</label><input id="ct-tg" placeholder=" " value="@marina_demo" aria-describedby="ct-tg-hint"></div><div class="field-notes"><small id="ct-tg-hint" class="muted small">Ник, ссылка на профиль или имя в Telegram.</small></div></div>
+    <div class="field"><div class="field-box"><label for="ct-msg">Другой мессенджер</label><select id="ct-msg"><option value="">нет</option><option>WhatsApp</option><option>Viber</option></select></div></div>
+  </div>
+  <div class="form-grid form-grid-4">
+    <div class="field"><div class="field-box"><label for="ct-email">Email</label><input id="ct-email" type="email" placeholder=" " value="marina.demo@example.com"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-birth">Дата рождения</label><input id="ct-birth" type="date" value="1989-03-14"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-channel">Канал прихода</label><select id="ct-channel"><option value=""></option><option selected>Instagram</option><option>Рекомендация</option><option>Сайт</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="ct-partner">Партнёр</label><select id="ct-partner"><option value=""></option><option>Турагентство «Пример»</option></select></div></div>
+  </div>
+  <h3 class="h3">Паспорт</h3>
+  <p class="muted small">Данные со страницы паспорта нужны для анкет. Заполнить можно позже.</p>
+  <div class="form-grid">
+    <div class="field"><div class="field-box"><label for="ct-llat">Фамилия латиницей</label><input id="ct-llat" placeholder=" " maxlength="100" value="KAVALIOVA"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-flat">Имя латиницей</label><input id="ct-flat" placeholder=" " maxlength="100" value="MARYNA"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-pnum">Номер паспорта</label><input id="ct-pnum" placeholder=" " maxlength="20" value="MP0001234"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-pers">Личный номер</label><input id="ct-pers" placeholder=" " maxlength="20" value="1234567A000PB0"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-nat">Гражданство</label><select id="ct-nat"><option value=""></option><option selected>Беларусь</option><option>Польша</option><option>Литва</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="ct-sex">Пол</label><select id="ct-sex"><option value=""></option><option selected>женский</option><option>мужской</option><option>не указан</option></select></div></div>
+    <div class="field"><div class="field-box"><label for="ct-issued">Паспорт выдан</label><input id="ct-issued" type="date" value="2021-06-05"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-expires">Паспорт действует до</label><input id="ct-expires" type="date" value="2031-06-05"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-by">Кем выдан</label><input id="ct-by" placeholder=" " maxlength="200" value="МВД 0000"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-place">Место рождения</label><input id="ct-place" placeholder=" " maxlength="200" value="Минск"></div></div>
+  </div>
+  <h3 class="h3">Согласие и договор</h3>
+  <div class="form-grid">
+    <div class="field"><div class="field-box"><label for="ct-consent">Согласие подписано</label><input id="ct-consent" type="date" value="2026-11-12"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-cnum">Номер договора</label><input id="ct-cnum" placeholder=" " value="17/2026"></div></div>
+    <div class="field"><div class="field-box"><label for="ct-csigned">Договор подписан</label><input id="ct-csigned" type="date" value="2026-11-12"></div></div>
+  </div>
+</template>
+
+<!-- The questionnaire's answers: AnswersInputs, not paired (pages/clients/Consultations.tsx) -->
+<template id="t-questionnaire">
+  <fieldset class="module-block">
+    <legend>Визы за 5 лет</legend>
+    <div class="rows-editor">
+      <div class="q-edit">
+        <div class="form-grid">
+          <div class="field q-wide"><div class="field-box"><label for="qv1-country">Страна</label><select id="qv1-country"><option value=""></option><option selected>Польша</option><option>Италия</option><option>Испания</option><option>Франция</option><option>Германия</option><option>Великобритания</option></select></div></div>
+          <div class="field q-wide"><div class="field-box"><label for="qv1-purpose">Цель</label><select id="qv1-purpose"><option value="">Не указана</option><option selected>Туризм</option><option>Гости (родственники, друзья)</option><option>Деловая поездка</option><option>Учёба</option></select></div></div>
+          <div class="field q-wide"><div class="field-box"><label for="qv1-kind">Тип визы</label><select id="qv1-kind"><option selected>Шенген</option><option>Национальная</option><option>Великобритания</option><option>США</option><option>Азия</option><option>Другая</option></select></div></div>
+          <div class="field"><div class="field-box"><label for="qv1-from">Действует с</label><input id="qv1-from" type="date" value="2023-05-01"></div></div>
+          <div class="field"><div class="field-box"><label for="qv1-to">Действует по</label><input id="qv1-to" type="date" value="2024-05-01"></div></div>
+        </div>
+        <button type="button" class="link-button" data-remove-row>Убрать</button>
+      </div>
+      <div class="q-edit">
+        <div class="form-grid">
+          <div class="field q-wide"><div class="field-box"><label for="qv2-country">Страна</label><select id="qv2-country"><option value=""></option><option>Польша</option><option selected>Италия</option><option>Испания</option><option>Франция</option><option>Германия</option><option>Великобритания</option></select></div></div>
+          <div class="field q-wide"><div class="field-box"><label for="qv2-purpose">Цель</label><select id="qv2-purpose"><option value="">Не указана</option><option>Туризм</option><option selected>Гости (родственники, друзья)</option><option>Деловая поездка</option><option>Учёба</option></select></div></div>
+          <div class="field q-wide"><div class="field-box"><label for="qv2-kind">Тип визы</label><select id="qv2-kind"><option selected>Шенген</option><option>Национальная</option><option>Великобритания</option><option>США</option><option>Азия</option><option>Другая</option></select></div></div>
+          <div class="field"><div class="field-box"><label for="qv2-from">Действует с</label><input id="qv2-from" type="date" value="2025-06-10"></div></div>
+          <div class="field"><div class="field-box"><label for="qv2-to">Действует по</label><input id="qv2-to" type="date" value="2025-07-10"></div></div>
+        </div>
+        <button type="button" class="link-button" data-remove-row>Убрать</button>
+      </div>
+    </div>
+    <button type="button" class="btn btn-sm" data-add-row>+ Виза</button>
+  </fieldset>
+  <fieldset class="module-block">
+    <legend>Отказы</legend>
+    <div class="rows-editor">
+      <div class="q-edit">
+        <div class="form-grid">
+          <div class="field"><div class="field-box"><label for="qr1-country">Страна</label><select id="qr1-country" required><option value=""></option><option>Польша</option><option>Италия</option><option>Испания</option><option selected>Франция</option><option>Германия</option><option>Великобритания</option></select></div></div>
+          <div class="field"><div class="field-box"><label for="qr1-year">Год</label><input id="qr1-year" type="number" min="1990" max="2100" placeholder=" " value="2024"></div></div>
+          <div class="field q-wide"><div class="field-box"><label for="qr1-reason">Причина</label><input id="qr1-reason" maxlength="500" placeholder=" " value="Не подтверждена цель поездки"></div></div>
+        </div>
+        <button type="button" class="link-button" data-remove-row>Убрать</button>
+      </div>
+    </div>
+    <button type="button" class="btn btn-sm" data-add-row>+ Отказ</button>
+  </fieldset>
+  <div class="field" data-picker><div class="field-box"><label for="q-rel">Близкие за границей</label><select id="q-rel" aria-describedby="q-rel-hint"><option value="">+ Добавить страну</option><option>Польша</option><option>Италия</option><option>Испания</option><option>Франция</option></select></div><div class="field-notes"><div class="chips"><span class="chip st-gray chip-removable">Германия<button type="button" aria-label="Убрать Германия">×</button></span><span class="chip st-gray chip-removable">Литва<button type="button" aria-label="Убрать Литва">×</button></span></div><small id="q-rel-hint" class="muted small">В каких странах живут родственники или друзья клиента.</small></div></div>
+  <div class="field" data-picker><div class="field-box"><label for="q-hum">Гуманитарные поездки</label><select id="q-hum" aria-describedby="q-hum-hint"><option value="">+ Добавить страну</option><option>Германия</option><option>Италия</option><option>Ирландия</option></select></div><div class="field-notes"><small id="q-hum-hint" class="muted small">Куда клиент ездил в детстве по гуманитарным программам.</small></div></div>
+  <label class="checkbox" data-toggle-next><input type="checkbox">Депортация</label>
+  <div class="field" hidden><div class="field-box"><label for="q-dep">Когда и откуда</label><input id="q-dep" maxlength="500" placeholder=" "></div></div>
+  <div class="field"><div class="field-box"><label for="q-note">Другое по анкете</label><textarea id="q-note" rows="2" maxlength="2000" placeholder=" "></textarea></div></div>
+</template>
+
+<!-- The app's frame for the live demo: the menu on a desktop, the tab bar on a phone (components/Shell.tsx) -->
+<template id="t-shell">
+  <div class="shell">
+    <nav class="sidebar" aria-label="Основное меню">
+      <div class="sidebar-bar"><div class="logo logo-inverted"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div></div>
+      <div class="nav-group">
+        <a class="nav-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg>Главная</a>
+        <a class="nav-a active" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3c2 .7 3.5 2.7 3.5 5.7"/></svg>Клиенты</a>
+        <a class="nav-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg>Очереди и записи</a>
+        <a class="nav-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1Z"/><path d="M15 6v2.5M15 10.75v2.5M15 15.5V18"/></svg>Брони</a>
+        <a class="nav-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/><path d="M12 14.5v2"/></svg>Сейф</a>
+      </div>
+    </nav>
+    <main class="content"><div class="page" data-fill="t-card"></div></main>
+    <nav class="tabbar" aria-label="Частые разделы">
+      <a class="bar-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/></svg><span>Главная</span></a>
+      <a class="bar-a active" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3c2 .7 3.5 2.7 3.5 5.7"/></svg><span>Клиенты</span></a>
+      <a class="bar-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/></svg><span>Очереди</span></a>
+      <a class="bar-a" href="#"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16a1 1 0 0 1 1 1v3a2 2 0 0 0 0 4v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a2 2 0 0 0 0-4V7a1 1 0 0 1 1-1Z"/><path d="M15 6v2.5M15 10.75v2.5M15 15.5V18"/></svg><span>Брони</span></a>
+      <button type="button" class="bar-a"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3"/></svg><span>Ещё</span></button>
+    </nav>
+  </div>
+</template>
+
+<script>
+(() => {
+  "use strict";
+  // The page at a phone's width (toolbar «Страница») is this same file in a srcdoc iframe
+  // named mk-embed; there it hides the toolbar's own switches. Taken before any change.
+  const EMBED = window.name === "mk-embed";
+  const SNAPSHOT = "<!doctype html>\n" + document.documentElement.outerHTML;
+  if (EMBED) document.documentElement.classList.add("mk-embedded");
+
+  // ---- Templates: each copy gets its own ids, so labels point at their own fields ----
+  let copies = 0;
+  const REFS = ["for", "aria-describedby", "aria-labelledby", "aria-controls"];
+  function renumber(root) {
+    const suffix = "-" + ++copies;
+    root.querySelectorAll("[id]").forEach((el) => (el.id += suffix));
+    root.querySelectorAll(REFS.map((a) => `[${a}]`).join(",")).forEach((el) => {
+      for (const a of REFS) {
+        const value = el.getAttribute(a);
+        if (value) el.setAttribute(a, value.split(/\s+/).map((id) => id + suffix).join(" "));
+      }
+    });
+  }
+  function copy(id, doc = document) {
+    const fragment = document.getElementById(id).content.cloneNode(true);
+    fragment.querySelectorAll("[data-fill]").forEach((el) => el.append(copy(el.dataset.fill)));
+    renumber(fragment);
+    return doc === document ? fragment : doc.importNode(fragment, true);
+  }
+
+  // A state that differs from its template in one field
+  const VARIANTS = {
+    // The API turned the phone down (Field: aria-invalid, the message first under the frame)
+    "phone-error"(root) {
+      const input = root.querySelector("[data-field=phone] input");
+      const errorId = input.id + "-error";
+      input.value = "8029";
+      input.setAttribute("aria-invalid", "true");
+      input.setAttribute("aria-describedby", errorId + " " + input.getAttribute("aria-describedby"));
+      root.querySelector("[data-field=phone] .field-notes").insertAdjacentHTML(
+        "afterbegin",
+        `<small id="${errorId}" class="field-error small">В номере должно быть от 8 до 15 цифр вместе с кодом страны.</small>`,
+      );
+    },
+  };
+
+  document.querySelectorAll("[data-fill]").forEach((el) => {
+    el.append(copy(el.dataset.fill));
+    if (el.dataset.variant) VARIANTS[el.dataset.variant](el);
+  });
+  // data-scroll-to: the part goes to the top of the window's middle; data-scroll-into-view:
+  // only if it is out of sight, as the focus scrolls to a field with a mistake
+  document.querySelectorAll("[data-scroll-to], [data-scroll-into-view]").forEach((body) => {
+    const target = body.querySelector(body.dataset.scrollTo || body.dataset.scrollIntoView);
+    if (!target) return;
+    const box = body.getBoundingClientRect();
+    const part = target.getBoundingClientRect();
+    if (body.dataset.scrollTo || part.bottom > box.bottom) body.scrollTop += part.top - box.top - 16;
+  });
+
+  // ---- Toolbars ---------------------------------------------------------------------
+  function applyTheme(doc, theme) {
+    doc.documentElement.dataset.uiTheme = theme;
+    doc.querySelectorAll("iframe").forEach((frame) => {
+      if (frame.contentDocument) applyTheme(frame.contentDocument, theme);
+    });
+  }
+  const setPressed = (group, value) =>
+    group.querySelectorAll("button[data-value]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === value)));
+
+  function showPage(value) {
+    const body = document.getElementById("mk-body");
+    const holder = document.getElementById("mk-embed");
+    body.hidden = value === "phone";
+    holder.hidden = value !== "phone";
+    if (value !== "phone" || holder.querySelector("iframe")) return;
+    const frame = document.createElement("iframe");
+    frame.name = "mk-embed";
+    frame.title = "Макет шириной 390 px";
+    frame.addEventListener("load", () => applyTheme(frame.contentDocument, document.documentElement.dataset.uiTheme));
+    frame.srcdoc = SNAPSHOT;
+    holder.append(frame);
+  }
+
+  // ---- Live demo ----------------------------------------------------------------------
+  const demo = {
+    width: window.innerWidth < 721 ? 390 : 1280,
+    reduce: false,
+    slow: false,
+    content: "early",
+    sheetClose: "slide",
+    dialogs: null,
+  };
+  const SETTERS = {
+    theme: (value) => applyTheme(document, value),
+    page: showPage,
+    width: (value) => {
+      demo.width = Number(value);
+      layoutStage();
+    },
+    motion: (value) => (demo.reduce = value === "reduce"),
+    speed: (value) => (demo.slow = value === "slow"),
+    content: (value) => (demo.content = value),
+    sheet: (value) => (demo.sheetClose = value),
+  };
+  document.querySelectorAll("[data-set]").forEach((group) =>
+    group.addEventListener("click", (event) => {
+      const button = event.target.closest("button[data-value]");
+      if (!button) return;
+      setPressed(group, button.dataset.value);
+      SETTERS[group.dataset.set](button.dataset.value);
+    }),
+  );
+  setPressed(document.querySelector('[data-set="width"]'), String(demo.width));
+
+  const stage = document.getElementById("demo-stage");
+  const frame = document.getElementById("demo-frame");
+  const sizeNote = document.getElementById("demo-size");
+  function layoutStage() {
+    const room = stage.clientWidth;
+    const phone = demo.width === 390;
+    const width = phone ? 390 : room >= 960 ? Math.min(1280, room) : 1280;
+    const height = phone ? 844 : 720;
+    const scale = Math.min(1, room / width);
+    frame.style.width = width + "px";
+    frame.style.height = height + "px";
+    frame.style.transform = scale < 1 ? `scale(${scale})` : "";
+    frame.style.left = Math.max(0, (room - width * scale) / 2) + "px";
+    stage.style.height = Math.round(height * scale) + "px";
+    sizeNote.textContent =
+      `Экран демонстрации: ${width} × ${height} px` + (scale < 1 ? `, уменьшен до ${Math.round(scale * 100)} %` : "") + ".";
+  }
+  window.addEventListener("resize", layoutStage);
+  layoutStage();
+
+  const DIALOGS = {
+    contact: { title: "Данные клиента", wide: true, body: "t-contact" },
+    questionnaire: { title: "Анкета", body: "t-questionnaire" },
+    consultNew: { title: "Новая консультация", body: "t-consult-new" },
+    consultEdit: { title: "Консультация 12 нояб. 2026 г.", body: "t-consult-edit" },
+  };
+  const CLOSE_ICON =
+    '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  const DISCARD = { text: "Закрыть форму? Изменения не сохранятся.", yes: "Закрыть без сохранения", no: "Вернуться к форме" };
+  const DELETE = {
+    text: "Удалить карточку «Ковалёва Марина Игоревна»?",
+    note: "Записи о ней в журнале действий останутся. Вернуть карточку будет нельзя.",
+    yes: "Удалить карточку",
+    no: "Отмена",
+  };
+
+  // Only the demo's own document (not the empty page an iframe starts with)
+  frame.addEventListener("load", () => {
+    if (frame.contentDocument.URL === "about:srcdoc") wireDemo(frame.contentDocument);
+  });
+  frame.srcdoc =
+    `<!doctype html><html lang="ru" data-ui-theme="${document.documentElement.dataset.uiTheme}"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width, initial-scale=1"><title>Демонстрация</title>` +
+    `<link rel="stylesheet" href="../../frontend/src/styles.css">` +
+    `<style>${document.getElementById("form-dialog-css").textContent}</style>` +
+    // MOCKUP ONLY: a phone's scrollbar lies over the page; a desktop's would take 15 px of the 390
+    `<style>@media (max-width: 720px) { html { scrollbar-width: none; } }</style></head><body></body></html>`;
+
+  document.getElementById("demo-no-opener").addEventListener("click", () => {
+    if (demo.dialogs) openDialog(demo.dialogs.consultEdit, null);
+  });
+
+  function wireDemo(doc) {
+    doc.body.append(copy("t-shell", doc));
+    const dialogs = {};
+    for (const name of Object.keys(DIALOGS)) dialogs[name] = buildDialog(doc, name);
+    doc.addEventListener("click", (event) => {
+      if (event.target.closest('a[href="#"]')) event.preventDefault();
+      const opener = event.target.closest("[data-open]");
+      if (!opener) return;
+      if (opener.dataset.open === "delete") ask(doc, DELETE);
+      else openDialog(dialogs[opener.dataset.open], opener);
+    });
+    demo.dialogs = dialogs;
+  }
+
+  function buildDialog(doc, name) {
+    const spec = DIALOGS[name];
+    const dialog = doc.createElement("dialog");
+    dialog.className = spec.wide ? "form-dialog form-dialog-wide" : "form-dialog";
+    dialog.setAttribute("aria-labelledby", `demo-${name}-title`);
+    dialog.innerHTML =
+      `<form novalidate><div class="form-dialog-head"><div class="form-dialog-title">` +
+      `<h2 class="h2" id="demo-${name}-title" tabindex="-1">${spec.title}</h2></div>` +
+      `<button type="button" class="form-dialog-close" aria-label="Закрыть">${CLOSE_ICON}</button></div>` +
+      `<div class="form-dialog-body"></div><div class="form-dialog-foot"><div class="form-actions">` +
+      `<button type="submit" class="btn btn-p">Сохранить</button><button type="button" class="btn" data-cancel>Отмена</button>` +
+      `</div></div></form>`;
+    dialog.querySelector(".form-dialog-body").append(copy(spec.body, doc));
+    // A blank row for «+ Виза» / «+ Отказ»
+    dialog.querySelectorAll("fieldset").forEach((set) => {
+      const row = set.querySelector(".q-edit");
+      if (!row) return;
+      const blank = row.cloneNode(true);
+      blank.querySelectorAll("input").forEach((input) => input.removeAttribute("value"));
+      blank.querySelectorAll("option").forEach((option) => option.removeAttribute("selected"));
+      set._blank = blank;
+    });
+    const form = dialog.querySelector("form");
+    let pressedOnBackdrop = false;
+    dialog.addEventListener("pointerdown", (event) => (pressedOnBackdrop = event.target === dialog));
+    dialog.addEventListener("click", (event) => {
+      const target = event.target;
+      if (target === dialog) {
+        if (pressedOnBackdrop) requestClose(dialog);
+        return;
+      }
+      if (target.closest(".form-dialog-close, [data-cancel]")) return void requestClose(dialog);
+      const add = target.closest("[data-add-row]");
+      if (add) return void addRow(add);
+      const remove = target.closest("[data-remove-row]");
+      if (remove) {
+        remove.closest(".q-edit").remove();
+        dialog._dirty = true;
+        return;
+      }
+      const chip = target.closest(".chip-removable button");
+      if (chip) {
+        chip.closest(".chip").remove();
+        dialog._dirty = true;
+      }
+    });
+    // Escape on keydown: `cancel` alone may be skipped by Chrome on a second Escape
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      requestClose(dialog);
+    });
+    dialog.addEventListener("cancel", (event) => event.preventDefault());
+    form.addEventListener("input", () => (dialog._dirty = true));
+    form.addEventListener("change", (event) => {
+      dialog._dirty = true;
+      const picker = event.target.closest("[data-picker]");
+      if (picker && event.target.value) addChip(picker, event.target);
+      const toggle = event.target.closest("[data-toggle-next]");
+      if (toggle) toggle.nextElementSibling.hidden = !event.target.checked;
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      save(dialog);
+    });
+    doc.body.append(dialog);
+    return dialog;
+  }
+
+  function addRow(button) {
+    const set = button.closest("fieldset");
+    const row = set._blank.cloneNode(true);
+    const holder = row.ownerDocument.createDocumentFragment();
+    holder.append(row);
+    renumber(holder);
+    set.querySelector(".rows-editor").append(holder);
+    row.scrollIntoView({ block: "nearest" });
+    row.querySelector("select, input").focus({ preventScroll: true });
+    button.closest("dialog")._dirty = true;
+  }
+
+  function addChip(field, select) {
+    const doc = field.ownerDocument;
+    const name = select.selectedOptions[0].textContent;
+    let notes = field.querySelector(".field-notes");
+    if (!notes) {
+      notes = doc.createElement("div");
+      notes.className = "field-notes";
+      field.append(notes);
+    }
+    let chips = notes.querySelector(".chips");
+    if (!chips) {
+      chips = doc.createElement("div");
+      chips.className = "chips";
+      notes.prepend(chips);
+    }
+    chips.insertAdjacentHTML(
+      "beforeend",
+      `<span class="chip st-gray chip-removable">${name}<button type="button" aria-label="Убрать ${name}">×</button></span>`,
+    );
+    select.value = "";
+  }
+
+  // The site's own question (components/ConfirmDialog.tsx), unchanged: no motion of its own
+  function ask(doc, question) {
+    return new Promise((resolve) => {
+      const box = doc.createElement("dialog");
+      box.className = "confirm";
+      box.setAttribute("aria-labelledby", "ask-text");
+      box.innerHTML =
+        `<div class="confirm-body"><p id="ask-text" class="confirm-text">${question.text}</p>` +
+        (question.note ? `<div class="confirm-details"><p class="confirm-note">${question.note}</p></div>` : "") +
+        `<div class="confirm-actions"><button type="button" class="btn" data-answer="no">${question.no}</button>` +
+        `<button type="button" class="btn btn-danger" data-answer="yes">${question.yes}</button></div></div>`;
+      doc.body.append(box);
+      box.showModal();
+      box.querySelector('[data-answer="no"]').focus();
+      const done = (yes) => {
+        box.close();
+        box.remove();
+        resolve(yes);
+      };
+      box.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        done(false);
+      });
+      box.addEventListener("click", (event) => {
+        if (event.target === box) return done(false);
+        const answer = event.target.closest("[data-answer]");
+        if (answer) done(answer.dataset.answer === "yes");
+      });
+    });
+  }
+
+  async function requestClose(dialog) {
+    if (dialog._pending || dialog._closing) return;
+    if (dialog._dirty && !(await ask(dialog.ownerDocument, DISCARD))) return;
+    closeDialog(dialog);
+  }
+
+  // «Сохранить»: the window waits for the answer with its three buttons asleep
+  function save(dialog) {
+    if (dialog._pending) return;
+    const form = dialog.querySelector("form");
+    const asleep = dialog.querySelectorAll(".form-dialog-close, .form-dialog-foot .btn");
+    dialog._pending = true;
+    form.setAttribute("aria-busy", "true");
+    asleep.forEach((button) => (button.disabled = true));
+    setTimeout(() => {
+      dialog._pending = false;
+      dialog._dirty = false;
+      form.removeAttribute("aria-busy");
+      closeDialog(dialog).then(() => asleep.forEach((button) => (button.disabled = false)));
+    }, 1000 * speed());
+  }
+
+  // ---- Motion: the reference for the component ---------------------------------------
+  // Only transform and opacity move. Curves are the theme's tokens (--ease-out,
+  // --ease-drawer). Desktop: the window grows out of the button's box and shrinks back
+  // into it; its content (the form) shows once the frame has nearly grown, so the text is
+  // not squeezed. Phone: a sheet from the bottom. Reduced motion, or no button of this page
+  // to grow from: the window only fades.
+  const speed = () => (demo.slow ? 5 : 1);
+  const token = (doc, name) => doc.defaultView.getComputedStyle(doc.documentElement).getPropertyValue(name).trim();
+  const isReduced = (win) => demo.reduce || win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const isPhone = (win) => win.matchMedia("(max-width: 720px)").matches;
+  function onScreen(el) {
+    if (!el || !el.isConnected) return false;
+    const box = el.getBoundingClientRect();
+    const win = el.ownerDocument.defaultView;
+    return box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0 && box.top < win.innerHeight && box.left < win.innerWidth;
+  }
+  function play(dialog, list) {
+    dialog._anims = list;
+    return Promise.all(list.map((a) => a.finished)).catch(() => undefined);
+  }
+  function settle(dialog) {
+    (dialog._anims || []).forEach((a) => a.finish());
+    dialog._anims = [];
+  }
+
+  // The window from the button's box to its own place (or back, with direction: reverse)
+  function grow(dialog, opener, timing) {
+    const form = dialog.querySelector("form");
+    const b = opener.getBoundingClientRect();
+    const d = dialog.getBoundingClientRect();
+    const from =
+      `translate(${b.left + b.width / 2 - (d.left + d.width / 2)}px, ${b.top + b.height / 2 - (d.top + d.height / 2)}px) ` +
+      `scale(${b.width / d.width}, ${b.height / d.height})`;
+    const list = [
+      dialog.animate({ transform: [from, "none"] }, timing),
+      dialog.animate({ opacity: [0, 1, 1], offset: [0, 0.35, 1] }, { ...timing, easing: "linear" }),
+    ];
+    if (demo.content !== "with") {
+      const start = demo.content === "late" ? 0.7 : 0.4;
+      list.push(form.animate({ opacity: [0, 0, 1], offset: [0, start, 1] }, { ...timing, easing: "linear" }));
+    }
+    return list;
+  }
+
+  function openDialog(dialog, opener) {
+    const doc = dialog.ownerDocument;
+    const win = doc.defaultView;
+    const k = speed();
+    const out = token(doc, "--ease-out");
+    settle(dialog);
+    dialog._opener = opener;
+    dialog._dirty = false;
+    dialog.querySelector(".form-dialog-body").scrollTop = 0;
+    dialog.showModal();
+    // A phone: the title takes the focus, so the keyboard does not jump up by itself
+    if (isPhone(win)) dialog.querySelector(".form-dialog-title .h2").focus({ preventScroll: true });
+    else dialog.querySelector(".form-dialog-body :is(input:not([type=checkbox]), select, textarea)").focus({ preventScroll: true });
+    const backdrop = (ms, easing = out) =>
+      dialog.animate({ opacity: [0, 1] }, { duration: ms, easing, pseudoElement: "::backdrop" });
+    if (isReduced(win) || (!isPhone(win) && !onScreen(opener))) {
+      play(dialog, [dialog.animate({ opacity: [0, 1] }, { duration: 200 * k, easing: "ease" }), backdrop(200 * k, "ease")]);
+    } else if (isPhone(win)) {
+      play(dialog, [
+        dialog.animate({ transform: ["translateY(100%)", "none"] }, { duration: 320 * k, easing: token(doc, "--ease-drawer") }),
+        backdrop(240 * k),
+      ]);
+    } else {
+      play(dialog, [...grow(dialog, opener, { duration: 300 * k, easing: out }), backdrop(240 * k)]);
+    }
+  }
+
+  function closeDialog(dialog) {
+    const doc = dialog.ownerDocument;
+    const win = doc.defaultView;
+    const k = speed();
+    const out = token(doc, "--ease-out");
+    settle(dialog);
+    dialog._closing = true;
+    const kept = { fill: "forwards" };
+    const backdropOut = (ms, easing) =>
+      dialog.animate({ opacity: [1, 0] }, { duration: ms, easing, pseudoElement: "::backdrop", ...kept });
+    const fade = (ms) => [dialog.animate({ opacity: [1, 0] }, { duration: ms, easing: "ease", ...kept }), backdropOut(ms, "ease")];
+    let list;
+    if (isPhone(win)) {
+      if (demo.sheetClose === "instant") list = [];
+      else if (isReduced(win)) list = fade(150 * k);
+      else
+        list = [
+          dialog.animate({ transform: ["none", "translateY(100%)"] }, { duration: 200 * k, easing: token(doc, "--ease-drawer"), ...kept }),
+          backdropOut(200 * k, out),
+        ];
+    } else if (isReduced(win) || !onScreen(dialog._opener)) {
+      list = fade(150 * k);
+    } else {
+      const back = { duration: 210 * k, easing: out, direction: "reverse", ...kept };
+      list = [
+        ...grow(dialog, dialog._opener, back),
+        dialog.animate({ opacity: [0, 1] }, { ...back, pseudoElement: "::backdrop" }),
+      ];
+    }
+    return play(dialog, list).then(() => {
+      dialog.close();
+      list.forEach((a) => a.cancel());
+      dialog._anims = [];
+      dialog._closing = false;
+    });
+  }
+
+  // ---- Filmstrips (section 2): the same curves, drawn at given moments ----------------
+  function bezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    const x = (s) => ((ax * s + bx) * s + cx) * s;
+    const y = (s) => ((ay * s + by) * s + cy) * s;
+    return (t) => {
+      if (t <= 0) return 0;
+      if (t >= 1) return 1;
+      let lo = 0, hi = 1, s = t;
+      for (let i = 0; i < 40; i++) {
+        if (x(s) < t) lo = s;
+        else hi = s;
+        s = (lo + hi) / 2;
+      }
+      return y(s);
+    };
+  }
+  const curve = { out: bezier(0.23, 1, 0.32, 1), drawer: bezier(0.32, 0.72, 0, 1), ease: bezier(0.25, 0.1, 0.25, 1) };
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const DESK = { win: { x: 59.5, y: 7, w: 105, h: 112 }, opener: { x: 190, y: 24, w: 22, h: 6 } };
+
+  // q: how far the opening has run in time (0 → 1); start: when the content shows (null:
+  // with the frame)
+  function growAt(q, start) {
+    const { win, opener } = DESK;
+    const p = curve.out(q);
+    const dx = opener.x + opener.w / 2 - (win.x + win.w / 2);
+    const dy = opener.y + opener.h / 2 - (win.y + win.h / 2);
+    const sx = opener.w / win.w, sy = opener.h / win.h;
+    return {
+      tf: `translate(${(dx * (1 - p)).toFixed(1)}px, ${(dy * (1 - p)).toFixed(1)}px) scale(${(sx + (1 - sx) * p).toFixed(3)}, ${(sy + (1 - sy) * p).toFixed(3)})`,
+      fo: clamp(q / 0.35),
+      co: start === null ? 1 : clamp((q - start) / (1 - start)),
+      bo: curve.out(clamp((q * 300) / 240)),
+    };
+  }
+  const bar = (cls, l, t, w, h) => `<i class="mk-t-bar ${cls}" style="left:${l}%;top:${t}%;width:${w}%;height:${h}%"></i>`;
+  const WIN_BARS = [
+    bar("is-title", 6, 5, 40, 4), bar("is-title", 88, 4.5, 6, 5), '<i class="mk-t-line" style="top:13%"></i>',
+    bar("is-field", 6, 18, 42, 9), bar("is-field", 52, 18, 42, 9), bar("is-field", 6, 31, 42, 9), bar("is-field", 52, 31, 42, 9),
+    bar("is-field", 6, 44, 88, 9), bar("is-field", 6, 57, 88, 14), '<i class="mk-t-line" style="top:83%"></i>',
+    bar("is-main", 6, 87, 22, 8), bar("is-btn", 31, 87, 16, 8),
+  ].join("");
+  const SHEET_BARS = [
+    bar("is-title", 41, 2, 18, 1.5), bar("is-title", 8, 6, 46, 2.5), '<i class="mk-t-line" style="top:11%"></i>',
+    bar("is-field", 8, 15, 84, 6), bar("is-field", 8, 24, 84, 6), bar("is-field", 8, 33, 84, 6), bar("is-field", 8, 42, 84, 6),
+    bar("is-field", 8, 51, 84, 10), '<i class="mk-t-line" style="top:88%"></i>', bar("is-main", 8, 91, 40, 5), bar("is-btn", 52, 91, 40, 5),
+  ].join("");
+
+  function deskThumb(label, s) {
+    const { win } = DESK;
+    return (
+      `<figure class="mk-fig"><div class="mk-thumb mk-thumb-desk" aria-hidden="true">` +
+      `<i class="mk-t mk-t-side"></i>` +
+      `<i class="mk-t mk-t-card" style="left:46px;top:6px;width:170px;height:9px"></i>` +
+      `<i class="mk-t mk-t-card" style="left:46px;top:20px;width:82px;height:60px"></i>` +
+      `<i class="mk-t mk-t-card" style="left:46px;top:84px;width:82px;height:38px"></i>` +
+      `<i class="mk-t mk-t-card" style="left:134px;top:20px;width:82px;height:102px"></i>` +
+      `<i class="mk-t mk-t-opener" style="left:190px;top:24px;width:22px;height:6px"></i>` +
+      `<i class="mk-t mk-t-backdrop" style="opacity:${s.bo.toFixed(2)}"></i>` +
+      `<span class="mk-t mk-t-win" style="left:${win.x}px;top:${win.y}px;width:${win.w}px;height:${win.h}px;transform:${s.tf};opacity:${s.fo.toFixed(2)}">` +
+      `<span class="mk-t-content" style="opacity:${s.co.toFixed(2)}">${WIN_BARS}</span></span>` +
+      `</div><figcaption class="small muted">${label}</figcaption></figure>`
+    );
+  }
+  function phoneThumb(label, s) {
+    return (
+      `<figure class="mk-fig"><div class="mk-thumb mk-thumb-phone" aria-hidden="true">` +
+      `<i class="mk-t mk-t-card" style="left:6px;top:6px;width:66px;height:12px"></i>` +
+      `<i class="mk-t mk-t-card" style="left:6px;top:22px;width:66px;height:40px"></i>` +
+      `<i class="mk-t mk-t-card" style="left:6px;top:66px;width:66px;height:84px"></i>` +
+      `<i class="mk-t mk-t-tabbar"></i>` +
+      `<i class="mk-t mk-t-backdrop" style="opacity:${s.bo.toFixed(2)}"></i>` +
+      (s.fo > 0
+        ? `<span class="mk-t mk-t-win mk-t-sheet" style="left:0;top:10px;width:78px;height:159px;transform:translateY(${s.ty.toFixed(1)}%);opacity:${s.fo.toFixed(2)}">` +
+          `<span class="mk-t-content">${SHEET_BARS}</span></span>`
+        : "") +
+      `</div><figcaption class="small muted">${label}</figcaption></figure>`
+    );
+  }
+  const ms = (n) => `${Math.round(n)} мс`;
+  const FILMS = {
+    "grow-early": () => [0, 30, 75, 120, 180, 300].map((t) => deskThumb(ms(t), growAt(t / 300, 0.4))),
+    "grow-with": () => [30, 75, 120, 300].map((t) => deskThumb(ms(t), growAt(t / 300, null))),
+    "grow-late": () => [75, 120, 210, 300].map((t) => deskThumb(ms(t), growAt(t / 300, 0.7))),
+    shrink: () =>
+      [0, 42, 84, 147, 210].map((t) => {
+        const q = 1 - t / 210;
+        const s = growAt(q, 0.4);
+        s.bo = curve.out(q);
+        return deskThumb(ms(t), s);
+      }),
+    "sheet-in": () =>
+      [0, 80, 160, 320].map((t) => phoneThumb(ms(t), { ty: (1 - curve.drawer(t / 320)) * 100, fo: 1, bo: curve.out(clamp(t / 240)) })),
+    "sheet-out-instant": () => [phoneThumb("открыта", { ty: 0, fo: 1, bo: 1 }), phoneThumb("сразу после нажатия", { ty: 0, fo: 0, bo: 0 })],
+    "sheet-out-slide": () =>
+      [0, 67, 133, 200].map((t) => phoneThumb(ms(t), { ty: curve.drawer(t / 200) * 100, fo: 1, bo: 1 - curve.out(t / 200) })),
+    reduced: () => [
+      ...[0, 100, 200].map((t) => {
+        const o = curve.ease(t / 200);
+        return deskThumb(ms(t), { tf: "none", fo: o, co: 1, bo: o });
+      }),
+      ...[0, 100, 200].map((t) => {
+        const o = curve.ease(t / 200);
+        return phoneThumb(ms(t), { ty: 0, fo: Math.max(o, 0.001), bo: o });
+      }),
+    ],
+  };
+  document.querySelectorAll("[data-film]").forEach((row) => (row.innerHTML = FILMS[row.dataset.film]().join("")));
+})();
+</script>
+</body>
+</html>

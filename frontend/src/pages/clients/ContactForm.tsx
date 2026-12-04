@@ -2,8 +2,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { ApiError, apiPatch, apiPost } from "../../api";
+import { ApiError, apiPatch } from "../../api";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import {
   MESSENGERS,
   PASSPORT_FIELDS,
@@ -139,25 +140,28 @@ export function nullable(fields: Record<string, string>) {
   return body;
 }
 
-/** New contact (no `contact`) or changes to an existing one, with the passport. */
+/** Changes to a client's details with the passport, in a window over the card (backlog
+ * 2.21.1); a new client has a page of its own (NewClientForm). */
 export function ContactForm({
   contact,
   passport,
   onSaved,
-  onCancel,
+  onClose,
 }: {
-  contact?: Contact;
+  contact: Contact;
   // The card's questionnaire: the passport is kept there.
   passport?: Passport;
-  onSaved: (contact: Contact) => void;
-  onCancel: () => void;
+  /** Reads the card anew; the window closes when it has come. */
+  onSaved: () => Promise<unknown>;
+  /** The window has closed: saved or not. */
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [fields, setFields] = useState<Fields>(() => initial(contact));
   const [document, setDocument] = useState<PassportFields>(() => initialPassport(passport));
   // The card the form was opened from: if its passport is removed meanwhile, the API does
   // not take the old values back from here (backlog A11).
-  const [openedAt] = useState(contact?.updated_at);
+  const [openedAt] = useState(contact.updated_at);
   const queryClient = useQueryClient();
   const set = (key: keyof Fields) => (value: string) =>
     setFields((current) => ({ ...current, [key]: value }));
@@ -170,17 +174,14 @@ export function ContactForm({
     mutationFn: (anyway: boolean) => {
       const body = { ...nullable(fields), passport: nullable(document) };
       const params = new URLSearchParams(anyway ? SAVE_ANYWAY : {});
-      if (contact && openedAt) params.set("card_updated_at", openedAt);
-      const query = params.toString() ? `?${params}` : "";
-      return contact
-        ? apiPatch<Contact>(`/contacts/${contact.id}${query}`, body)
-        : apiPost<Contact>(`/contacts${query}`, body);
+      params.set("card_updated_at", openedAt);
+      return apiPatch<Contact>(`/contacts/${contact.id}?${params}`, body);
     },
     onSuccess: onSaved,
     // Removed while the form was open: the card behind it shows the passport as it is now,
     // and the form opened again starts from it.
     onError: (error) => {
-      if (contact && error instanceof ApiError && error.code === "passport_changed")
+      if (error instanceof ApiError && error.code === "passport_changed")
         void refreshAfterPassportPurge(queryClient, contact.id);
     },
   });
@@ -208,15 +209,27 @@ export function ContactForm({
     save.isPending,
   );
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{contact ? t("contacts.editTitle") : t("contacts.newTitle")}</h2>
+    <FormDialog
+      wide
+      title={t("contacts.editTitle")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending || !named}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <ContactInputs
         fields={fields}
         set={set}
         at={errors.at}
         phoneError={phoneError}
         telegramError={telegramError}
-        autoFocus
       />
 
       <h3 className="h3">{t("contacts.passport")}</h3>
@@ -225,17 +238,7 @@ export function ContactForm({
 
       <h3 className="h3">{t("contacts.paperwork")}</h3>
       <PaperworkInputs fields={fields} set={set} at={errors.at} />
-
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending || !named}>
-          {contact ? t("common.save") : t("contacts.create")}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 

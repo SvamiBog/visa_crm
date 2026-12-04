@@ -1995,6 +1995,239 @@ button.chip:active:not(:disabled) {
   gap: 8px;
 }
 
+/* The window of a form (components/FormDialog.tsx, backlog 2.21.1, mockup
+   docs/prototype/forms-window.html): a form that makes or changes a record opens over the
+   page instead of inside its card. The frame, radius and shadow of `.confirm`. Its head
+   (heading, the cross) and foot (the form's error and buttons) stay put while the middle
+   scrolls, and it is never taller than the screen. On a phone it is a sheet from the bottom
+   edge, over the bottom bar. The motion is the component's (Web Animations): the window
+   grows out of the button that was pressed, which only the script knows. */
+/* 16px of the page on each side of a narrower screen; `--form-dialog-gutter` is the
+   scrollbar's kept place (below), not part of the page. */
+.form-dialog {
+  width: min(600px, calc(100vw - 32px - var(--form-dialog-gutter, 0px)));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  box-shadow: 0 16px 48px var(--c-backdrop);
+  overflow: hidden;
+}
+
+/* The window itself takes the focus on a touch screen; the form in it shows where it is. */
+.form-dialog:focus {
+  outline: none;
+}
+
+/* «Данные клиента»: its rows of four keep the layout the card gave them at 1280px, four
+   fields of 220px and three gaps of 16px inside the padding. */
+.form-dialog-wide {
+  width: min(992px, calc(100vw - 32px - var(--form-dialog-gutter, 0px)));
+}
+
+.form-dialog::backdrop {
+  background: var(--c-backdrop);
+}
+
+.form-dialog[open] {
+  display: flex;
+}
+
+/* The form fills the window, so a press that lands on the dialog itself is a press on the
+   shade (as in `.confirm`). */
+.form-dialog > form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+.form-dialog-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+/* The heading and, in a case's form, the case under it. Its first line stands level with
+   the cross (36px, 44px on a touch screen); a long heading wraps beside it. */
+.form-dialog-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding-block: 8px;
+}
+
+.form-dialog-title .h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.form-dialog-title .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The cross, named «Закрыть» for a screen reader. */
+.form-dialog-close {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: none;
+  color: var(--c-muted);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out);
+}
+
+.form-dialog-close:active:not(:disabled) {
+  background: var(--c-row);
+  color: var(--c-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .form-dialog-close:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .form-dialog-close:hover:not(:disabled) {
+    background: var(--c-row);
+    color: var(--c-text);
+  }
+}
+
+.form-dialog-close:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The middle scrolls, laid out as `.form-card`: a column, 16px between its parts. */
+.form-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  /* A field reached by Tab or by its error stops with the text under it in sight, not flush
+     with the buttons; a third of the middle at most, when a keyboard leaves little of it. */
+  scroll-padding-block: 16px min(80px, 30%);
+}
+
+.form-dialog-body p {
+  margin: 0;
+}
+
+/* The foot: an error of no field, then the form's buttons, «Сохранить» first as in every
+   form. Seen however far the middle is scrolled. */
+.form-dialog-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--c-border);
+}
+
+/* The page under an open window does not scroll (a phone scrolls the page behind a modal
+   otherwise). On a desktop the scrollbar's place is kept when the page had one: the window
+   sets `form-dialog-gutter` and the scrollbar's width, so the page does not shift under it.
+   Not on a phone, where it would leave a strip beside the sheet in a narrow desktop window. */
+html:has(.form-dialog:modal) {
+  overflow: hidden;
+}
+
+@media (min-width: 721px) {
+  html.form-dialog-gutter:has(.form-dialog:modal) {
+    padding-right: var(--form-dialog-gutter, 0px);
+  }
+
+  /* And the window stands in the middle of the page, not of the page and that place. */
+  html.form-dialog-gutter .form-dialog:modal {
+    right: var(--form-dialog-gutter, 0px);
+  }
+}
+
+@media (pointer: coarse) {
+  .form-dialog-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .form-dialog-title {
+    padding-block: 12px;
+  }
+}
+
+/* A narrow phone: the buttons share the row, as in `.confirm-actions`. */
+@media (max-width: 520px) {
+  .form-dialog-foot .form-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* A phone: a sheet across the whole width from the bottom edge, over the bottom bar. A strip
+   of the page stays above it, so it reads as a layer over the page, not a new page. With the
+   on-screen keyboard open it stands above the keyboard in the room left (the window sets
+   both from the visible area). The grip on top only marks the sheet: no swipe yet. */
+@media (max-width: 720px) {
+  .form-dialog,
+  .form-dialog-wide {
+    width: 100%;
+    max-height: calc(var(--form-dialog-room, 100dvh) - 48px);
+    margin: auto 0 var(--form-dialog-keyboard, 0px);
+    border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  /* The keyboard is out: every pixel goes to the fields, a thin strip of the page is left. */
+  .form-dialog[data-keyboard] {
+    max-height: calc(var(--form-dialog-room, 100dvh) - 8px);
+  }
+
+  .form-dialog-head {
+    padding: 20px 4px 4px 16px;
+  }
+
+  .form-dialog-head::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-chip);
+    background: var(--c-border-strong);
+  }
+
+  .form-dialog-body {
+    padding: 16px;
+  }
+
+  .form-dialog-foot {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 /* «Удалено · Отменить» (components/UndoToast.tsx): at the bottom, above the phone's bar,
    in the theme's colours turned over, so it stands out on a light page and a dark one. */
 .undo-region {
@@ -2596,12 +2829,6 @@ html:has(.form-footer) {
 
 .consultations > li {
   align-items: flex-start;
-}
-
-.consultation-form {
-  margin-bottom: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--c-border);
 }
 
 .hints .plain-list li {

@@ -86,6 +86,8 @@ const PATHS = {
   ),
   more: <path d="M5.5 12h.01M12 12h.01M18.5 12h.01" strokeWidth={3} />,
   chevron: <path d="m7 10 5 5 5-5" />,
+  // The cross of a form's window (FormDialog).
+  close: <path d="M6 6l12 12M18 6 6 18" />,
   // The button of a password field (PasswordField): the password is hidden / shown.
   eye: (
     <>
