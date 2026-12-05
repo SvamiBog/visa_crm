@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
-import { apiDelete, apiGet, apiPatch, apiPost } from "../../api";
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost } from "../../api";
 import { formatDate, type CaseStage } from "../../contacts";
 import { byId, useCountries, useLocalName } from "../../reference";
 import { deferDelete, useDeleting } from "../../undo";
 import { CaseChip } from "../clients/Cases";
 import { useMoney } from "../clients/Finance";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { ErrorAlert, todayIso } from "../clients/ui";
 import { cardPath } from "../clients/cardTabs";
 
@@ -190,7 +191,10 @@ function RegistrarLedger({ id }: { id: string }) {
       </div>
     );
   }
-  if (ledger.isError) {
+  // A ledger read before stays when reading it again fails on the way: a payment being typed
+  // over it is not lost. An answer that the registrar is gone takes it off the page.
+  const refused = ledger.error instanceof ApiError && ledger.error.status < 500;
+  if (ledger.isError && (!ledger.data || refused)) {
     return (
       <div className="page">
         {back}
@@ -210,11 +214,9 @@ function RegistrarLedger({ id }: { id: string }) {
             {t(`dict.kind.${l.kind}`)} · {t("registrars.currencyOf", { currency: l.currency })}
           </div>
         </div>
-        {editing === null && (
-          <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
-            {t("registrars.addPayment")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
+          {t("registrars.addPayment")}
+        </button>
       </header>
 
       <section className="card ledger-summary">
@@ -237,9 +239,10 @@ function RegistrarLedger({ id }: { id: string }) {
       {editing !== null && (
         <PaymentForm
           registrarId={l.id}
+          registrar={l.name}
           currency={l.currency}
           payment={editing === "new" ? null : editing}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
       )}
 
@@ -453,16 +456,20 @@ function PaymentActions({
   );
 }
 
+/** A new payment or changes to one, in a window over the ledger (backlog 2.21.4). */
 function PaymentForm({
   registrarId,
+  registrar,
   currency,
   payment,
-  onDone,
+  onClose,
 }: {
   registrarId: string;
+  /** Whose payment it is: on a phone the window covers the page that says so. */
+  registrar: string;
   currency: string;
   payment: Line | null;
-  onDone: () => void;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -488,7 +495,6 @@ function PaymentForm({
     onSuccess: (data) => {
       queryClient.setQueryData(ledgerKey(registrarId), data);
       void queryClient.invalidateQueries({ queryKey: ["registrars", "ledgers"] });
-      onDone();
     },
   });
   const errors = useFieldErrors(save.error, {
@@ -496,15 +502,24 @@ function PaymentForm({
   });
 
   return (
-    <form
-      ref={errors.form}
-      className="card form-card"
+    <FormDialog
+      title={t(payment ? "registrars.editPayment" : "registrars.newPayment")}
+      note={registrar}
+      formRef={errors.form}
       onSubmit={(e: FormEvent) => {
         e.preventDefault();
         save.mutate();
       }}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
     >
-      <h2 className="h2">{t(payment ? "registrars.editPayment" : "registrars.addPayment")}</h2>
       <div className="form-grid">
         <Field label={t("registrars.paidOn")} error={errors.at("paid_on")}>
           {(control) => (
@@ -579,15 +594,6 @@ function PaymentForm({
           )}
         </Field>
       </div>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

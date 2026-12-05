@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // Every client's card is the one route /app/clients/:id, so going from card A to card B
 // inside the app (the «Open card» link of a taken phone, a link to a family member, a
@@ -80,10 +81,9 @@ for (const lang of ["ru", "en"] as const) {
      * refusal: the way to another card the specialist meets while editing. */
     async function openOtherCardFromForm(page: Page, from: Card, to: Card) {
       await heading(page, from);
-      await page
-        .locator(".page-header")
-        .getByRole("button", { name: t("reference.edit"), exact: true })
-        .click();
+      await openForm(
+        page.locator(".page-header").getByRole("button", { name: t("reference.edit"), exact: true }),
+      );
       const form = editForm(page);
       await form.getByLabel(t("contacts.phone"), { exact: true }).fill(to.phone);
       await form.getByRole("button", { name: t("common.save"), exact: true }).click();
@@ -105,10 +105,9 @@ for (const lang of ["ru", "en"] as const) {
       await page.goBack();
       await heading(page, a);
       await expect(editForm(page), "no edit form after «back»").toHaveCount(0);
-      await page
-        .locator(".page-header")
-        .getByRole("button", { name: t("reference.edit"), exact: true })
-        .click();
+      await openForm(
+        page.locator(".page-header").getByRole("button", { name: t("reference.edit"), exact: true }),
+      );
       const form = editForm(page);
       await expect(form.getByLabel(t("contacts.lastName"), { exact: true })).toHaveValue(
         a.last_name,

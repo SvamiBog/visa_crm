@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { apiGet, apiPatch, apiPost, errorCode } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { IssuedPasswordCard, type IssuedPassword } from "../../components/IssuedPasswordCard";
 import { ModulePicker } from "../../components/ModulePicker";
 import { RevealedPasswords } from "./RevealedPasswords";
@@ -41,6 +42,14 @@ export function EmployeesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Employee | null>(null);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
+  // A new employee's temporary password waits for the window to close. It is shown only once,
+  // so it must not be lost when she left the window before the answer came.
+  const [created, setCreated] = useState<IssuedPassword | null>(null);
+  useEffect(() => {
+    if (!created || formOpen) return;
+    setIssued(created);
+    setCreated(null);
+  }, [created, formOpen]);
   // Whose revealed vault passwords are open (Т.15): opens by itself after blocking.
   const [passwordsOf, setPasswordsOf] = useState<Employee | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
@@ -83,11 +92,9 @@ export function EmployeesPage() {
           <div className="muted">{t("employees.subtitle")}</div>
           <div className="muted small">{t("employees.casesHint")}</div>
         </div>
-        {!formOpen && (
-          <button type="button" className="btn btn-p" onClick={() => setFormOpen(true)}>
-            {t("employees.add")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => setFormOpen(true)}>
+          {t("employees.add")}
+        </button>
       </header>
 
       {issued && <IssuedPasswordCard issued={issued} onClose={() => setIssued(null)} />}
@@ -95,12 +102,9 @@ export function EmployeesPage() {
       {formOpen && (
         <EmployeeForm
           available={available}
-          onCancel={() => setFormOpen(false)}
-          onSaved={(created) => {
-            setFormOpen(false);
-            if (created) setIssued(created);
-            void refresh();
-          }}
+          onCreated={setCreated}
+          onSaved={refresh}
+          onClose={() => setFormOpen(false)}
         />
       )}
 
@@ -109,11 +113,8 @@ export function EmployeesPage() {
           key={editing.id}
           employee={editing}
           available={available}
-          onCancel={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void refresh();
-          }}
+          onSaved={refresh}
+          onClose={() => setEditing(null)}
         />
       )}
 
@@ -212,17 +213,22 @@ function StatusChip({ e }: { e: Employee }) {
   return <span className="chip st-green">{t("admin.statusActive")}</span>;
 }
 
-/** Invite a new employee (no `employee`) or change an existing one's name and modules. */
+/** Invite a new employee (no `employee`) or change an existing one's name and modules, in a
+ * window over the list (backlog 2.21.4). */
 function EmployeeForm({
   employee,
   available,
-  onCancel,
+  onCreated,
   onSaved,
+  onClose,
 }: {
   employee?: Employee;
   available: string[];
-  onCancel: () => void;
-  onSaved: (issued?: IssuedPassword) => void;
+  /** A new employee's temporary password. */
+  onCreated?: (issued: IssuedPassword) => void;
+  /** Saved: reads the list anew. The window waits for it. */
+  onSaved: () => Promise<unknown>;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(employee?.full_name ?? "");
@@ -237,7 +243,7 @@ function EmployeeForm({
   );
 
   const save = useMutation({
-    mutationFn: async (): Promise<IssuedPassword | undefined> => {
+    mutationFn: async () => {
       if (employee) {
         await apiPatch<Employee>(`/employees/${employee.id}`, {
           full_name: name,
@@ -245,15 +251,15 @@ function EmployeeForm({
           daily_card_limit: Number(cardLimit),
           daily_password_limit: Number(passwordLimit),
         });
-        return undefined;
+        return;
       }
       const created = await apiPost<{ employee: Employee; temporary_password: string }>(
         "/employees",
         { full_name: name, email, modules },
       );
-      return { email: created.employee.email, password: created.temporary_password };
+      onCreated?.({ email: created.employee.email, password: created.temporary_password });
     },
-    onSuccess: onSaved,
+    onSuccess: () => onSaved(),
   });
   const errors = useFieldErrors(save.error, {
     codes: { email_taken: "email" },
@@ -266,17 +272,38 @@ function EmployeeForm({
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">
-        {employee ? t("employees.settingsTitle", { email: employee.email }) : t("employees.new")}
-      </h2>
+    <FormDialog
+      title={
+        employee ? t("employees.settingsTitle", { email: employee.email }) : t("employees.new")
+      }
+      formRef={errors.form}
+      onSubmit={submit}
+      error={
+        errors.general ? (
+          <div className="alert alert-error" role="alert">
+            {t(`errors.${errorCode(errors.general)}`, { defaultValue: t("errors.unknown") })}
+          </div>
+        ) : null
+      }
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button
+          type="submit"
+          className="btn btn-p"
+          disabled={save.isPending || !name || (!employee && !email)}
+        >
+          {employee ? t("common.save") : t("employees.invite")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("employees.colName")} error={errors.at("full_name")}>
           {(control) => (
             <input
               {...control}
               required
-              autoFocus
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -335,23 +362,6 @@ function EmployeeForm({
         </>
       )}
       {!employee && <p className="muted small">{t("employees.newHint")}</p>}
-      {errors.general ? (
-        <div className="alert alert-error" role="alert">
-          {t(`errors.${errorCode(errors.general)}`, { defaultValue: t("errors.unknown") })}
-        </div>
-      ) : null}
-      <div className="form-actions">
-        <button
-          type="submit"
-          className="btn btn-p"
-          disabled={save.isPending || !name || (!employee && !email)}
-        >
-          {employee ? t("common.save") : t("employees.invite")}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // The specialist sets up her own directions (backlog 1.20): the form adds one destination
 // with its booking and cities, and the new case form then offers the city.
@@ -104,7 +105,8 @@ for (const lang of ["ru", "en"] as const) {
 
         await page.goto("/app/countries");
         await page.getByRole("button", { name: t("directions.add"), exact: true }).click();
-        const form = page.locator("form.form-card");
+        const form = page.getByRole("dialog", { name: t("directions.newTitle"), exact: true });
+        await settled(form);
         const submission = select(form, t("reference.submissionCountry"));
         // The visa country is offered although it already has a direction from Belarus.
         await select(form, t("directions.destination")).selectOption(country.id);
@@ -149,14 +151,19 @@ for (const lang of ["ru", "en"] as const) {
 
         await page.goto("/app/countries");
         await page.getByRole("button", { name: t("directions.add"), exact: true }).click();
-        const form = page.locator("form.form-card");
+        const form = page.getByRole("dialog", { name: t("directions.newTitle"), exact: true });
+        await settled(form);
         await select(form, t("reference.submissionCountry")).selectOption(serbia!.id);
         await select(form, t("directions.destination")).selectOption(country!.id);
         // The radio's name is the way of booking and its explanation.
         await form.getByRole("radio", { name: new RegExp(`^${t("reference.booking.embassy")}`) }).check();
-        await form.getByLabel(t("directions.city"), { exact: true }).fill(CITY[lang]);
-        await form.getByLabel(t("directions.city"), { exact: true }).press("Enter");
-        await expect(form.locator(".chip", { hasText: CITY[lang] })).toBeVisible();
+        const city = form.getByLabel(t("directions.city"), { exact: true });
+        await city.fill(CITY[lang]);
+        // Half a second after the window has opened, an Enter is still the one that opened it.
+        await expect(async () => {
+          await city.press("Enter");
+          await expect(form.locator(".chip", { hasText: CITY[lang] })).toBeVisible({ timeout: 250 });
+        }).toPass();
         await form.getByRole("button", { name: t("directions.create") }).click();
 
         await expect(form).toBeHidden();

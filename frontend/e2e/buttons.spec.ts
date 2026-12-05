@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // Buttons on a client's card read as buttons, on a phone as on a desktop and in every
 // theme (skill .claude/skills/buttons-and-spacing):
@@ -109,18 +110,20 @@ function themeColor(page: Page, variable: string): Promise<string> {
 
 /** Buttons beside an input (`.input-action`: «Сгенерировать», «Добавить город») that do
     not stay in their own column: past the field or the card, over another control, or
-    cut. Also a page that has become wider than the window because of such a row. */
+    cut. Also a page that has become wider than the window because of such a row. A form
+    open over the page (FormDialog) is checked alone: nothing under it can be pressed. */
 function spilledInputButtons(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const shown = (el: Element) => (el as HTMLElement).offsetParent !== null;
-    const controls = [
-      ...document.querySelectorAll<HTMLElement>(".page input, .page select, .page textarea"),
-    ].filter(shown);
+    const scope = document.querySelector("dialog.form-dialog") ?? document.querySelector(".page")!;
+    const controls = [...scope.querySelectorAll<HTMLElement>("input, select, textarea")].filter(
+      shown,
+    );
     const spilled: string[] = [];
-    for (const row of document.querySelectorAll<HTMLElement>(".page .input-action")) {
+    for (const row of scope.querySelectorAll<HTMLElement>(".input-action")) {
       if (!shown(row)) continue;
-      // The column of a form grid; outside one (the cities of a direction), the card.
-      const column = (row.closest(".field") ?? row.closest(".card"))!.getBoundingClientRect();
+      // The column of a form grid; outside one (the cities of a direction), the form.
+      const column = (row.closest(".field") ?? row.parentElement!).getBoundingClientRect();
       for (const button of row.querySelectorAll<HTMLElement>(".btn")) {
         const r = button.getBoundingClientRect();
         const label = `«${button.textContent?.trim()}»`;
@@ -224,10 +227,13 @@ for (const lang of ["ru", "en"] as const) {
           // In a window over the page (backlog 2.21.3), measured once it has stopped growing.
           const form = page.getByRole("dialog", { name: t("vault.newOwn"), exact: true });
           await expect(form.locator(generate)).toBeVisible();
-          await form.evaluate((d) =>
-            Promise.all(d.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-          );
-        } else await expect(page.locator(".input-action").first()).toBeVisible();
+          await settled(form);
+        } else {
+          // In a window too (backlog 2.21.4).
+          const form = page.getByRole("dialog", { name: t("directions.newTitle"), exact: true });
+          await expect(form.locator(".input-action").first()).toBeVisible();
+          await settled(form);
+        }
         // Typed, not generated: nothing is asked of the server and the text is the same
         // every run. The demo's systems want 12 characters.
         await password?.fill(TWELVE_CHARACTERS);
