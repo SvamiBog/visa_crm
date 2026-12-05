@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, errorCode } from "../../api";
@@ -859,6 +859,8 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
   );
   // A row of terms added or taken away types nothing, yet it changes the form.
   const [start] = useState(terms);
+  // A new partner is there before its terms: refused ones are saved again to the same partner.
+  const savedId = useRef(partner?.id);
 
   const setRow = (index: number, patch: Partial<Terms>) =>
     setTerms((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -871,11 +873,10 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
         note: note.trim() || null,
         is_active: active,
       };
-      const saved = partner
-        ? await apiPatch<Partner>(`${BASE}/partners/${partner.id}`, body)
-        : await apiPost<Partner>(`${BASE}/partners`, body);
+      if (savedId.current) await apiPatch<Partner>(`${BASE}/partners/${savedId.current}`, body);
+      else savedId.current = (await apiPost<Partner>(`${BASE}/partners`, body)).id;
       return apiPut<Partner>(
-        `${BASE}/partners/${saved.id}/terms`,
+        `${BASE}/partners/${savedId.current}/terms`,
         terms.map((row) => ({
           country_id: row.country_id,
           terms_type: row.terms_type,
@@ -886,6 +887,8 @@ function PartnerForm({ partner, onClose }: { partner?: Partner; onClose: () => v
       );
     },
     onSuccess: refresh,
+    // The card may be saved all the same; the error does not wait for the list.
+    onError: () => void refresh(),
   });
   // The card first, then its terms as a list: a row's mistake is named by its index.
   const errors = useFieldErrors(save.error, {
@@ -1253,6 +1256,8 @@ function RegistrarForm({
   const deletion = useDeleteRegistrar();
   // A price added or taken away types nothing, yet it changes the form.
   const [start] = useState(prices);
+  // A new registrar is there before its prices: refused ones are saved again to the same one.
+  const savedId = useRef(registrar?.id);
 
   const setRow = (index: number, patch: Partial<Price>) =>
     setPrices((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
@@ -1268,15 +1273,16 @@ function RegistrarForm({
         currency,
         low_balance: lowBalance.trim() ? toAmount(lowBalance) : null,
       };
-      const saved = registrar
-        ? await apiPatch<Registrar>(`${BASE}/registrars/${registrar.id}`, body)
-        : await apiPost<Registrar>(`${BASE}/registrars`, body);
+      if (savedId.current) await apiPatch<Registrar>(`${BASE}/registrars/${savedId.current}`, body);
+      else savedId.current = (await apiPost<Registrar>(`${BASE}/registrars`, body)).id;
       return apiPut<Registrar>(
-        `${BASE}/registrars/${saved.id}/prices`,
+        `${BASE}/registrars/${savedId.current}/prices`,
         prices.map((p) => ({ ...p, amount: toAmount(p.amount) })),
       );
     },
     onSuccess: refresh,
+    // The card may be saved all the same; the error does not wait for the list.
+    onError: () => void refresh(),
   });
   const errors = useFieldErrors(save.error, {
     fields: ["name", "contact", "note", "low_balance", ...rowFields(prices.length, ["amount"])],
