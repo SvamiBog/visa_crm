@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { apiGet, apiPatch, apiPost, errorCode } from "../../api";
 import { CHECKLISTS_KEY, type ChecklistItem } from "../../checklists";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { formatDate } from "../../contacts";
 import {
   useCountries,
@@ -92,25 +93,18 @@ function ChecklistsTab() {
               control={control}
               admin
               value={countryId}
-              onChange={(id) => {
-                setCountryId(id);
-                setAdding(false);
-              }}
+              onChange={setCountryId}
             />
           )}
         </Field>
-        {countryId && !adding && (
+        {countryId && (
           <button type="button" className="btn btn-p" onClick={() => setAdding(true)}>
             {t("checklists.add")}
           </button>
         )}
       </div>
       <p className="muted small">{t("checklists.adminHint")}</p>
-      {adding && (
-        <section className="card">
-          <ItemForm admin countryId={countryId} onDone={() => setAdding(false)} />
-        </section>
-      )}
+      {adding && <ItemForm admin countryId={countryId} onClose={() => setAdding(false)} />}
       <section className="card">
         {!countryId && <p className="muted">{t("checklists.pickCountry")}</p>}
         {countryId && items.isPending && <p className="muted">{t("common.loading")}</p>}
@@ -147,11 +141,9 @@ function CountriesTab() {
     <>
       <div className="toolbar">
         <p className="muted small">{t("reference.countriesHint")}</p>
-        {editing === null && (
-          <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
-            {t("reference.addCountry")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => setEditing("new")}>
+          {t("reference.addCountry")}
+        </button>
       </div>
       {editing !== null && (
         <CountryForm
@@ -232,8 +224,10 @@ const COUNTRY_FIELDS = [
   "schengen_since",
 ] as const;
 
+/** A new country or a change to one, in a window over the list (backlog 2.21.5). */
 function CountryForm({ country, onClose }: { country?: Country; onClose: () => void }) {
   const { t } = useTranslation();
+  const name = useLocalName();
   const refresh = useRefreshReference();
   const [code, setCode] = useState(country?.code ?? "");
   const [nameRu, setNameRu] = useState(country?.name_ru ?? "");
@@ -260,10 +254,8 @@ function CountryForm({ country, onClose }: { country?: Country; onClose: () => v
         ? apiPatch<Country>(`/admin/reference/countries/${country.id}`, body)
         : apiPost<Country>("/admin/reference/countries", body);
     },
-    onSuccess: () => {
-      void refresh();
-      onClose();
-    },
+    // The window waits for the list: it closes onto the saved country.
+    onSuccess: () => refresh(),
   });
   const errors = useFieldErrors(save.error, {
     codes: { country_code_taken: "code" },
@@ -276,8 +268,20 @@ function CountryForm({ country, onClose }: { country?: Country; onClose: () => v
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{country ? country.name_ru : t("reference.newCountry")}</h2>
+    <FormDialog
+      title={country ? name.country(country) : t("reference.newCountry")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("reference.colCode")} hint={t("reference.codeHint")} error={errors.at("code")}>
           {(control) => (
@@ -366,16 +370,7 @@ function CountryForm({ country, onClose }: { country?: Country; onClose: () => v
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
         {t("reference.activeLabel")}
       </label>
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 

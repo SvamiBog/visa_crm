@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
-// The CRM subscription (roadmap 3.8): the admin adds a tariff and marks a payment of the
-// demo specialist, the specialist sees their subscription in «Настройки», and an overdue
-// payment shows a notice in the cabinet. Both languages.
+// The CRM subscription (roadmap 3.8): the admin adds a tariff, changes it and marks a
+// payment of the demo specialist, the specialist sees their subscription in «Настройки»,
+// and an overdue payment shows a notice in the cabinet. Both languages.
 
 type Lang = "ru" | "en";
 
@@ -36,7 +37,9 @@ for (const lang of ["ru", "en"] as const) {
       );
     };
 
-    test("the admin adds a tariff, marks a payment and deletes it", async ({ page }) => {
+    test("the admin adds a tariff and changes it, marks a payment and deletes it", async ({
+      page,
+    }) => {
       await logIn(page, ADMIN, lang);
       const specialists = (await (await page.request.get("/api/admin/specialists")).json()) as {
         tenant_id: string;
@@ -49,16 +52,40 @@ for (const lang of ["ru", "en"] as const) {
       await page.goto(`/admin/subscriptions?specialist=${specialist!.tenant_id}`);
       await page.getByRole("heading", { name: t("subscription.pageTitle"), level: 1 }).waitFor();
 
-      // A tariff: the names are unique, so each run and language adds its own.
+      // A tariff, in a window over the page (backlog 2.21.5). The names are unique, so each
+      // run and language adds its own, and switches it off again: it is not offered then.
       const tariffs = page.locator("section.card").filter({
         has: page.getByRole("heading", { name: t("subscription.tariffs"), exact: true }),
       });
       const name = `E2E ${lang} ${Date.now()}`;
-      await tariffs.getByRole("button", { name: t("subscription.addTariff") }).click();
-      await tariffs.getByLabel(t("subscription.tariffName")).fill(name);
-      await tariffs.getByLabel(t("subscription.price")).fill("25");
-      await tariffs.getByRole("button", { name: t("common.save") }).click();
-      await expect(tariffs.getByRole("cell", { name, exact: true })).toBeVisible();
+      const add = tariffs.getByRole("button", { name: t("subscription.addTariff"), exact: true });
+      await openForm(add);
+      const created = page.getByRole("dialog", { name: t("subscription.newTariff"), exact: true });
+      await created.getByLabel(t("subscription.tariffName"), { exact: true }).fill(name);
+      await created.getByLabel(t("subscription.price"), { exact: true }).fill("25");
+      await created.getByRole("button", { name: t("common.save"), exact: true }).click();
+      await expect(created).toHaveCount(0);
+      await expect(add, "the focus is back on its button").toBeFocused();
+      const tariff = tariffs
+        .getByRole("row")
+        .filter({ has: page.getByRole("cell", { name, exact: true }) });
+      await expect(tariff).toBeVisible();
+
+      const edit = tariff.getByRole("button", { name: t("subscription.edit"), exact: true });
+      await openForm(edit);
+      const edited = page.getByRole("dialog", {
+        name: t("subscription.editTariff", { name }),
+        exact: true,
+      });
+      const price = edited.getByLabel(t("subscription.price"), { exact: true });
+      await expect(price).toHaveValue("25");
+      await price.fill("30");
+      await edited.getByLabel(t("subscription.tariffActive"), { exact: true }).uncheck();
+      await edited.getByRole("button", { name: t("common.save"), exact: true }).click();
+      await expect(edited).toHaveCount(0);
+      await expect(edit).toBeFocused();
+      await expect(tariff).toContainText("30");
+      await expect(tariff).toContainText(t("subscription.tariffInactive"));
 
       // A payment by the tariff the specialist is on, marked and then deleted again, so
       // the demo subscription stays as it was for the other tests.

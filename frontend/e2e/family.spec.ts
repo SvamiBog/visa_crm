@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // Clients are not linked to each other (owner's decision 2026-11-24, backlog 1.15.11): a
 // family filed together is a submission group. The new case form asks nobody who they are
@@ -73,7 +74,7 @@ for (const lang of ["ru", "en"] as const) {
     const daughterName = `Семейная Дочь ${tag}`;
 
     await page.goto(`/app/clients/${motherId}?tab=cases`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: t("cases.add"), exact: true }).click();
+    await openForm(page.getByRole("button", { name: t("cases.add"), exact: true }));
     const form = page.locator("form").filter({
       has: page.getByRole("heading", { name: t("cases.newTitle"), exact: true }),
     });

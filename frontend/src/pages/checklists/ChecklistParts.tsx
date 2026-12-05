@@ -11,6 +11,8 @@ import {
   type PurposeKind,
 } from "../../checklists";
 import { Field, type ControlProps } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
+import { pageHeading } from "../../components/pageHeading";
 import { byId, useCountries, useLocalName, type Country } from "../../reference";
 import { ErrorAlert } from "../clients/ui";
 
@@ -26,6 +28,14 @@ function useSortedCountries(admin: boolean): Country[] {
       [...(countries.data ?? [])].sort((a, b) => name.country(a).localeCompare(name.country(b))),
     [countries.data, name],
   );
+}
+
+/** The country of the list a form writes into, for the line under the window's heading: on a
+ * phone the window covers the page that names it. */
+export function useListCountryName(countryId: string, admin = false): string {
+  const countries = useCountries(admin);
+  const name = useLocalName();
+  return name.country(countries.data?.find((c) => c.id === countryId));
 }
 
 /** The country shown: starts on the first one (by name) that has a list. The third value
@@ -149,7 +159,9 @@ export function ChecklistItems({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const base = checklistBase(admin);
-  const [editing, setEditing] = useState<string | null>(null);
+  // The item itself, not its id: with a filter on, the changed item may leave the list while
+  // its window is still closing.
+  const [editing, setEditing] = useState<ChecklistItem | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY });
   const toggle = useMutation({
     mutationFn: (item: ChecklistItem) =>
@@ -165,71 +177,67 @@ export function ChecklistItems({
     onSuccess: refresh,
   });
 
-  if (items.length === 0) return <p className="muted small">{empty}</p>;
   return (
     <>
       {toggle.isError && <ErrorAlert error={toggle.error} />}
       {move.isError && <ErrorAlert error={move.error} />}
-      <ul className="booking-list checklist">
-        {items.map((item, i) => (
-          <li key={item.id} className={item.is_active ? "booking-item" : "booking-item row-off"}>
-            {editing === item.id ? (
-              <ItemForm
-                admin={admin}
-                countryId={countryId}
-                item={item}
-                onDone={() => setEditing(null)}
-              />
-            ) : (
-              <>
-                <div className="booking-line">
-                  <strong>{item.name}</strong>
+      {editing && (
+        <ItemForm
+          admin={admin}
+          countryId={countryId}
+          item={editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {items.length === 0 ? (
+        <p className="muted small">{empty}</p>
+      ) : (
+        <ul className="booking-list checklist">
+          {items.map((item, i) => (
+            <li key={item.id} className={item.is_active ? "booking-item" : "booking-item row-off"}>
+              <div className="booking-line">
+                <strong>{item.name}</strong>
+              </div>
+              <ItemFacts item={item} admin={admin} />
+              {editable && (
+                <div className="note-actions">
+                  <button type="button" className="link-button" onClick={() => setEditing(item)}>
+                    {t("reference.edit")}
+                  </button>
+                  <button
+                    type="button"
+                    className="link-button"
+                    disabled={toggle.isPending}
+                    onClick={() => toggle.mutate(item)}
+                  >
+                    {t(item.is_active ? "reference.switchOff" : "reference.switchOn")}
+                  </button>
+                  {reorderable && (
+                    <>
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={i === 0 || move.isPending}
+                        onClick={() => move.mutate({ from: i, to: i - 1 })}
+                      >
+                        {t("checklists.up")}
+                      </button>
+                      <button
+                        type="button"
+                        className="link-button"
+                        disabled={i === items.length - 1 || move.isPending}
+                        onClick={() => move.mutate({ from: i, to: i + 1 })}
+                      >
+                        {t("checklists.down")}
+                      </button>
+                    </>
+                  )}
                 </div>
-                <ItemFacts item={item} admin={admin} />
-                {editable && (
-                  <div className="note-actions">
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => setEditing(item.id)}
-                    >
-                      {t("reference.edit")}
-                    </button>
-                    <button
-                      type="button"
-                      className="link-button"
-                      disabled={toggle.isPending}
-                      onClick={() => toggle.mutate(item)}
-                    >
-                      {t(item.is_active ? "reference.switchOff" : "reference.switchOn")}
-                    </button>
-                    {reorderable && (
-                      <>
-                        <button
-                          type="button"
-                          className="link-button"
-                          disabled={i === 0 || move.isPending}
-                          onClick={() => move.mutate({ from: i, to: i - 1 })}
-                        >
-                          {t("checklists.up")}
-                        </button>
-                        <button
-                          type="button"
-                          className="link-button"
-                          disabled={i === items.length - 1 || move.isPending}
-                          onClick={() => move.mutate({ from: i, to: i + 1 })}
-                        >
-                          {t("checklists.down")}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -267,22 +275,24 @@ export function PurposeKinds({
   );
 }
 
-/** A new item at the end of the list, or the changes to one. */
+/** A new item at the end of the list, or the changes to one, in a window over the list
+ * (backlog 2.21.4). */
 export function ItemForm({
   admin,
   countryId,
   item,
-  onDone,
+  onClose,
 }: {
   admin: boolean;
   countryId: string;
   item?: ChecklistItem;
-  onDone: () => void;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const name = useLocalName();
   const countries = useSortedCountries(admin);
+  const listCountry = useListCountryName(countryId, admin);
   const [title, setTitle] = useState(item?.name ?? "");
   const [required, setRequired] = useState(item?.required ?? true);
   const [maxAge, setMaxAge] = useState(item?.max_age_days?.toString() ?? "");
@@ -305,10 +315,8 @@ export function ItemForm({
         ? apiPatch<ChecklistItem>(`${base}/items/${item.id}`, body)
         : apiPost<ChecklistItem>(`${base}/${countryId}/items`, body);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY });
-      onDone();
-    },
+    // Waited for: a form opened again over the old list would bring the old item back.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY }),
   });
 
   const submit = (event: FormEvent) => {
@@ -316,16 +324,27 @@ export function ItemForm({
     save.mutate();
   };
 
-  // The new item's form opens at the top of the list, an item's own in its place.
-  const place = item ? "booking-form" : "checklist-form";
   return (
-    <form className={`form-card ${place}`} onSubmit={submit}>
+    <FormDialog
+      title={item ? item.name : t("checklists.newItem")}
+      note={listCountry}
+      onSubmit={submit}
+      error={save.isError ? <ErrorAlert error={save.error} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      returnFocus={pageHeading}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending || !title.trim()}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <Field label={t("checklists.name")}>
         {(control) => (
           <input
             {...control}
             required
-            autoFocus
             maxLength={200}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -385,15 +404,6 @@ export function ItemForm({
           />
         )}
       </Field>
-      {save.isError && <ErrorAlert error={save.error} />}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-sm btn-p" disabled={save.isPending || !title.trim()}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

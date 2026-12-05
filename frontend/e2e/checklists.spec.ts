@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // Filling the specialist's own checklist fast (backlog 2.18, docs/decisions.md →
 // «Чек-листы документов»): she pastes a list from her notes — the bullets and numbers go,
@@ -116,15 +117,17 @@ for (const [lang, width, writer] of [
       ).toHaveCount(0);
 
       await own.getByRole("button", { name: t("checklists.paste"), exact: true }).click();
-      const check = own.getByRole("button", { name: t("checklists.check"), exact: true });
+      const form = page.getByRole("dialog", { name: t("checklists.paste"), exact: true });
+      await settled(form);
+      const check = form.getByRole("button", { name: t("checklists.check"), exact: true });
       await expect(check, "nothing to check yet").toBeDisabled();
       // Three lines, one repeating another in other letters and spaces.
-      await own
+      await form
         .getByLabel(t("checklists.pasteText"), { exact: true })
         .fill(`1. ${names[0]}\n\n- ${names[1]}\n• анкета  ${stamp}`);
       await check.click();
 
-      const preview = own.locator(".fill-preview");
+      const preview = form.locator(".fill-preview");
       await expect(preview.getByText(t("checklists.previewNew", { count: 2 }))).toBeVisible();
       await expect(preview.getByText(t("checklists.previewRepeated", { count: 1 }))).toBeVisible();
       for (const name of names) {
@@ -135,11 +138,8 @@ for (const [lang, width, writer] of [
         "a preview adds nothing",
       ).toHaveCount(0);
 
-      await own.getByRole("button", { name: plural("checklists.addCount", 2), exact: true }).click();
-      await expect(
-        own.getByRole("button", { name: t("checklists.paste"), exact: true }),
-        "the form is closed",
-      ).toBeVisible();
+      await form.getByRole("button", { name: plural("checklists.addCount", 2), exact: true }).click();
+      await expect(form, "the form is closed").toBeHidden();
       await expect.poll(() => runOf(own, names)).toEqual(names);
     });
 
@@ -158,13 +158,15 @@ for (const [lang, width, writer] of [
         has: page.getByRole("heading", { name: t("checklists.own"), exact: true }),
       });
       await own.getByRole("button", { name: t("checklists.copy"), exact: true }).click();
-      await own.getByLabel(t("checklists.copyFrom"), { exact: true }).selectOption(source);
-      const preview = own.locator(".fill-preview");
+      const form = page.getByRole("dialog", { name: t("checklists.copy"), exact: true });
+      await settled(form);
+      await form.getByLabel(t("checklists.copyFrom"), { exact: true }).selectOption(source);
+      const preview = form.locator(".fill-preview");
       for (const name of names) {
         await expect(preview.getByText(name, { exact: true })).toBeVisible();
       }
       // A source used before has more items of its own: then the count is theirs too.
-      const copy = own.locator("form button[type=submit]");
+      const copy = form.locator("button[type=submit]");
       if (fresh) await expect(copy).toHaveText(plural("checklists.copyCount", 2));
       await copy.click();
 

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { settled } from "./window";
 
 // Deleting a partner from the Lists: one no client card names goes at once; one a card
 // names cannot be deleted, and she is offered to switch it off instead.
@@ -112,6 +113,34 @@ for (const lang of ["ru", "en"] as const) {
       await expect(row).toContainText(t("reference.off"));
       // «In use» led to the offer, so no error is shown.
       await expect(page.locator(".alert-error")).toHaveCount(0);
+    });
+
+    test("a used partner is switched off from its form", async ({ page }) => {
+      const { used, client } = ownNames(lang);
+      const busy = await addPartner(page.request, used);
+      const card = await page.request.post("/api/contacts", {
+        data: { first_name: client, partner_id: busy.id },
+      });
+      expect(card.ok(), await card.text()).toBe(true);
+
+      await page.goto("/app/dictionaries");
+      await page.getByRole("tab", { name: t("dict.tab.partners") }).click();
+      const row = page.getByRole("row").filter({ hasText: used });
+      const edit = row.getByRole("button", { name: t("reference.edit"), exact: true });
+      await edit.click();
+      const form = page.getByRole("dialog", { name: used, exact: true });
+      await settled(form);
+      await form.getByRole("button", { name: t("dict.deletePartner"), exact: true }).click();
+
+      // Both questions stand over the form; it is open until the last is answered.
+      await answer(page, t("dict.confirmDeletePartner", { name: used }), t("confirm.delete"));
+      await expect(form).toBeVisible();
+      await answer(page, t("dict.partnerInUseSwitchOff"), t("confirm.switchOff"));
+
+      await expect(form).toBeHidden();
+      await expect(row).toContainText(t("reference.off"));
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await expect(edit, "the partner is still in the list, so is the button").toBeFocused();
     });
   });
 }

@@ -126,7 +126,7 @@ for (const lang of ["ru", "en"] as const) {
       await answer(page, t("dict.confirmDeleteRegistrar", { name }), t("confirm.delete"));
       await expect(page.getByRole("alert")).toHaveText(t("errors.registrar_in_use"));
       await row.getByRole("button", { name: t("reference.edit"), exact: true }).click();
-      await expect(page.locator("form.form-card h2")).toHaveText(name);
+      await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
       await expect(page.getByRole("alert")).toHaveCount(0);
     });
   });

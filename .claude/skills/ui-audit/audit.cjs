@@ -248,10 +248,18 @@ function measure(phone) {
   }
 
   // 2. Buttons side by side keep a gap of 8px (decisions «Кнопки и отступы»).
+  // Only those that scroll together: one in a long form's window goes under the pinned foot,
+  // and nobody sees it beside the foot's buttons.
+  const scroller = (el) => {
+    let node = el.parentElement;
+    while (node && !["auto", "scroll"].includes(getComputedStyle(node).overflowY)) node = node.parentElement;
+    return node;
+  };
   const btns = buttons.filter((el) => el.classList.contains("btn"));
   const stuck = [];
   for (let i = 0; i < btns.length; i++) {
     for (let j = i + 1; j < btns.length; j++) {
+      if (scroller(btns[i]) !== scroller(btns[j])) continue;
       const a = btns[i].getBoundingClientRect();
       const b = btns[j].getBoundingClientRect();
       const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
@@ -426,12 +434,16 @@ async function auditScreen(browser, screen, results) {
           throw new Error(`redirected to ${new URL(page.url()).pathname} (module off for this account?)`);
         }
         for (const label of OPEN) {
-          const target = page
-            .getByRole("button", { name: label })
-            .or(page.getByRole("link", { name: label }))
-            .or(page.getByRole("tab", { name: label }))
-            .first();
-          await target.click({ timeout: 10000 });
+          const named = (root) =>
+            root
+              .getByRole("button", { name: label })
+              .or(root.getByRole("link", { name: label }))
+              .or(root.getByRole("tab", { name: label }))
+              .first();
+          // The screen's own «Регистраторы» or «Настройки» before the side menu's.
+          const own = named(page.getByRole("main"));
+          await own.waitFor({ timeout: 1500 }).catch(() => {}); // only the menu has it
+          await ((await own.count()) > 0 ? own : named(page)).click({ timeout: 10000 });
           await page.waitForLoadState("networkidle");
           await page.waitForTimeout(300); // an opening block settles (decisions «Отклик на нажатие»)
         }

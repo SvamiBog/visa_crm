@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, apiPost } from "../../api";
 import {
@@ -9,16 +9,18 @@ import {
   type PurposeKind,
 } from "../../checklists";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { useCountries, useLocalName } from "../../reference";
 import { ErrorAlert } from "../clients/ui";
-import { PurposeKinds } from "./ChecklistParts";
+import { PurposeKinds, useListCountryName } from "./ChecklistParts";
 
 // Filling the specialist's own list of a country fast (backlog 2.18): a pasted list, or
 // her own items of another country. Each form first shows what saving would add (the
-// API's preview), and saving adds all of it in one go or nothing.
+// API's preview), and saving adds all of it in one go or nothing. Both open in a window over
+// the list (backlog 2.21.4): the preview scrolls in it, what stops the saving is said above
+// the buttons, which stay in sight.
 
-// Names a preview shows before «Показать все»: on a phone a long list would push the
-// buttons far down.
+// Names a preview shows before «Показать все».
 const SHOWN = 10;
 // The longest paste the API takes (MAX_PASTE in backend/app/api/checklists.py).
 const MAX_PASTE = 50_000;
@@ -106,7 +108,9 @@ function Blocked({ result, copy }: { result: FillResult | undefined; copy: boole
   }
   if (isEmpty(result)) {
     return (
-      <p className="muted">{t(copy ? "checklists.nothingToCopy" : "checklists.nothingToAdd")}</p>
+      <div className="muted">
+        {t(copy ? "checklists.nothingToCopy" : "checklists.nothingToAdd")}
+      </div>
     );
   }
   return null;
@@ -138,9 +142,10 @@ function SaveError({ error, count }: { error: unknown; count: number }) {
 }
 
 /** «Вставить список»: each line of her notes is an item, for the purposes ticked. */
-export function PasteForm({ countryId, onDone }: { countryId: string; onDone: () => void }) {
+export function PasteForm({ countryId, onClose }: { countryId: string; onClose: () => void }) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const listCountry = useListCountryName(countryId);
   const [text, setText] = useState("");
   const [purposes, setPurposes] = useState<PurposeKind[]>([]);
   const url = `/checklists/${countryId}/paste`;
@@ -149,12 +154,14 @@ export function PasteForm({ countryId, onDone }: { countryId: string; onDone: ()
   });
   const save = useMutation({
     mutationFn: () => apiPost<FillResult>(url, { text, purposes }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY });
-      onDone();
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY }),
   });
   const preview = check.data;
+  // It comes under the text and the purposes, which fill the window: it is brought into view.
+  const previewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (preview) previewRef.current?.scrollIntoView({ block: "nearest" });
+  }, [preview]);
 
   // A line too long names its numbers: «4» or «4 и 9».
   const lines =
@@ -190,7 +197,33 @@ export function PasteForm({ countryId, onDone }: { countryId: string; onDone: ()
         : t("checklists.addNone");
 
   return (
-    <form ref={errors.form} className="form-card checklist-form" onSubmit={submit}>
+    <FormDialog
+      title={t("checklists.paste")}
+      note={listCountry}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={
+        <>
+          <Blocked result={preview} copy={false} />
+          {errors.general ? <ErrorAlert error={errors.general} /> : null}
+          {save.isError && <SaveError error={save.error} count={added} />}
+        </>
+      }
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button
+          type="submit"
+          className="btn btn-p"
+          disabled={
+            !text.trim() || check.isPending || save.isPending || (!!preview && !canSave(preview))
+          }
+        >
+          {label}
+        </button>
+      }
+    >
       <Field
         label={t("checklists.pasteText")}
         hint={t("checklists.pasteHint")}
@@ -200,7 +233,6 @@ export function PasteForm({ countryId, onDone }: { countryId: string; onDone: ()
           <textarea
             {...control}
             rows={8}
-            autoFocus
             maxLength={MAX_PASTE}
             value={text}
             onChange={(e) => change(() => setText(e.target.value))}
@@ -212,35 +244,23 @@ export function PasteForm({ countryId, onDone }: { countryId: string; onDone: ()
         onChange={(kinds) => change(() => setPurposes(kinds))}
         hint={t("checklists.pastePurposesHint")}
       />
-      {preview && <FillPreview result={preview} copy={false} />}
-      <Blocked result={preview} copy={false} />
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      {save.isError && <SaveError error={save.error} count={added} />}
-      <div className="form-actions">
-        <button
-          type="submit"
-          className="btn btn-sm btn-p"
-          disabled={
-            !text.trim() || check.isPending || save.isPending || (!!preview && !canSave(preview))
-          }
-        >
-          {label}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+      {preview && (
+        <div ref={previewRef}>
+          <FillPreview result={preview} copy={false} />
+        </div>
+      )}
+    </FormDialog>
   );
 }
 
 /** «Скопировать из другой страны»: her own items in use of another country. */
-export function CopyForm({ countryId, onDone }: { countryId: string; onDone: () => void }) {
+export function CopyForm({ countryId, onClose }: { countryId: string; onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const name = useLocalName();
   const countries = useCountries();
   const counts = useChecklistCounts(false);
+  const listCountry = useListCountryName(countryId);
   const [source, setSource] = useState("");
   const url = `/checklists/${countryId}/copy`;
   const check = useMutation({
@@ -248,10 +268,7 @@ export function CopyForm({ countryId, onDone }: { countryId: string; onDone: () 
   });
   const save = useMutation({
     mutationFn: () => apiPost<FillResult>(url, { source_id: source }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY });
-      onDone();
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CHECKLISTS_KEY }),
   });
   // Only the countries where she has items of her own in use, by name.
   const sources = useMemo(() => {
@@ -277,59 +294,56 @@ export function CopyForm({ countryId, onDone }: { countryId: string; onDone: () 
     save.mutate();
   };
 
-  if (counts.isPending || countries.isPending) {
-    return <p className="muted">{t("common.loading")}</p>;
-  }
-  if (sources.length === 0) {
-    return (
-      <div className="form-card checklist-form">
-        <p className="muted">{t("checklists.noCopySources")}</p>
-        <div className="form-actions">
-          <button type="button" className="btn btn-sm" onClick={onDone}>
-            {t("common.cancel")}
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const loading = counts.isPending || countries.isPending;
+  const nothing = !loading && sources.length === 0;
   return (
-    <form className="form-card checklist-form" onSubmit={submit}>
-      <Field label={t("checklists.copyFrom")} hint={t("checklists.copyHint")}>
-        {(control) => (
-          <select
-            {...control}
-            autoFocus
-            value={source}
-            onChange={(e) => choose(e.target.value)}
+    <FormDialog
+      title={t("checklists.copy")}
+      note={listCountry}
+      onSubmit={submit}
+      error={
+        <>
+          {check.isError && <ErrorAlert error={check.error} />}
+          <Blocked result={preview} copy />
+          {save.isError && <SaveError error={save.error} count={added} />}
+        </>
+      }
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        !loading &&
+        !nothing && (
+          <button
+            type="submit"
+            className="btn btn-p"
+            disabled={!canSave(preview) || save.isPending}
           >
-            <option value="" disabled>
-              {t("checklists.chooseCountry")}
-            </option>
-            {sources.map((c) => (
-              <option key={c.id} value={c.id}>
-                {t("checklists.countryCount", { country: c.label, count: c.count })}
+            {added > 0 ? t("checklists.copyCount", { count: added }) : t("checklists.copyNone")}
+          </button>
+        )
+      }
+    >
+      {loading && <p className="muted">{t("common.loading")}</p>}
+      {nothing && <p className="muted">{t("checklists.noCopySources")}</p>}
+      {sources.length > 0 && (
+        <Field label={t("checklists.copyFrom")} hint={t("checklists.copyHint")}>
+          {(control) => (
+            <select {...control} value={source} onChange={(e) => choose(e.target.value)}>
+              <option value="" disabled>
+                {t("checklists.chooseCountry")}
               </option>
-            ))}
-          </select>
-        )}
-      </Field>
+              {sources.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {t("checklists.countryCount", { country: c.label, count: c.count })}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
       {check.isPending && !shown && <p className="muted">{t("common.loading")}</p>}
       {shown && <FillPreview result={shown} copy busy={check.isPending} />}
-      {check.isError && <ErrorAlert error={check.error} />}
-      <Blocked result={preview} copy />
-      {save.isError && <SaveError error={save.error} count={added} />}
-      <div className="form-actions">
-        <button
-          type="submit"
-          className="btn btn-sm btn-p"
-          disabled={!canSave(preview) || save.isPending}
-        >
-          {added > 0 ? t("checklists.copyCount", { count: added }) : t("checklists.copyNone")}
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

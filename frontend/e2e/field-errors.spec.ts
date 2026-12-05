@@ -229,10 +229,8 @@ for (const lang of ["ru", "en"] as const) {
       test("employees: an email another account has", async ({ page }) => {
         await signIn(page);
         await page.goto("/app/employees");
-        await page.getByRole("button", { name: t("employees.add"), exact: true }).click();
-        const form = page.locator("form").filter({
-          has: page.getByRole("heading", { name: t("employees.new"), exact: true }),
-        });
+        await openForm(page.getByRole("button", { name: t("employees.add"), exact: true }));
+        const form = page.getByRole("dialog", { name: t("employees.new"), exact: true });
         await form.getByLabel(t("employees.colName"), { exact: true }).fill("Field Error Test");
         const email = form.getByLabel(t("auth.email"), { exact: true });
         await email.fill(EMAIL);
@@ -258,7 +256,7 @@ for (const lang of ["ru", "en"] as const) {
         await signIn(page);
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}?tab=trips`);
-        await page.getByRole("button", { name: t("stay.add"), exact: true }).click();
+        await openForm(page.getByRole("button", { name: t("stay.add"), exact: true }));
         // The form opens in a window over the card (backlog 2.21.3).
         const form = page.getByRole("dialog", { name: t("stay.newTitle"), exact: true });
         await form
@@ -276,7 +274,7 @@ for (const lang of ["ru", "en"] as const) {
         await signIn(page);
         const [first] = await demoCards(page);
         await page.goto(`/app/clients/${first.id}`);
-        await page.getByRole("button", { name: t("contacts.addConsultation"), exact: true }).click();
+        await openForm(page.getByRole("button", { name: t("contacts.addConsultation"), exact: true }));
         // The form opens in a window over the card (backlog 2.21.1).
         const form = page.getByRole("dialog", { name: t("contacts.newConsultationTitle"), exact: true });
         // A cell of the fee's row: the message goes under the row.
