@@ -172,5 +172,60 @@ for (const lang of ["ru", "en"] as const) {
         await expect(page.getByRole("heading", { name: t("import.stepCheck") })).toBeHidden();
       });
     }
+
+    // Backlog S23: the check names the first 1000 values a list does not have and says what
+    // becomes of the rest. Each invented client has a partner of their own.
+    test("the values of a list past the first 1000 are counted under the table", async ({
+      page,
+    }) => {
+      const t = (key: string, values: Record<string, string | number> = {}) => {
+        if (!(key in LOCALES[lang])) throw new Error(`No ${key} in ${lang}.json`);
+        return Object.entries(values).reduce(
+          (text, [name, value]) => text.replace(`{{${name}}}`, String(value)),
+          LOCALES[lang][key],
+        );
+      };
+      const file = {
+        format: "visacrm",
+        version: 2,
+        clients: Array.from({ length: 1001 }, (_, n) => ({
+          last_name: "Партнёрова",
+          first_name: `Тест${n}`,
+          partner: `Партнёр проверки ${n}`,
+        })),
+      };
+      await page.setViewportSize({ width: 390, height: 1000 });
+      await page.goto("/app/import");
+      const choosing = page.waitForEvent("filechooser");
+      await page
+        .getByRole("button", { name: `${t("import.file")} ${t("common.chooseFile")}`, exact: true })
+        .click();
+      await (await choosing).setFiles({
+        name: "partners.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(file)),
+      });
+      await page.getByRole("button", { name: t("import.sampleRight"), exact: true }).click();
+
+      await expect(page.getByRole("heading", { name: t("import.unknownTitle") })).toBeVisible({
+        timeout: 60_000,
+      });
+      const more = t("import.unknownMoreAdded_one", {
+        list: t("import.listName.partner"),
+        shown: 1000,
+        count: 1,
+      });
+      await expect(page.getByText(more, { exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "Партнёр проверки 999", exact: true })).toBeAttached();
+      await expect(page.getByRole("cell", { name: "Партнёр проверки 1000", exact: true })).toHaveCount(0);
+
+      const sideways = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(sideways, "the page scrolls sideways").toBeLessThanOrEqual(0);
+
+      await page.getByRole("button", { name: t("import.cancel"), exact: true }).click();
+      await expect(page.getByRole("heading", { name: t("import.stepCheck") })).toBeHidden();
+    });
   });
 }

@@ -110,6 +110,9 @@ SHEET_ORDER = (
 )
 # The report keeps this many skipped rows and warnings; the counts are always whole.
 REPORT_LIMIT = 1000
+# Values unknown to one list the report names, each for the specialist's choice; the rest
+# are counted and get what an untouched value gets (backlog S23).
+MAX_CHOICES = 1000
 # So does a card, of the lines about its client: the page draws them all.
 CARD_LIMIT = 200
 # Where the first specialist's clients apply: the default country of application.
@@ -176,8 +179,10 @@ class Report:
     warnings_count: int = 0
     created: Counter[str] = field(default_factory=Counter)
     updated: Counter[str] = field(default_factory=Counter)
-    # Values not found in a list: type → normalized value → the value as typed, rows.
+    # Values not found in a list: type → normalized value → the value as typed, rows. The
+    # first MAX_CHOICES of a list; the others only by their normalized value, to be counted.
     unknown: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
+    unnamed: dict[str, set[str]] = field(default_factory=dict)
 
     def skip(self, issue: Issue) -> None:
         self.skipped_count += 1 + (issue.records or 0)
@@ -190,8 +195,13 @@ class Report:
             self.warnings.append(_issue(issue))
 
     def seen_unknown(self, t: ValueType, key: str, value: str) -> None:
-        item = self.unknown.setdefault(t.value, {}).setdefault(key, {"value": value, "rows": 0})
-        item["rows"] += 1
+        named = self.unknown.setdefault(t.value, {})
+        if key in named:
+            named[key]["rows"] += 1
+        elif len(named) < MAX_CHOICES:
+            named[key] = {"value": value, "rows": 1}
+        else:
+            self.unnamed.setdefault(t.value, set()).add(key)
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -210,6 +220,7 @@ class Report:
                 ]
                 for kind, values in self.unknown.items()
             },
+            "unknown_more": {kind: len(keys) for kind, keys in self.unnamed.items()},
         }
 
 
