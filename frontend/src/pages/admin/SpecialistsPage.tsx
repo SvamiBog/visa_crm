@@ -150,7 +150,7 @@ export function SpecialistsPage() {
               <tbody>
                 {specialists.data.map((s) => (
                   <tr key={s.tenant_id}>
-                    <td>{s.name}</td>
+                    <td className="nowrap-phone">{s.name}</td>
                     <td>{s.email}</td>
                     <td className="nowrap">
                       {s.base_currency} ·{" "}
@@ -165,7 +165,7 @@ export function SpecialistsPage() {
                     <td>
                       <StatusChip s={s} />
                     </td>
-                    <td className="muted">
+                    <td className="muted nowrap-phone">
                       {s.last_login_at ? <DateTime value={s.last_login_at} /> : t("admin.never")}
                     </td>
                     <td>
