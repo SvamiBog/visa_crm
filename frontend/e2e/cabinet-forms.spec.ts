@@ -7,7 +7,7 @@ import {
   type Request,
 } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { settled } from "./window";
+import { openForm, settled } from "./window";
 
 // The forms of the specialist's cabinet open in a window over their page (backlog 2.21.4):
 // «Справочники», «Направления», «Чек-листы» (the shared list of the admin too), «Шаблоны»,
@@ -73,6 +73,11 @@ async function make<R>(request: APIRequestContext, path: string, data: object): 
 type Country = { id: string; code: string; name_ru: string; name_en: string };
 type Named = { id: string; name: string };
 type Rule = { id: string; destination_id: string; submission_id: string };
+type Saved = Named & {
+  contact: string | null;
+  terms?: { percent: string | null }[];
+  prices?: { amount: string }[];
+};
 
 /** What one test works with: its own words and the records to take away after it. */
 type Own = {
@@ -981,6 +986,91 @@ for (const lang of ["ru", "en"] as const) {
     });
   }
 }
+
+// A partner's card and its terms are saved by two requests, a registrar's card and its prices
+// too. The second one refused, the card is there already.
+test.describe("a new record whose list is refused", () => {
+  test.use(DESKTOP);
+  const t = strings("ru");
+
+  for (const { what, path, add, title, field, wrong, rows } of [
+    {
+      what: "partner",
+      path: "/api/dictionaries/partners",
+      add: "dict.addPartner",
+      title: "dict.newPartner",
+      field: "dict.percent",
+      wrong: "150",
+      rows: (p: Saved) => p.terms?.map((row) => row.percent),
+    },
+    {
+      what: "registrar",
+      path: "/api/dictionaries/registrars",
+      add: "dict.addRegistrar",
+      title: "dict.newRegistrar",
+      field: "dict.amount",
+      wrong: "0,155",
+      rows: (r: Saved) => r.prices?.map((row) => row.amount),
+    },
+  ]) {
+    test.describe(what, () => {
+      let name = "";
+      const saved = async (page: Page) =>
+        (await read<Saved[]>(page.request, path)).filter((record) => record.name.includes(name));
+
+      test.beforeEach(async ({ page }) => {
+        name = `e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
+        await logIn(page);
+      });
+
+      test.afterEach(async ({ page }) => {
+        for (const { id } of await saved(page)) {
+          expect((await page.request.delete(`${path}/${id}`)).ok()).toBe(true);
+        }
+      });
+
+      /** Fills a new record with a wrong number in its list and saves it: the form says so. */
+      const refused = async (page: Page): Promise<Locator> => {
+        await page.goto("/app/dictionaries");
+        await page.getByRole("tab", { name: t(`dict.tab.${what}s`), exact: true }).click();
+        await openForm(button(page, t(add)));
+        const dialog = page.getByRole("dialog", { name: t(title), exact: true });
+        await type(dialog, t("dict.name"), name);
+        if (what === "registrar") {
+          await button(dialog, t("dict.addPrice")).click();
+          await list(dialog, t("dict.country")).selectOption({ index: 1 });
+        }
+        await type(dialog, t(field), wrong);
+        await button(dialog, t("common.save")).click();
+        await expect(dialog.getByLabel(t(field), { exact: true })).toBeFocused();
+        await expect(dialog.getByLabel(t(field), { exact: true })).toHaveAttribute("aria-invalid");
+        return dialog;
+      };
+
+      test("corrected and saved again, it is still one record", async ({ page }) => {
+        const dialog = await refused(page);
+        await type(dialog, t("dict.contact"), "@corrected");
+        await type(dialog, t(field), "15");
+        await button(dialog, t("common.save")).click();
+        await expect(dialog).toHaveCount(0);
+
+        const records = await saved(page);
+        expect(records.map(({ contact }) => contact)).toEqual(["@corrected"]);
+        expect(rows(records[0])).toEqual(["15.00"]);
+        await expect(rowOf(page, name)).toHaveCount(1);
+      });
+
+      test("the form left, the list shows the record", async ({ page }) => {
+        const dialog = await refused(page);
+        await button(dialog, t("common.cancel")).click();
+        await button(page, t("formDialog.discard")).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(rowOf(page, name)).toHaveCount(1);
+      });
+    });
+  }
+});
 
 test.describe("a server that does not answer", () => {
   test.use(DESKTOP);
