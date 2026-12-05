@@ -48,7 +48,9 @@ export function useIssueText() {
       n: issue.records,
     });
     const line = where ? `${where}: ${reason}` : reason;
-    return path.length && issue.records
+    // Records under a name the format has not there: the record itself is loaded, and the
+    // reason counts them.
+    return path.length && issue.records && issue.reason !== "unknown_section"
       ? `${line}. ${t("import.withInside", { n: issue.records })}`
       : line;
   };

@@ -419,9 +419,62 @@ def test_what_the_format_has_no_place_for_is_one_line_a_name():
         ("clients", "дети", "unknown_field", 2, ()),
         ("cases", "profit", "unknown_field", 2, ()),
         ("cases", "paid", "unknown_field", 1, ()),
-        ("clients", "trips", "unknown_field", 1, ()),
-        ("clients", "payments", "unknown_field", 1, ()),
+        # Records under a name the format has not there are no field to enter by hand.
+        ("clients", "trips", "unknown_section", 1, (("clients", 2),)),
+        ("clients", "payments", "unknown_section", 1, (("clients", 2),)),
     ]
+
+
+def test_records_under_a_name_the_format_has_not_there_are_named_where_they_lie():
+    """«payment» for «payments»: the payments are not loaded, and the line says how many and
+    where, so the name is put right rather than the payments entered by hand."""
+    payments = [{"date": "2026-01-20", "amount": 100, "currency": "BYN"}] * 2
+    book = read_json(
+        file(
+            [
+                client(cases=[case(payment=payments)]),
+                client(languages=["en", "pl"], Платежи=[{"amount": 1}, 2, {}]),
+            ],
+            client=[client()],
+        )
+    )
+    assert "payments" not in book.sheets
+    assert lines(book.warnings) == [
+        # A list of plain values is a field the format has not.
+        ("", "languages", "unknown_field", 1),
+        ("", "client", "unknown_section", 1),
+        ("clients 1 > cases 1", "payment", "unknown_section", 2),
+        ("clients 2", "Платежи", "unknown_section", 3),
+    ]
+    assert book.card_notes == [
+        Issue("unknown_here", "clients", 2, "languages", (("clients", 2),)),
+    ]
+
+
+def test_a_field_the_format_has_not_is_noted_where_it_lies_for_the_card():
+    """The report has one line a name; the card of the client says which of its records has
+    it. A name that is somebody's phone or address is not noted anywhere."""
+    book = read_json(
+        file(
+            [
+                client(**{"любимый цвет": "синий", "муж +375291234567": 1}),
+                client(cases=[case(profit=1, payments=[{"amount": 1, "способ": "карта"}])]),
+            ],
+            made_by="скрипт",
+        )
+    )
+    assert lines(book.card_notes) == [
+        ("clients 1", "любимый цвет", "unknown_here", None),
+        ("clients 2 > cases 1", "profit", "unknown_here", None),
+        ("clients 2 > cases 1 > payments 1", "способ", "unknown_here", None),
+    ]
+    assert {i.reason for i in book.warnings} == {"unknown_field", "unknown_fields"}
+
+
+def test_the_notes_for_the_cards_are_bounded(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(data_json, "MAX_ISSUES", 3)
+    book = read_json(file([client(цвет=1, рост=2)] * 3))
+    assert len(book.card_notes) == 3
 
 
 @pytest.mark.parametrize("spelled", [" {}", "0x{}"])
@@ -447,6 +500,29 @@ def test_a_phone_or_an_address_is_not_the_name_of_a_field():
         ("unknown_field", "поездка 2024-2025", 1),
         ("unknown_fields", None, 2),
     ]
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "375.29.1234567",
+        "375/29/123/45/67",
+        "+375_29_1234567",
+        "+375‑29‑123‑45‑67",
+        "anna＠mail.example",
+        "MP1234567",  # a passport
+        "3010190A001PB7",  # a personal number
+        "x" * 60 + "+375291234567",  # past what the report keeps of a name
+    ],
+)
+def test_a_phone_an_address_or_a_document_number_is_never_the_name_of_a_field(name: str):
+    """Written any way: with any separators, in wide letters, cut where the report cuts."""
+    book = read_json(file([client(**{name: 1}, cases=[case(**{name: [{"amount": 1}]})])]))
+    assert [(w.reason, w.column, w.records) for w in book.warnings] == [
+        ("unknown_fields", None, 1),
+        ("unknown_section", None, 1),
+    ]
+    assert book.card_notes == []
 
 
 def test_the_lines_of_a_file_of_mistakes_are_bounded_and_all_counted(

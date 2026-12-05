@@ -15,7 +15,9 @@ by its place — «client 12, case 1, payment 2» — and the field, never the v
 
 import json
 import re
+import unicodedata
 from collections import Counter, defaultdict
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -62,8 +64,10 @@ MAX_DIGITS = 20
 _JSON_START = re.compile(rb"(?:\xef\xbb\xbf)?[ \t\r\n]*\{")
 # An id as the CRM writes it.
 _ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-# An address or a phone in the name of a field is somebody's data: such a field is not named.
-_SOMEBODYS = re.compile(r"@|(?:\d[ ()+-]*){9}")
+# An address, a phone or a document's number in the name of a field is somebody's data: such a
+# field is not named. Digits are counted whatever stands between them.
+_PHONE_DIGITS = 9
+_DOCUMENT_NUMBER = re.compile(r"\d{6}")
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 # Control characters and halves of surrogate pairs: an XLSX file cannot hold them, the
@@ -180,7 +184,7 @@ class _Reader:
 
     def read(self, root: _Record) -> Workbook:
         book = self.book
-        self._note_unknown("", root, _TOP_FIELDS)
+        self._note_unknown("", root, _TOP_FIELDS, None)
         for key in TOP_SECTIONS:
             self._section(key, "", root, (), {})
         # A case may name the consultation of a client further on.
@@ -212,7 +216,7 @@ class _Reader:
         if not isinstance(raw, _Record):
             self._skip(Issue("record", spec.key, row.number, None, place))
             return
-        self._note_unknown(spec.key, raw, _KNOWN[spec.key])
+        self._note_unknown(spec.key, raw, _KNOWN[spec.key], row)
         try:
             self._fields(spec, raw, row)
             code = self._code(spec, raw, row)
@@ -301,18 +305,28 @@ class _Reader:
                 self.consultations[named] = code
         return code
 
-    def _note_unknown(self, section: str, raw: _Record, known: set[str]) -> None:
+    def _note_unknown(self, section: str, raw: _Record, known: set[str], row: Row | None) -> None:
+        number, place = (row.number, row.place or ()) if row is not None else (None, ())
         for name in raw:
-            if name in known or _empty(raw[name]):
+            value = raw[name]
+            if name in known or _empty(value):
                 continue
             shown = _printable(name)
+            nameable = not _somebodys(name)
+            if isinstance(value, list) and any(isinstance(item, _Record) for item in value):
+                # Records under a name the format has not there («payment» for «payments») are
+                # not loaded: the line says where and how many, for the name to be put right.
+                found = Issue("unknown_section", section, number, None, place, len(value))
+                self._warn(replace(found, column=shown) if nameable else found)
+                continue
             line = (section, shown)
-            if not _SOMEBODYS.search(shown) and (
-                line in self.unknown or len(self.unknown) < MAX_UNKNOWN
-            ):
+            if nameable and (line in self.unknown or len(self.unknown) < MAX_UNKNOWN):
                 self.unknown[line] += 1
             else:
                 self.unnamed += 1
+            # The report names the field once; the card of the client, in every record of hers.
+            if nameable and row is not None and len(self.book.card_notes) < MAX_ISSUES:
+                self.book.card_notes.append(Issue("unknown_here", section, number, shown, place))
 
     def _unknown_lines(self) -> list[Issue]:
         lines = [
@@ -322,6 +336,17 @@ class _Reader:
         if self.unnamed:
             lines.append(Issue("unknown_fields", "", None, None, (), self.unnamed))
         return lines
+
+
+def _somebodys(name: str) -> bool:
+    """The name of a field is somebody's data: looked for in the whole name, not in what the
+    report keeps of it, and in wide letters as in narrow ones."""
+    text = unicodedata.normalize("NFKC", name)
+    return (
+        "@" in text
+        or sum(c.isdigit() for c in text) >= _PHONE_DIGITS
+        or _DOCUMENT_NUMBER.search(text) is not None
+    )
 
 
 def _printable(name: str) -> str:

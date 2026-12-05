@@ -121,6 +121,29 @@ def _absent(value: object) -> bool:
     return value is None
 
 
+# Lines about what the file names and the format has not: a sheet, a column or a field.
+_NAMED_BY_FILE = {"unknown_sheet", "unknown_column", "unknown_field", "unknown_section"}
+
+
+def _kept(report: dict[str, Any]) -> dict[str, Any]:
+    """The report a run keeps (backlog 1.27). Values unknown to the lists are for the check,
+    where she chooses what becomes of them; the names the file gives to what the format has
+    not are for putting the file right, and a field may be named after a person. The history
+    keeps neither: such a line says why and how many, not what."""
+
+    def line(issue: dict[str, Any]) -> dict[str, Any]:
+        if issue["reason"] not in _NAMED_BY_FILE:
+            return issue
+        unnamed = issue | {"column": None}
+        return unnamed | {"sheet": None} if issue["reason"] == "unknown_sheet" else unnamed
+
+    return report | {
+        "unknown": {},
+        "skipped": [line(i) for i in report["skipped"]],
+        "warnings": [line(i) for i in report["warnings"]],
+    }
+
+
 class IssueOut(BaseModel):
     # Runs of the old import (1.14, 1.16) had one sheet: no sheet, a row always.
     sheet: str | None = None
@@ -342,9 +365,7 @@ async def _import(
         progress=progress,
     )
     report = (await engine.run(book)).as_json()
-    # Values unknown to the lists are for the check, where she chooses what becomes of them;
-    # the report that is kept has no value of the file (backlog 1.27).
-    run.report = report | {"unknown": {}}
+    run.report = _kept(report)
     run.rows = report["rows"]
     if save:
         record(

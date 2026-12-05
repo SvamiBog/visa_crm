@@ -260,6 +260,68 @@ async def test_the_errors_of_a_client_are_on_the_card_with_its_number_in_the_fil
     assert [(c["number"], c["issues"]) for c in listed] == [(2, 2), (3, 0)]
 
 
+async def test_a_misnamed_section_and_a_field_to_enter_by_hand_are_on_the_card(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Payments under «payment» are not loaded: the card of their client says so before she
+    confirms, as it names the fields she is to enter by hand; the kept report has neither."""
+    tenant = await specialist(client, make_user, "spec@example.com")
+    payments = [{"date": "2026-01-20", "amount": "100.00", "currency": "BYN"}] * 2
+    people = [
+        {
+            **NAMES[0],
+            "любимый цвет": "синий",
+            "cases": [{"destination": "PL", "payment": payments}],
+        },
+        NAMES[1],
+    ]
+    first, second = await cards(client, book(people))
+
+    assert lines(first["issues"]) == [
+        line(("clients", 1), ("cases", 1), column="payment", reason="unknown_section", records=2),
+        line(("clients", 1), column="любимый цвет", reason="unknown_here"),
+    ]
+    assert second["issues"] == []
+
+    report = await import_report(client, book(people))
+    assert lines(report["warnings"]) == [
+        line(column="любимый цвет", reason="unknown_field", records=1),
+        line(("clients", 1), ("cases", 1), column="payment", reason="unknown_section", records=2),
+    ]
+    assert await count(owner_engine, "case_payments", tenant) == 0
+    [kept] = await rows(owner_engine, "SELECT report::text AS report FROM import_runs")
+    assert "unknown_here" not in kept["report"]
+
+
+async def test_the_kept_report_does_not_name_what_the_file_names_and_the_format_has_not(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """A field, a column or a sheet may be named after a person: the check names it for her to
+    put the file right, the history of loads only counts it (backlog 1.27)."""
+    await specialist(client, make_user, "spec@example.com")
+    person = "Иванова Анна Петровна"
+    people = [{**NAMES[0], person: 1, "cases": [{"destination": "PL", "Сидоров": [{}]}]}]
+    sheets = {
+        "Клиенты": [["Фамилия", "Имя", person], ["Петрова", "Анна", "1"]],
+        "Сидоров Пётр": [["что угодно"]],
+    }
+    for request in (book(people), body(sheets)):
+        live = await import_report(client, request)
+        assert person in json.dumps(live, ensure_ascii=False)
+
+    kept = await rows(owner_engine, "SELECT report::text AS report FROM import_runs")
+    assert len(kept) == 2
+    for run in kept:
+        for name in (person, "Сидоров"):
+            assert name not in run["report"]
+    saved = [
+        await ok(await client.get(f"{API}/{run['id']}")) for run in await ok(await client.get(API))
+    ]
+    reasons = {line["reason"]: line for report in saved for line in report["warnings"]}
+    assert {"unknown_field", "unknown_section", "unknown_column", "unknown_sheet"} <= set(reasons)
+    assert {(line["sheet"] or "", line["column"]) for line in reasons.values()} >= {("", None)}
+
+
 async def test_a_card_keeps_the_first_of_its_mistakes_and_counts_the_rest(
     client: AsyncClient, make_user: MakeUser
 ):

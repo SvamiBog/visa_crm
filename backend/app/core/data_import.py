@@ -634,7 +634,7 @@ class WorkbookImport:
 
     def _places(self, book: Workbook) -> None:
         """What the places of a JSON file's records say before the run (backlog 1.27)."""
-        for issue in (*book.skipped, *book.warnings):
+        for issue in (*book.skipped, *book.warnings, *book.card_notes):
             if issue.place:
                 self.read_issues[issue.place[0]].append(issue)
         for sheet in book.sheets.values():

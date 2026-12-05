@@ -178,6 +178,9 @@ class Workbook:
     # skipped and the warnings that are only counted.
     skipped_more: int = 0
     warnings_more: int = 0
+    # Of a JSON file: what its records have that the format has not, for the card of their
+    # client only — the report names each field once (app/core/data_json.py).
+    card_notes: list[Issue] = field(default_factory=list)
 
 
 def first_clients(book: Workbook, count: int) -> Workbook:
