@@ -739,17 +739,20 @@ function Issues({ title, issues, more }: { title: string; issues: ImportIssue[];
 function CopyForAi({ report }: { report: ImportReport }) {
   const { t } = useTranslation();
   const text = useIssueText();
+  const moreText = useUnknownMore(report);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     const issues = [...report.skipped, ...report.warnings];
     // A JSON file's report has places and no values: a partner is a person too.
-    const unknown = issues.some((issue) => issue.place) ? {} : report.unknown;
+    const json = issues.some((issue) => issue.place);
+    const unknown = json ? {} : report.unknown;
     const lines = [
       t("import.reportForAi", { file: report.file_name }),
       ...issues.map((issue) => `- ${text(issue)}`),
       ...Object.entries(unknown).flatMap(([type, values]) =>
         values.map((v) => `- ${t(`import.listName.${type}`)}: «${v.value}» — ${t("import.notInLists")}`),
       ),
+      ...Object.keys(json ? {} : report.unknown_more).map((type) => `- ${moreText(type)}`),
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
@@ -768,6 +771,18 @@ function CopyForAi({ report }: { report: ImportReport }) {
   );
 }
 
+/** The line about a list's unknown values the report does not name: how many, and what
+ * becomes of them (backlog S23). */
+function useUnknownMore(report: ImportReport): (type: string) => string {
+  const { t } = useTranslation();
+  return (type) =>
+    t(CREATABLE.includes(type) ? "import.unknownMoreAdded" : "import.unknownMoreFix", {
+      list: t(`import.listName.${type}`),
+      shown: report.unknown[type]?.length ?? 0,
+      count: report.unknown_more[type],
+    });
+}
+
 function UnknownValues({
   report,
   choices,
@@ -780,6 +795,7 @@ function UnknownValues({
   const { t } = useTranslation();
   const { channels, partners } = useContactLists();
   const { purposes, registrars } = useCaseLists();
+  const moreText = useUnknownMore(report);
   const lists: Record<string, Entry[]> = {
     channel: channels,
     partner: partners,
@@ -836,6 +852,11 @@ function UnknownValues({
           </tbody>
         </table>
       </div>
+      {Object.keys(report.unknown_more).map((type) => (
+        <p key={type} className="muted small">
+          {moreText(type)}
+        </p>
+      ))}
     </div>
   );
 }

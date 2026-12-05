@@ -10,11 +10,14 @@ whatever swells fails there as file_too_large, and the web process, which serves
 workspace, keeps its memory.
 
 Sheets and headers are matched by their Russian or English names; anything else is passed
-by with a warning. Each cell is read strictly (app/core/data_values.py). A bad cell in a
-required column skips its row, in another column only the cell — but the row keeps its key
-in `invalid`, and a bad currency of a payment or an expense skips the row too (a strict
-column: the currency of a sum is not guessed); the report names the
-sheet, the row and the column, never the value.
+by with a warning. The report names a known sheet or column as the format writes it, in
+the language of the file's name, and cuts a name it does not know (backlog S23): what
+normalize() drops — «Клиенты» and 20,000 dots — is not copied into each of its lines.
+
+Each cell is read strictly (app/core/data_values.py). A bad cell in a required column skips
+its row, in another column only the cell — but the row keeps its key in `invalid`, and a bad
+currency of a payment or an expense skips the row too (a strict column: the currency of a
+sum is not guessed); the report names the sheet, the row and the column, never the value.
 
 A file is read as it is, not as it says it is: the size a sheet declares is not trusted
 (some programs write «A1» whatever is on the sheet), and a formula saved without its
@@ -95,6 +98,9 @@ MAX_COLUMNS = 100
 MAX_EMPTY_ROWS = 5000
 # A name or a list value: looked up in the CRM, so its length is checked there.
 LOOKUP_LENGTH = 200
+# A name from the file that the format does not know (a sheet, a column, a field of JSON):
+# the report keeps this much of it.
+NAME_LENGTH = 64
 SECRET_LENGTH = 200
 _EXPORTED_TEXT = re.compile(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})$")
 
@@ -153,9 +159,10 @@ class Row:
 @dataclass
 class SheetData:
     spec: Sheet
-    # The sheet's name as in the file.
+    # The sheet's name as the format writes it, in the language of the file's.
     title: str
-    # Column key → its header as in the file, for the report.
+    # Column key → its header as the format writes it, in the language of the file's, for
+    # the report.
     headers: dict[str, str]
     rows: list[Row] = field(default_factory=list)
     # A section of a JSON file, not a sheet of a workbook.
@@ -243,12 +250,14 @@ def read_workbook(data: bytes) -> Workbook:
             continue
         spec = _BY_NAME.get(name)
         if spec is None:
-            result.warnings.append(Issue("unknown_sheet", title))
+            result.warnings.append(Issue("unknown_sheet", shown_name(title)))
             continue
+        russian = name in _RUSSIAN
+        own = spec.ru if russian else spec.en
         if spec.key in result.sheets:
-            result.warnings.append(Issue("duplicate_sheet", title))
+            result.warnings.append(Issue("duplicate_sheet", own))
             continue
-        sheet = _read_sheet(spec, title, name in _RUSSIAN, rows, result, counter)
+        sheet = _read_sheet(spec, own, russian, rows, result, counter)
         if sheet is not None:
             result.sheets[spec.key] = sheet
     return result
@@ -449,6 +458,18 @@ def _header(column: Column, russian: bool) -> str:
     return column.ru if russian else column.en
 
 
+def _named(column: Column, text: str) -> str:
+    """The column's header as the format writes it, in the language of the file's."""
+    return _header(column, normalize(text) == normalize(column.ru))
+
+
+def shown_name(name: str) -> str:
+    """A name from the file that the format does not know, for the report, which is kept
+    in the database: cut, and without what cannot be printed."""
+    text = "".join(c if c.isprintable() else " " for c in name[:NAME_LENGTH])
+    return text.strip() or "?"
+
+
 def _read_sheet(
     spec: Sheet,
     title: str,
@@ -470,12 +491,12 @@ def _read_sheet(
             continue
         column = by_header.get(normalize(text))
         if column is None:
-            result.warnings.append(Issue("unknown_column", title, column=text))
+            result.warnings.append(Issue("unknown_column", title, column=shown_name(text)))
         elif column.key in places:
-            result.warnings.append(Issue("duplicate_column", title, column=text))
+            result.warnings.append(Issue("duplicate_column", title, column=_named(column, text)))
         else:
             places[column.key] = index
-            headers[column.key] = text
+            headers[column.key] = _named(column, text)
     missing = [c for c in spec.columns if c.required and c.key not in places]
     if missing:
         for column in missing:

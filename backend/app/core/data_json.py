@@ -46,11 +46,11 @@ from app.core.workbook import (
     parse_value,
     read_workbook,
     reading,
+    shown_name,
 )
 
-# Names the format does not know, each a line of the report: how many, and how long.
+# Names the format does not know, each a line of the report (cut by shown_name).
 MAX_UNKNOWN = 50
-UNKNOWN_LENGTH = 64
 # Lines of the report kept, of either kind: a file of 10 MB may have half a million mistakes, and
 # what the reader finds goes to the web process. The rest are counted.
 MAX_ISSUES = 20_000
@@ -311,7 +311,7 @@ class _Reader:
             value = raw[name]
             if name in known or _empty(value):
                 continue
-            shown = _printable(name)
+            shown = shown_name(name)
             nameable = not _somebodys(name)
             if isinstance(value, list) and any(isinstance(item, _Record) for item in value):
                 # Records under a name the format has not there («payment» for «payments») are
@@ -347,12 +347,6 @@ def _somebodys(name: str) -> bool:
         or sum(c.isdigit() for c in text) >= _PHONE_DIGITS
         or _DOCUMENT_NUMBER.search(text) is not None
     )
-
-
-def _printable(name: str) -> str:
-    """A name from the file for the report, which is kept in the database."""
-    text = "".join(c if c.isprintable() else " " for c in name[:UNKNOWN_LENGTH])
-    return text.strip() or "?"
 
 
 def _crm_id(raw: Any) -> str | None:

@@ -46,6 +46,9 @@ export type ImportReport = {
   created: Record<string, number>;
   updated: Record<string, number>;
   unknown: Record<string, UnknownValue[]>;
+  // How many values more each list has unknown: the report names the first 1000 of a list,
+  // the rest get what an untouched value gets (backlog S23).
+  unknown_more: Record<string, number>;
 };
 export type ImportRunSummary = {
   id: string;

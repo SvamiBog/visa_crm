@@ -18,6 +18,7 @@ app/core/import_cards.py; the rules are in docs/decisions.md → «Формат 
 «Карточки до загрузки».
 """
 
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
@@ -43,7 +44,7 @@ from app.core.base_currency import hold_base
 from app.core.config import get_settings
 from app.core.data_export import export, template, workspace_lists
 from app.core.data_format import CREATABLE
-from app.core.data_import import NEW, SKIP, Progress, WorkbookImport
+from app.core.data_import import MAX_CHOICES, NEW, SKIP, Progress, WorkbookImport
 from app.core.data_json import read_file
 from app.core.db import get_sessionmaker, scope_to_tenant
 from app.core.documents import content_disposition
@@ -67,18 +68,28 @@ router = APIRouter(
 )
 Specialist = Annotated[CurrentUser, Depends(require_specialist)]
 
-# Values a file may leave unknown in one list, each with the specialist's choice.
-MAX_CHOICES = 1000
 HISTORY_LIMIT = 50
 # The clients whose cards are shown before the whole file is gone through.
 SAMPLE_CLIENTS = 5
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 Language = Literal["ru", "en"]
+# Unicode categories a file's name may not have: control characters and halves of surrogate
+# pairs.
+_UNSTORABLE = {"Cc", "Cs"}
 
 
 class UploadIn(BaseModel):
     file_name: Annotated[str, Field(min_length=1, max_length=200)]
     content: Base64Bytes
+
+    @field_validator("file_name")
+    @classmethod
+    def storable_name(cls, value: str) -> str:
+        """The name is kept with the file and its runs: the database takes no NUL, and a
+        control character has no place in a name shown on the page (backlog S23)."""
+        if any(unicodedata.category(c) in _UNSTORABLE for c in value):
+            raise ValueError("invalid_file_name")
+        return value
 
 
 class ChoicesIn(BaseModel):
@@ -139,6 +150,7 @@ def _kept(report: dict[str, Any]) -> dict[str, Any]:
 
     return report | {
         "unknown": {},
+        "unknown_more": {},
         "skipped": [line(i) for i in report["skipped"]],
         "warnings": [line(i) for i in report["warnings"]],
     }
@@ -176,6 +188,9 @@ class ReportOut(BaseModel):
     created: dict[str, int]
     updated: dict[str, int]
     unknown: dict[str, list[UnknownOut]]
+    # How many values more each list has unknown: the report names the first MAX_CHOICES.
+    # Not in reports kept before backlog S23.
+    unknown_more: dict[str, int] = {}
 
 
 class RunSummary(BaseModel):

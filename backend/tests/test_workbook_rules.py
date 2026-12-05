@@ -129,6 +129,44 @@ def test_a_repeated_column_is_read_once():
     assert reasons(result.warnings) == [("duplicate_column", "Клиенты", None, "Имя")]
 
 
+def test_the_report_names_a_known_sheet_and_column_as_the_format_writes_them():
+    """Backlog S23: «Клиенты» and a tail of dots is read as «Клиенты», and the tail is not
+    copied into each line of the report: names of 20 KB and 300 rows with a mistake made the
+    answer of the check 12 MB. A known name is the format's, in the language of the file's
+    own; a name the format does not know is cut."""
+
+    def lines(tail: str) -> list:
+        result = read_workbook(
+            book(
+                {
+                    "Клиенты" + tail: [
+                        ["Код клиента" + tail, "Date of birth" + tail, "Client code" + tail],
+                        *([f"К{n}", "вчера"] for n in range(300)),
+                    ],
+                    "Clients" + tail: [["Client code"], ["К1"]],
+                    "Отчёт" + tail: [["что-то"]],
+                }
+            )
+        )
+        assert result.sheets["clients"].title == "Клиенты"
+        assert result.sheets["clients"].headers == {
+            "code": "Код клиента",
+            "birth_date": "Date of birth",
+        }
+        return [*result.skipped, *result.warnings]
+
+    padded = lines("." * 20_000)
+    assert reasons(padded)[:3] == [
+        ("duplicate_column", "Клиенты", None, "Client code"),
+        ("date", "Клиенты", 2, "Date of birth"),
+        ("date", "Клиенты", 3, "Date of birth"),
+    ]
+    assert ("duplicate_sheet", "Clients", None, None) in reasons(padded)
+    assert ("unknown_sheet", "Отчёт" + "." * 59, None, None) in reasons(padded)
+    assert all(len(i.sheet) <= workbook.NAME_LENGTH for i in padded)
+    assert len(repr(padded)) == len(repr(lines("." * 100)))
+
+
 def test_a_bad_cell_skips_its_row_in_a_required_column_and_only_the_cell_elsewhere():
     result = read_workbook(
         book(

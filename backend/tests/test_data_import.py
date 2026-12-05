@@ -6,6 +6,7 @@ of the file."""
 
 import base64
 import io
+import json
 import uuid
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -18,7 +19,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core import rates
-from tests.support.helpers import WALL_CLOCK, MakeUser, import_report, login, workspace_today
+from tests.support.helpers import (
+    WALL_CLOCK,
+    MakeUser,
+    finished_import,
+    import_report,
+    login,
+    workspace_today,
+)
 
 API = "/api/imports"
 
@@ -366,6 +374,32 @@ async def test_check_writes_nothing_and_lists_the_unknown_list_values(
     }
     for table in ("contacts", "visa_cases", "lead_channels", "registrars", "import_runs"):
         assert await count(owner_engine, table, tenant) == 0
+
+
+async def test_the_check_names_a_thousand_unknown_values_of_a_list_and_counts_the_rest(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog S23: the answer of the check, sent again on every reload of the page, does not
+    grow with the number of values a file leaves unknown. The values it does not name get
+    what an untouched one gets: a partner is added to the list (the owner's decision)."""
+    tenant = await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+    clients = [
+        ["Код клиента", "Фамилия", "Партнёр"],
+        *([f"К{n}", "Петрова", f"Партнёр {n}"] for n in range(1001)),
+    ]
+
+    report = await check(client, {"Клиенты": clients})
+
+    assert len(report["unknown"]["partner"]) == 1000
+    assert report["unknown_more"] == {"partner": 1}
+    upload = await ok(await client.get(f"{API}/uploads/current"))
+    assert upload["report"]["unknown_more"] == {"partner": 1}
+
+    started = await client.post(f"{API}/uploads/{upload['id']}/import", json={"choices": {}})
+    job = await finished_import(client, started)
+    assert job["status"] == "done", job
+    assert await count(owner_engine, "partners", tenant) == 1001
 
 
 async def test_unknown_values_are_added_taken_from_the_list_or_left_empty(
@@ -1073,6 +1107,32 @@ async def test_only_the_specialist_imports_and_files_are_bounded(
     await login(client, "emp@example.com")
     response = await client.post(f"{API}/uploads", json=body({"Клиенты": CLIENTS}))
     assert response.status_code == 403
+
+
+async def test_a_file_name_with_control_characters_is_refused(
+    client: AsyncClient, make_user: MakeUser
+):
+    """Backlog S23: a name with NUL was taken (201), and the check of the file then always
+    failed with import_failed — the database takes no NUL."""
+    await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+
+    for name in ("клиенты\x00.xlsx", "клиенты\n.xlsx", "\x1b[31mклиенты.xlsx", "клиенты\x85.xlsx"):
+        named = body({"Клиенты": CLIENTS}, file_name=name)
+        response = await client.post(f"{API}/uploads", json=named)
+        assert response.status_code == 422, repr(name)
+        assert "клиенты" not in response.text
+
+    # Half of a surrogate pair: httpx would not encode it, so the body is written by hand.
+    raw = json.dumps(body({"Клиенты": CLIENTS}, file_name="клиенты\ud800.xlsx"))
+    response = await client.post(
+        f"{API}/uploads", content=raw, headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+
+    named = body({"Клиенты": CLIENTS}, file_name="Клиенты (копия) №2.xlsx")
+    response = await client.post(f"{API}/uploads", json=named)
+    assert response.status_code == 201
 
 
 async def test_the_history_keeps_each_run_with_its_report(client: AsyncClient, make_user: MakeUser):
