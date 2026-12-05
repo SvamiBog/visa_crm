@@ -267,7 +267,7 @@ function SubscriptionForm({
   };
 
   return (
-    <form ref={errors.form} onSubmit={submit}>
+    <form ref={errors.form} className="form-card" onSubmit={submit}>
       <div className="form-grid">
         <Field label={t("subscription.tariff")} error={errors.at("tariff_id")}>
           {(control) => (
@@ -344,7 +344,7 @@ function PaymentForm({ tenantId, tariff }: { tenantId: string; tariff: TariffBri
   };
 
   return (
-    <form ref={errors.form} onSubmit={submit}>
+    <form ref={errors.form} className="form-card" onSubmit={submit}>
       <h3 className="h3">{t("subscription.markPayment")}</h3>
       <div className="form-grid">
         <Field label={t("subscription.paidOn")} error={errors.at("paid_on")}>

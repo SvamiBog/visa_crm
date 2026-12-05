@@ -5,24 +5,38 @@ import { settled } from "./window";
 // Small layout faults the design review of backlog 2.19.1 found on main: a city chip in the
 // browser's font, a heading smaller than its neighbours, a hint stuck to the fields under
 // it, a label broken inside a word on a phone, and a table whose hidden columns nothing
-// pointed to. The demo's own records are read, nothing is saved.
+// pointed to; and the design review of PR #246 (2.21.5): forms whose parts stood with no
+// space between them (2.23). The demo's own records are read, nothing is saved.
 
-const RU: Record<string, string> = JSON.parse(
-  readFileSync(new URL("../src/locales/ru.json", import.meta.url), "utf8"),
-);
-const t = (key: string) => {
-  if (!(key in RU)) throw new Error(`No ${key} in ru.json`);
-  return RU[key];
+type Lang = "ru" | "en";
+
+const LOCALES: Record<Lang, Record<string, string>> = {
+  ru: JSON.parse(readFileSync(new URL("../src/locales/ru.json", import.meta.url), "utf8")),
+  en: JSON.parse(readFileSync(new URL("../src/locales/en.json", import.meta.url), "utf8")),
 };
+/** The text of a key in the language, with its {{values}} put in. */
+const tr = (lang: Lang, key: string, values: Record<string, string> = {}) => {
+  if (!(key in LOCALES[lang])) throw new Error(`No ${key} in ${lang}.json`);
+  return Object.entries(values).reduce(
+    (text, [name, value]) => text.replace(`{{${name}}}`, value),
+    LOCALES[lang][key],
+  );
+};
+const t = (key: string) => tr("ru", key);
 
-// The demo specialist (python -m app.cli seed-demo).
+// The demo accounts (python -m app.cli seed-demo).
 const EMAIL = process.env.E2E_EMAIL ?? "visa1@demo.visacrm.test";
+const ADMIN = "admin@demo.visacrm.test";
 const PASSWORD = process.env.DEMO_PASSWORD ?? "";
 const THEMES = ["blue", "dark", "warm", "minimal"] as const;
 
 test.beforeEach(async ({ page }) => {
   expect(PASSWORD, "DEMO_PASSWORD: the demo accounts' password").not.toBe("");
-  await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
+  // Russian, unless the test chose its own (useLanguage): init scripts run in no set order,
+  // so this one leaves a language already there and the test's wins either way.
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("visacrm.lang")) localStorage.setItem("visacrm.lang", "ru");
+  });
   const login = await page.request.post("/api/auth/login", {
     data: { email: EMAIL, password: PASSWORD },
   });
@@ -267,3 +281,108 @@ test.describe("on a phone", () => {
     }
   });
 });
+
+// The parts of five forms stood one under the other with no space: the buttons right under
+// the fields' hints, «Отметить оплату» on its fields (design review of PR #246, backlog
+// 2.23). They are laid out as the page's other forms (.form-card): 16px between the parts.
+// The forms are only opened, nothing is sent.
+
+/** The test's own language instead of the beforeEach's Russian. */
+async function useLanguage(page: Page, lang: Lang): Promise<void> {
+  await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+}
+
+/** Two-factor login shown as on, so that turning it off and erasing the data are offered;
+ * the account itself stays as it is. */
+async function twoFactorShownOn(page: Page): Promise<void> {
+  await page.route("**/api/auth/me", async (route) => {
+    const response = await route.fetch();
+    const json = { ...(await response.json()), two_factor_enabled: true };
+    await route.fulfill({ response, json });
+  });
+}
+
+/** The form shows `parts` parts, each two neighbours 16px apart. */
+async function expectPartsApart(form: Locator, parts: number): Promise<void> {
+  await expect(form).toBeVisible();
+  const gaps = await form.evaluate((el) => {
+    const shown = [...el.children].filter((part) => part.getClientRects().length > 0);
+    const name = (part: Element) => part.classList[0] ?? part.tagName.toLowerCase();
+    return shown.slice(1).map((part, i) => ({
+      between: `${name(shown[i])} → ${name(part)}`,
+      gap: part.getBoundingClientRect().top - shown[i].getBoundingClientRect().bottom,
+    }));
+  });
+  expect(gaps.map((g) => g.between), "the form's parts").toHaveLength(parts - 1);
+  for (const { between, gap } of gaps) expect(gap, between).toBeCloseTo(16, 0);
+}
+
+for (const lang of ["ru", "en"] as const) {
+  for (const width of [390, 1280]) {
+    test.describe(`forms in ${lang} at ${width}px`, () => {
+      test.use({ viewport: { width, height: 900 } });
+
+      test("the subscription panel's forms keep 16px between their parts", async ({ page }) => {
+        await useLanguage(page, lang);
+        const login = await page.request.post("/api/auth/login", {
+          data: { email: ADMIN, password: PASSWORD },
+        });
+        expect(login.ok(), await login.text()).toBe(true);
+        type Specialist = { tenant_id: string; name: string; email: string };
+        const specialists = (await (
+          await page.request.get("/api/admin/specialists")
+        ).json()) as Specialist[];
+        const specialist = specialists.find((s) => s.email === EMAIL);
+        expect(specialist, `the demo has ${EMAIL}`).toBeTruthy();
+        await page.goto(`/admin/subscriptions?specialist=${specialist!.tenant_id}`);
+
+        const panel = page.getByRole("region", {
+          name: tr(lang, "subscription.of", { name: specialist!.name }),
+        });
+        const save = page.getByRole("button", { name: tr(lang, "common.save"), exact: true });
+        const marking = page.getByRole("heading", {
+          name: tr(lang, "subscription.markPayment"),
+          exact: true,
+        });
+        // The tariff and the two dates with their hints, then «Сохранить»
+        await expectPartsApart(panel.locator("form").filter({ has: save }), 2);
+        // «Отметить оплату», the payment's fields, its button
+        await expectPartsApart(panel.locator("form").filter({ has: marking }), 3);
+      });
+
+      test("turning two-factor login off and erasing the data keep 16px between their parts", async ({
+        page,
+      }) => {
+        await useLanguage(page, lang);
+        await twoFactorShownOn(page);
+        await page.goto("/settings");
+        for (const [heading, open, parts] of [
+          // The hint, the password and the code, the buttons
+          ["settings.twoFactor", "settings.twoFactorTurnOff", 3],
+          // The warning, the password and the code, «I understand», the buttons
+          ["settings.erase", "settings.eraseStart", 4],
+        ] as const) {
+          const section = page.locator("section").filter({
+            has: page.getByRole("heading", { name: tr(lang, heading), level: 2, exact: true }),
+          });
+          await section.getByRole("button", { name: tr(lang, open), exact: true }).click();
+          await expectPartsApart(section.locator("form"), parts);
+        }
+        // «Настройки» may read the account again; the test may end while that request is
+        // still in the handler, and closing the page then disposes the response it is reading.
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+      });
+
+      test("the export form keeps 16px between its parts", async ({ page }) => {
+        await useLanguage(page, lang);
+        await page.goto("/app/import");
+        const section = page.locator("section").filter({
+          has: page.getByRole("heading", { name: tr(lang, "import.export"), level: 2 }),
+        });
+        // «С паролями» adds the warning: the box, the warning, the password, the button
+        await section.getByRole("checkbox", { name: tr(lang, "import.exportWithPasswords") }).check();
+        await expectPartsApart(section.locator("form"), 4);
+      });
+    });
+  }
+}
