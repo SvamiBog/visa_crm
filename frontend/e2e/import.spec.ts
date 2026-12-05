@@ -5,8 +5,9 @@ import { basename } from "node:path";
 // «Импорт таблиц» (backlog 1.21, 1.22): the template and the prompt for the AI, then the file
 // it makes — uploaded once, its sample cards, the check of the whole file, and «Отменить».
 // The downloaded template itself is uploaded: it has no clients, nothing would change, and
-// the file is cancelled, never confirmed, so the demo data stays as it is. Both languages, a
-// wide screen and a phone, where the page must not scroll sideways.
+// the file is cancelled, never confirmed, so the demo data stays as it is. Then a JSON file of
+// the format (backlog 1.27) with mistakes in it, cancelled too. Both languages, a wide screen
+// and a phone, where the page must not scroll sideways.
 
 type Lang = "ru" | "en";
 
@@ -20,6 +21,25 @@ const CLIENTS_LINE: Record<Lang, RegExp> = {
   en: /Clients: Client code\* \| Last name/,
 };
 const WIDTHS = [1280, 390];
+
+// An invented client, and what a first file gets wrong: a field the format has not (its name is
+// one long word, and the phone's page must not grow with it), a payment without a date, a phone
+// that is not one, a client of no name with a record inside.
+const LONG_FIELD = "preferred_visa_application_center_for_the_next_trip_of_a_family";
+const JSON_FILE = {
+  format: "visacrm",
+  version: 2,
+  clients: [
+    {
+      last_name: "Тестова",
+      first_name: "Загрузка",
+      phone: "двадцать девять",
+      [LONG_FIELD]: "Минск",
+      cases: [{ destination: "PL", payments: [{ date: "2026-01-20", amount: "200.00" }, { amount: 5 }] }],
+    },
+    { email: "nobody@example.com", notes: [{ text: "ничья" }] },
+  ],
+};
 
 // One demo specialist for all the tests, and a new check of a workspace stops the one still
 // running (app/core/import_jobs.py): the tests take turns.
@@ -97,6 +117,59 @@ for (const lang of ["ru", "en"] as const) {
         await page.getByRole("button", { name: t("import.cancel"), exact: true }).click();
         await expect(page.getByRole("heading", { name: t("import.stepCheck") })).toBeHidden();
         await expect(page.getByText(t("import.confirm"))).toBeHidden();
+      });
+
+      test(`a JSON file names the place of each mistake at ${width}px`, async ({ page }) => {
+        const t = (key: string, values: Record<string, string | number> = {}) => {
+          if (!(key in LOCALES[lang])) throw new Error(`No ${key} in ${lang}.json`);
+          return Object.entries(values).reduce(
+            (text, [name, value]) => text.replace(`{{${name}}}`, String(value)),
+            LOCALES[lang][key],
+          );
+        };
+        await page.setViewportSize({ width, height: 1000 });
+        await page.goto("/app/import");
+        await expect(
+          page.getByText(t("import.fileHint", { types: t("import.fileTypes") })),
+        ).toBeVisible();
+        const choosing = page.waitForEvent("filechooser");
+        await page
+          .getByRole("button", { name: `${t("import.file")} ${t("common.chooseFile")}`, exact: true })
+          .click();
+        await (await choosing).setFiles({
+          name: "clients.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify(JSON_FILE)),
+        });
+
+        // The sample: the card the first client becomes, with the client's number in the file.
+        const card = page.getByRole("article").filter({ hasText: "Тестова Загрузка" });
+        await expect(card).toContainText(t("import.card.number", { n: 1 }));
+        await page.getByRole("button", { name: t("import.sampleRight"), exact: true }).click();
+
+        const first = t("import.place.clients", { n: 1 });
+        const mistakes = [
+          `${first} → ${t("import.place.cases", { n: 1 })} → ${t("import.place.payments", { n: 2 })} · date: ${t("import.recordReason.required")}`,
+          `${t("import.place.clients", { n: 2 })}: ${t("import.reason.no_name")}. ${t("import.withInside", { n: 1 })}`,
+          `${t("import.whereSection", { section: "clients" })} · ${LONG_FIELD}: ${t("import.recordReason.unknown_field", { n: 1 })}`,
+          `${first} · phone: ${t("import.reason.phone")}`,
+        ];
+        for (const mistake of mistakes) {
+          await expect(page.getByText(mistake, { exact: true })).toBeVisible();
+        }
+        // The client's own mistakes are on the card, too.
+        await page
+          .getByRole("button", { name: t("import.card.open", { name: "Тестова Загрузка" }) })
+          .click();
+        await expect(card.getByText(mistakes[0], { exact: true })).toBeVisible();
+
+        const sideways = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth,
+        );
+        expect(sideways, "the page scrolls sideways").toBeLessThanOrEqual(0);
+
+        await page.getByRole("button", { name: t("import.cancel"), exact: true }).click();
+        await expect(page.getByRole("heading", { name: t("import.stepCheck") })).toBeHidden();
       });
     }
   });

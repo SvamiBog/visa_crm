@@ -8,7 +8,7 @@ import { apiDelete, apiDownload, apiGet, apiPost, apiPostDownload } from "./api"
 // server in the background: the request starts a job, the page asks how far it is (a
 // request held open for minutes was cut on the way).
 
-// docs/data-format.md: one XLSX file up to 10 MB.
+// docs/data-format.md: one file up to 10 MB, XLSX or (backlog 1.27) JSON.
 export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 // Lists an unknown value may be added to; a country, a city or a system is fixed in the file.
 export const CREATABLE = ["channel", "partner", "purpose", "registrar"];
@@ -23,6 +23,11 @@ export type ImportIssue = {
   row: number | null;
   column: string | null;
   reason: string;
+  // A JSON file's record: the section and the number in it, from the client inwards; empty
+  // when the line is about a section or the whole file. No place: a workbook's line.
+  place?: [section: string, n: number][];
+  // How many records inside it are not loaded either, or have the field.
+  records?: number;
 };
 export type UnknownValue = { key: string; value: string; rows: number };
 // An unknown list value: type → normalized value → "new", "skip" or an entry's id.
@@ -99,14 +104,19 @@ export type CardStatus = "new" | "updated" | "same";
 // name null: the specialist's own accounts.
 export type ImportCard = {
   n: number;
+  // The client's number in a JSON file: the report names the client by it.
+  number: number | null;
   status: CardStatus;
   name: string | null;
   phone: string | null;
   sections: CardSection[];
   issues: ImportIssue[];
+  // How many more there are than the card keeps.
+  more_issues: number;
 };
 export type ImportCardLine = {
   n: number;
+  number: number | null;
   status: CardStatus;
   name: string | null;
   phone: string | null;

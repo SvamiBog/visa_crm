@@ -12,7 +12,8 @@ The export gives the workspace back in the same format, a file the import reads 
 (app/core/data_export.py). The owner confirms every export with her account's password, and
 one with the vault's passwords, with two-factor login on, also with a code from the app.
 
-The reader is app/core/workbook.py, the engine app/core/data_import.py, the cards
+The readers are app/core/workbook.py (XLSX) and app/core/data_json.py (JSON, backlog 1.27:
+only while the IMPORT_JSON flag is on), the engine app/core/data_import.py, the cards
 app/core/import_cards.py; the rules are in docs/decisions.md → «Формат данных VisaCRM» and
 «Карточки до загрузки».
 """
@@ -39,18 +40,26 @@ from app.api.deps import (
 from app.core import import_jobs, import_uploads
 from app.core.audit import record
 from app.core.base_currency import hold_base
+from app.core.config import get_settings
 from app.core.data_export import export, template, workspace_lists
 from app.core.data_format import CREATABLE
 from app.core.data_import import NEW, SKIP, Progress, WorkbookImport
+from app.core.data_json import read_file
 from app.core.db import get_sessionmaker, scope_to_tenant
 from app.core.documents import content_disposition
-from app.core.import_cards import cards, render, summary
+from app.core.import_cards import Card, cards, render, summary
 from app.core.import_jobs import ImportJob, ImportRunning
 from app.core.import_prompt import import_prompt
 from app.core.import_uploads import Upload
 from app.core.security import MAX_PASSWORD_LENGTH
 from app.core.two_factor import looks_like_recovery_code, unseal_secret, verify_totp
-from app.core.workbook import Workbook, WorkbookError, first_clients, parse_upload
+from app.core.workbook import (
+    Workbook,
+    WorkbookError,
+    first_clients,
+    parse_upload,
+    read_workbook,
+)
 from app.models import AuditAction, ImportKind, ImportRun, Tenant, User
 
 router = APIRouter(
@@ -108,12 +117,43 @@ def _chosen(choices: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
     return {kind: values for kind, values in kept.items() if values}
 
 
+def _absent(value: object) -> bool:
+    return value is None
+
+
+# Lines about what the file names and the format has not: a sheet, a column or a field.
+_NAMED_BY_FILE = {"unknown_sheet", "unknown_column", "unknown_field", "unknown_section"}
+
+
+def _kept(report: dict[str, Any]) -> dict[str, Any]:
+    """The report a run keeps (backlog 1.27). Values unknown to the lists are for the check,
+    where she chooses what becomes of them; the names the file gives to what the format has
+    not are for putting the file right, and a field may be named after a person. The history
+    keeps neither: such a line says why and how many, not what."""
+
+    def line(issue: dict[str, Any]) -> dict[str, Any]:
+        if issue["reason"] not in _NAMED_BY_FILE:
+            return issue
+        unnamed = issue | {"column": None}
+        return unnamed | {"sheet": None} if issue["reason"] == "unknown_sheet" else unnamed
+
+    return report | {
+        "unknown": {},
+        "skipped": [line(i) for i in report["skipped"]],
+        "warnings": [line(i) for i in report["warnings"]],
+    }
+
+
 class IssueOut(BaseModel):
     # Runs of the old import (1.14, 1.16) had one sheet: no sheet, a row always.
     sheet: str | None = None
     row: int | None
     column: str | None = None
     reason: str
+    # A JSON file's record, from the client inwards, and how many records more the line is
+    # about (app/core/workbook.py → Issue). Not in the lines of an XLSX file.
+    place: list[tuple[str, int]] | None = Field(default=None, exclude_if=_absent)
+    records: int | None = Field(default=None, exclude_if=_absent)
 
 
 class UnknownOut(BaseModel):
@@ -213,16 +253,21 @@ class CardOut(BaseModel):
     """A client as the CRM will have them once the file is loaded."""
 
     n: int
+    # The client's number in a JSON file.
+    number: int | None
     status: Literal["new", "updated", "same"]
     # None: the specialist's own accounts.
     name: str | None
     phone: str | None
     sections: list[SectionOut]
     issues: list[IssueOut]
+    # How many more there are: a card keeps the first of them.
+    more_issues: int
 
 
 class CardSummaryOut(BaseModel):
     n: int
+    number: int | None
     status: Literal["new", "updated", "same"]
     name: str | None
     phone: str | None
@@ -249,9 +294,15 @@ class ExportIn(BaseModel):
 # --- Helpers --------------------------------------------------------------------------
 
 
+async def _parse(content: bytes) -> Workbook:
+    """With the flag off a JSON file is what it was before it: a file that is not a workbook."""
+    json_too = get_settings().import_json_enabled
+    return await parse_upload(content, read_file if json_too else read_workbook)
+
+
 async def _read(content: bytes) -> Workbook:
     try:
-        return await parse_upload(content)
+        return await _parse(content)
     except WorkbookError as error:
         code = (
             status.HTTP_413_CONTENT_TOO_LARGE
@@ -314,7 +365,7 @@ async def _import(
         progress=progress,
     )
     report = (await engine.run(book)).as_json()
-    run.report = report
+    run.report = _kept(report)
     run.rows = report["rows"]
     if save:
         record(
@@ -358,7 +409,7 @@ def _start(
     tenant_id = user.tenant_id
 
     async def work(progress: Progress) -> ReportOut | None:
-        book = await parse_upload(upload.content)
+        book = await _parse(upload.content)
         if kind == "sample":
             book = first_clients(book, SAMPLE_CLIENTS)
         async with get_sessionmaker()() as session:
@@ -428,6 +479,10 @@ def _upload_out(upload: Upload) -> UploadOut:
         report=upload.report,
         choices=upload.choices or {},
     )
+
+
+def _card_out(card: Card, n: int, language: Language) -> CardOut:
+    return CardOut(n=n, number=card.number, more_issues=card.more_issues, **render(card, language))
 
 
 async def _confirm(system: AsyncSession, user: CurrentUser, body: ExportIn) -> None:
@@ -513,7 +568,7 @@ async def sample_cards(
     upload = _upload(upload_id, user)
     if upload.sample is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    return [CardOut(n=n, **render(card, language)) for n, card in enumerate(upload.sample)]
+    return [_card_out(card, n, language) for n, card in enumerate(upload.sample)]
 
 
 @router.post("/uploads/{upload_id}/check", status_code=status.HTTP_202_ACCEPTED)
@@ -527,7 +582,7 @@ async def start_check(upload_id: uuid.UUID, body: ChoicesIn, user: Specialist) -
 async def list_cards(upload_id: uuid.UUID, user: Specialist) -> list[CardSummaryOut]:
     """The cards of the check, a line each: the specialist opens any of them."""
     found = _checked(_upload(upload_id, user))
-    return [CardSummaryOut(**summary(card, n)) for n, card in enumerate(found)]
+    return [CardSummaryOut(number=card.number, **summary(card, n)) for n, card in enumerate(found)]
 
 
 @router.get("/uploads/{upload_id}/cards/{n}")
@@ -541,7 +596,7 @@ async def get_card(
     found = _checked(_upload(upload_id, user))
     if not 0 <= n < len(found):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    return CardOut(n=n, **render(found[n], language))
+    return _card_out(found[n], n, language)
 
 
 @router.post("/uploads/{upload_id}/import", status_code=status.HTTP_202_ACCEPTED)

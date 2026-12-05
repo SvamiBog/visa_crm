@@ -63,6 +63,8 @@ const COUNT_ORDER = [
   "registrar",
 ];
 const SHOWN_ISSUES = 30;
+const XLSX_TYPES = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const JSON_TYPES = ".json,application/json";
 type Kind = ImportJob["kind"];
 
 // The choices that say something, in one order: «new» is what a value gets anyway.
@@ -85,6 +87,7 @@ const IMPORT_FILE_CODES = {
   file_too_large: "file",
   too_many_rows: "file",
   file_unreadable: "file",
+  file_not_visacrm: "file",
   file_empty: "file",
   request_too_large: "file",
 };
@@ -95,6 +98,8 @@ export function ImportPage() {
   const upload = useImportUpload();
   // The file's prices are read in the base currency: said before the import (pilot T8).
   const workspace = useWorkspace();
+  // A JSON file too, where the IMPORT_JSON flag is on (backlog 1.27).
+  const json = workspace.data?.import_json ?? false;
   const current = upload.data ?? null;
   const [fileError, setFileError] = useState<FormError | null>(null);
   const [choices, setChoices] = useState<ImportChoices>({});
@@ -234,9 +239,9 @@ export function ImportPage() {
         <div className="form-grid import-file">
           <FileField
             label={t("import.file")}
-            hint={t("import.fileHint")}
+            hint={t("import.fileHint", { types: json ? t("import.fileTypes") : "XLSX" })}
             error={errors.at("file")}
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            accept={json ? `${JSON_TYPES},${XLSX_TYPES}` : XLSX_TYPES}
             disabled={importRunning}
             // The name of the file chosen for the current input; a new key empties both.
             fileName={picked?.key === inputKey ? picked.name : null}
@@ -678,8 +683,20 @@ function ReportView({ report, dryRun = false }: { report: ImportReport; dryRun?:
       ) : (
         <p className="muted">{t("import.nothingChanges")}</p>
       )}
-      <Issues title={t("import.skippedRows")} issues={report.skipped} total={report.skipped_count} />
-      <Issues title={t("import.warningRows")} issues={report.warnings} total={report.warnings_count} />
+      <Issues
+        title={t("import.skippedRows")}
+        issues={report.skipped}
+        // A line of a JSON file's report also stands for the records inside its record.
+        more={report.skipped.reduce(
+          (left, issue) => left - 1 - (issue.records ?? 0),
+          report.skipped_count,
+        )}
+      />
+      <Issues
+        title={t("import.warningRows")}
+        issues={report.warnings}
+        more={report.warnings_count - report.warnings.length}
+      />
       {dryRun && report.skipped.length + report.warnings.length > 0 && <CopyForAi report={report} />}
     </div>
   );
@@ -694,7 +711,7 @@ function Kpi({ label, value }: { label: string; value: number }) {
   );
 }
 
-function Issues({ title, issues, total }: { title: string; issues: ImportIssue[]; total: number }) {
+function Issues({ title, issues, more }: { title: string; issues: ImportIssue[]; more: number }) {
   const { t } = useTranslation();
   const text = useIssueText();
   const [all, setAll] = useState(false);
@@ -713,9 +730,7 @@ function Issues({ title, issues, total }: { title: string; issues: ImportIssue[]
           {all ? t("import.showLess") : t("import.showAll", { count: issues.length })}
         </button>
       )}
-      {total > issues.length && (
-        <p className="muted small">{t("import.moreIssues", { count: total - issues.length })}</p>
-      )}
+      {more > 0 && <p className="muted small">{t("import.moreIssues", { count: more })}</p>}
     </div>
   );
 }
@@ -726,10 +741,13 @@ function CopyForAi({ report }: { report: ImportReport }) {
   const text = useIssueText();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
+    const issues = [...report.skipped, ...report.warnings];
+    // A JSON file's report has places and no values: a partner is a person too.
+    const unknown = issues.some((issue) => issue.place) ? {} : report.unknown;
     const lines = [
       t("import.reportForAi", { file: report.file_name }),
-      ...[...report.skipped, ...report.warnings].map((issue) => `- ${text(issue)}`),
-      ...Object.entries(report.unknown).flatMap(([type, values]) =>
+      ...issues.map((issue) => `- ${text(issue)}`),
+      ...Object.entries(unknown).flatMap(([type, values]) =>
         values.map((v) => `- ${t(`import.listName.${type}`)}: «${v.value}» — ${t("import.notInLists")}`),
       ),
     ];

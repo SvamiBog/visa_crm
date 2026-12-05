@@ -27,12 +27,16 @@ already in the CRM keeps its rate unless the file gives one or changes its sum o
 (backlog A4). A run reports how far it is in
 its Progress, which the page shows while the file loads in the background
 (app/core/import_jobs.py), and stops at the next row when asked to.
+
+A JSON file (version 2, backlog 1.27) comes as the same sheets. What differs is the report: a
+record is named by its place in the file, a client or a case that cannot be loaded takes the
+records inside it along as one line, and what the reader found is on the client's card too.
 """
 
 import hashlib
 import uuid
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any, NamedTuple
@@ -51,7 +55,7 @@ from app.core.names import joined, latin_fields, name_fields
 from app.core.queues import deadline
 from app.core.rates import RateUnavailable, rate_to_base
 from app.core.vault import decrypt_for_tenant, encrypt_for_tenant, get_tenant_key
-from app.core.workbook import Issue, Row, SheetData, Workbook
+from app.core.workbook import Issue, Place, Row, SheetData, Workbook
 from app.models import (
     ApplicationAttempt,
     Booking,
@@ -106,6 +110,8 @@ SHEET_ORDER = (
 )
 # The report keeps this many skipped rows and warnings; the counts are always whole.
 REPORT_LIMIT = 1000
+# So does a card, of the lines about its client: the page draws them all.
+CARD_LIMIT = 200
 # Where the first specialist's clients apply: the default country of application.
 DEFAULT_SUBMISSION = "BY"
 # Applicants in one consultation (the consultations table check).
@@ -174,7 +180,7 @@ class Report:
     unknown: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
 
     def skip(self, issue: Issue) -> None:
-        self.skipped_count += 1
+        self.skipped_count += 1 + (issue.records or 0)
         if len(self.skipped) < REPORT_LIMIT:
             self.skipped.append(_issue(issue))
 
@@ -208,7 +214,12 @@ class Report:
 
 
 def _issue(issue: Issue) -> dict[str, Any]:
-    return {"sheet": issue.sheet, "row": issue.row, "column": issue.column, "reason": issue.reason}
+    line = {"sheet": issue.sheet, "row": issue.row, "column": issue.column, "reason": issue.reason}
+    if issue.place is not None:
+        line["place"] = issue.place
+    if issue.records is not None:
+        line["records"] = issue.records
+    return line
 
 
 @dataclass
@@ -241,8 +252,10 @@ class _Row:
         return self.sheet.headers.get(key)
 
     def warn(self, key: str | None, reason: str) -> None:
-        column = self.header(key) if key else None
-        self.warnings.append(Issue(reason, self.sheet.title, self.row.number, column))
+        self.warnings.append(self.issue(reason, key))
+
+    def issue(self, reason: str, key: str | None = None) -> Issue:
+        return self.sheet.issue(reason, self.row, self.header(key) if key else None)
 
     def blank(self, key: str) -> bool:
         """The cell is in the file and empty: a snapshot row clears its field."""
@@ -256,6 +269,12 @@ def name_key(value: str) -> str:
 
 def _midnight(day: date) -> datetime:
     return datetime.combine(day, time.min, UTC)
+
+
+def _around(row: Row) -> list[Place]:
+    """The places of the records a JSON file's record lies in: its case, its client."""
+    place = row.place or ()
+    return [place[:end] for end in range(1, len(place))]
 
 
 def _by_case(records: Any) -> defaultdict[uuid.UUID, list[Any]]:
@@ -361,6 +380,15 @@ class WorkbookImport:
         # The clients the rows were about, in the file's order, with the report's lines of
         # their rows; None — the specialist's own accounts. The cards of a check.
         self.touched: dict[uuid.UUID | None, list[dict[str, Any]]] = {}
+        # The lines past CARD_LIMIT, counted.
+        self.touched_more: Counter[uuid.UUID | None] = Counter()
+        # A JSON file's: the clients' numbers in it, the reader's lines about each client (an
+        # own account) until its card takes them, how many records lie inside each record,
+        # and the records that were not loaded.
+        self.numbers: dict[uuid.UUID, int] = {}
+        self.read_issues: defaultdict[tuple[str, int], list[Issue]] = defaultdict(list)
+        self.inside: Counter[Place] = Counter()
+        self.lost: set[Place] = set()
         # Cases a row of the file became: not adopted by another row.
         self.claimed: set[uuid.UUID] = set()
         # Cases made in this run without «Дата открытия»: they start at their earliest date.
@@ -571,9 +599,13 @@ class WorkbookImport:
         for issue in book.skipped:
             self.report.skip(issue)
             if issue.row is not None:
-                self.report.rows += 1
+                self.report.rows += 1 + (issue.records or 0)
         for issue in book.warnings:
             self.report.warn(issue)
+        self.report.rows += book.skipped_more
+        self.report.skipped_count += book.skipped_more
+        self.report.warnings_count += book.warnings_more
+        self._places(book)
         await self.load()
         progress = self.progress
         progress.rows_total = sum(len(sheet.rows) for sheet in book.sheets.values())
@@ -582,22 +614,51 @@ class WorkbookImport:
             if sheet is None:
                 continue
             if sheet.spec.module not in self.modules:
-                self.report.rows += len(sheet.rows)
-                self.report.skip(Issue("module_disabled", sheet.title))
-                progress.rows_done += len(sheet.rows)
+                self._switched_off(sheet)
                 continue
             self._drop_disabled_columns(sheet)
             handler = getattr(self, f"_{key}")
             for row in sheet.rows:
                 progress.check()
                 progress.sheet, progress.row = key, row.number
-                await self._row(sheet, row, handler)
+                if self._is_lost(row):
+                    self.report.rows += 1
+                else:
+                    await self._row(sheet, row, handler)
                 progress.rows_done += 1
             if key == "cases":
                 progress.row = None
-                await self._families(sheet.title)
+                await self._families(sheet)
         progress.sheet = progress.row = None
         return self.report
+
+    def _places(self, book: Workbook) -> None:
+        """What the places of a JSON file's records say before the run (backlog 1.27)."""
+        for issue in (*book.skipped, *book.warnings, *book.card_notes):
+            if issue.place:
+                self.read_issues[issue.place[0]].append(issue)
+        for sheet in book.sheets.values():
+            for row in sheet.rows:
+                self.inside.update(_around(row))
+
+    def _is_lost(self, row: Row) -> bool:
+        """The record lies in one that was not loaded: the line of that one counts it."""
+        return bool(self.lost) and not self.lost.isdisjoint(_around(row))
+
+    def _switched_off(self, sheet: SheetData) -> None:
+        """A sheet of a module the workspace has not is one line. A JSON file's counts the
+        records, with what lies inside them: that is not loaded either."""
+        self.report.rows += len(sheet.rows)
+        self.progress.rows_done += len(sheet.rows)
+        issue = sheet.issue("module_disabled")
+        if sheet.json:
+            off = [row.place for row in sheet.rows if row.place and not self._is_lost(row)]
+            if not off:
+                return
+            more = len(off) - 1 + sum(self.inside[place] for place in off)
+            issue = replace(issue, records=more or None)
+            self.lost.update(off)
+        self.report.skip(issue)
 
     def _drop_disabled_columns(self, sheet: SheetData) -> None:
         """A column of a module the workspace has not is passed by, with a warning."""
@@ -607,7 +668,7 @@ class WorkbookImport:
             if c.module and c.module not in self.modules and c.key in sheet.headers
         ]
         for key in off:
-            self.report.warn(Issue("module_disabled", sheet.title, column=sheet.headers.pop(key)))
+            self.report.warn(sheet.issue("module_disabled", column=sheet.headers.pop(key)))
             for row in sheet.rows:
                 row.values.pop(key, None)
                 row.blank.discard(key)
@@ -621,18 +682,13 @@ class WorkbookImport:
                 await handler(r)
                 await self.session.flush()
         except SkipRow as skip:
-            column = r.header(skip.column) if skip.column else None
-            issue = Issue(skip.reason, sheet.title, row.number, column)
-            self.report.skip(issue)
-            self._touch(r, [issue])
+            self._skip(r, r.issue(skip.reason, skip.column))
             if r.wrote:
                 await self._undo(r)
             return
         except SQLAlchemyError:
             # The database refused the row (a rule the checks here do not know).
-            issue = Issue("row_error", sheet.title, row.number)
-            self.report.skip(issue)
-            self._touch(r, [issue])
+            self._skip(r, r.issue("row_error"))
             await self._undo(r)
             return
         for t, key, entry in r.new_entries:
@@ -647,6 +703,15 @@ class WorkbookImport:
         self._touch(r, r.warnings)
         if (code := row.values.get("code")) is not None and r.sheet.spec.key in _CODED:
             self.codes[r.sheet.spec.key][code] = self._made_id
+
+    def _skip(self, r: _Row, issue: Issue) -> None:
+        """The row is not loaded, and of a JSON file neither are the records inside it."""
+        place = r.row.place
+        if place is not None and (inside := self.inside[place]):
+            issue = replace(issue, records=inside)
+            self.lost.add(place)
+        self.report.skip(issue)
+        self._touch(r, [issue])
 
     async def _undo(self, r: _Row) -> None:
         """Take a skipped row back from the memory. The rollback of its savepoint removed
@@ -707,7 +772,15 @@ class WorkbookImport:
         """The row's card: a check shows it with the lines of its rows."""
         if r.client is None and not r.own:
             return
-        self.touched.setdefault(r.client, []).extend(_issue(issue) for issue in issues)
+        if r.row.place:
+            home = r.row.place[0]
+            issues = [*self.read_issues.pop(home, ()), *issues]
+            if r.client is not None and home[0] == "clients":
+                self.numbers.setdefault(r.client, home[1])
+        kept = self.touched.setdefault(r.client, [])
+        room = CARD_LIMIT - len(kept)
+        kept.extend(_issue(issue) for issue in issues[:room])
+        self.touched_more[r.client] += len(issues[room:])
 
     # --- Shared steps -------------------------------------------------------------------
 
@@ -1620,7 +1693,7 @@ class WorkbookImport:
                 changed = True
         return changed
 
-    async def _families(self, title: str) -> None:
+    async def _families(self, sheet: SheetData) -> None:
         """Cases with one «Семья» code apply together: one submission group. A group the
         cases already have is kept; one case alone is not grouped."""
         try:
@@ -1654,7 +1727,7 @@ class WorkbookImport:
                                 self.changed.add(case.id)
                 await self.session.flush()
         except SQLAlchemyError:
-            self.report.skip(Issue("row_error", title))
+            self.report.skip(sheet.issue("row_error"))
             await self.load()
         self.families.clear()
         self.ungrouped.clear()

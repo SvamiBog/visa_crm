@@ -25,6 +25,7 @@ from app.api.deps import (
 from app.api.subscriptions import SubscriptionState, subscription_state
 from app.core import import_jobs, import_uploads, storage
 from app.core.audit import record
+from app.core.config import get_settings
 from app.core.erase import erase_workspace
 from app.core.modules import MODULES
 from app.core.security import MAX_PASSWORD_LENGTH
@@ -46,6 +47,8 @@ class WorkspaceOut(BaseModel):
     modules: list[str]
     # Files (consents, contracts) can be attached: a file storage is set (app/core/storage.py).
     file_storage: bool
+    # «Импорт таблиц» takes a JSON file too (backlog 1.27).
+    import_json: bool
     # The CRM subscription's state, for the specialist only (a notice when overdue).
     subscription: SubscriptionState | None
 
@@ -70,6 +73,7 @@ async def workspace(
         timezone=tenant.timezone,
         modules=await effective_modules(session, user),
         file_storage=storage.is_configured(),
+        import_json=get_settings().import_json_enabled,
         subscription=await subscription_state(session, tenant)
         if user.role == UserRole.SPECIALIST
         else None,

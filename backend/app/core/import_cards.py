@@ -11,7 +11,7 @@ The cards hold the clients' data: they stay in the memory of the web process wit
 (app/core/import_uploads.py), never in the database or the log.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -33,6 +33,10 @@ class Card:
     records: tuple[Record, ...]
     # The report's lines of the client's rows: where and why, never a value.
     issues: tuple[dict[str, Any], ...] = ()
+    # How many more there are than the card keeps.
+    more_issues: int = 0
+    # The client's number in a JSON file: the report names the client by it.
+    number: int | None = None
 
 
 async def cards(run: "WorkbookImport") -> list[Card]:
@@ -49,13 +53,17 @@ async def cards(run: "WorkbookImport") -> list[Card]:
 
     records = Records(run.session, base=run.base, zone=run.zone, modules=run.modules, change=change)
     await records.load()
-    made = [_card(records, cid, issues) for cid, issues in run.touched.items() if cid is not None]
-    if None in run.touched:
-        made.append(_own(records, run.touched[None]))
-    return [card for card in made if card is not None]
+    made = []
+    for client_id in sorted(run.touched, key=lambda cid: cid is None):
+        card = _own(records) if client_id is None else _card(records, client_id)
+        if card is not None:
+            lines, more = run.touched[client_id], run.touched_more[client_id]
+            number = run.numbers.get(client_id)
+            made.append(replace(card, issues=tuple(lines), more_issues=more, number=number))
+    return made
 
 
-def _card(records: Records, contact_id: Any, issues: list[dict[str, Any]]) -> Card | None:
+def _card(records: Records, contact_id: Any) -> Card | None:
     found = records.client(contact_id)
     if found is None:
         # Made by a row the database refused: rolled back, it is no card.
@@ -64,10 +72,10 @@ def _card(records: Records, contact_id: Any, issues: list[dict[str, Any]]) -> Ca
     contact = records.contacts[contact_id]
     changed = any(r.change for r in walk(found))
     status: Status = "new" if client.change == "new" else "updated" if changed else "same"
-    return Card(status, contact.full_name, contact.phone, found, tuple(issues))
+    return Card(status, contact.full_name, contact.phone, found)
 
 
-def _own(records: Records, issues: list[dict[str, Any]]) -> Card:
+def _own(records: Records) -> Card:
     """The specialist's own accounts: the card of no client."""
     found = tuple(records.own())
     changes = [r.change for r in found]
@@ -78,7 +86,7 @@ def _own(records: Records, issues: list[dict[str, Any]]) -> Card:
         if any(changes)
         else "same"
     )
-    return Card(status, None, None, found, tuple(issues))
+    return Card(status, None, None, found)
 
 
 def summary(card: Card, n: int) -> dict[str, Any]:
@@ -90,7 +98,7 @@ def summary(card: Card, n: int) -> dict[str, Any]:
         "phone": card.phone,
         "consultations": sum(r.sheet == "consultations" for r in card.records),
         "cases": sum(r.sheet == "cases" for r in card.records),
-        "issues": len(card.issues),
+        "issues": len(card.issues) + card.more_issues,
     }
 
 

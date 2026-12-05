@@ -4317,8 +4317,10 @@ a.kpi:focus-visible {
   margin-bottom: 8px;
 }
 
+/* The name of a file or of a field in it may be one long word. */
 .import-note {
   margin: 0 0 16px;
+  overflow-wrap: anywhere;
 }
 
 .import-how {
@@ -4360,6 +4362,7 @@ a.kpi:focus-visible {
 
 .import-issue-list li {
   display: block;
+  overflow-wrap: anywhere;
 }
 
 .import-unknown {

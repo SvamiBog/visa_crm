@@ -8,12 +8,18 @@ A column is a key (the row's own code or a code of another sheet's row), data, o
 reference column («Клиент», «Номер кейса», «Остаток»): filled by the export so the file can
 be worked with without lookups, never loaded — the client's name is only compared with the
 code, to catch a shifted one.
+
+Version 2 (backlog 1.27) is one JSON file where a client's records lie inside the client and a
+case's inside the case, so it needs no codes to link them. Its sections and fields are these
+same sheets and columns (Sheet.fields, SECTIONS); it is read by app/core/data_json.py.
 """
 
 from dataclasses import dataclass
 from enum import StrEnum
 
 VERSION = 1
+# The JSON file (docs/data-format.md → «Версия 2»): how it says what it is.
+JSON_FORMAT, JSON_VERSION = "visacrm", 2
 # A code: anything up to this long, unique on its sheet within the file.
 CODE_LENGTH = 64
 
@@ -130,6 +136,17 @@ class Column:
     module: str | None = None
     # A code column: the sheet whose rows it points to.
     points_to: str | None = None
+    # The field's name in the JSON file when it is not the key.
+    json: str | None = None
+    # Links the sheets of a workbook; the JSON file has the record inside its client or case.
+    links_sheets: bool = False
+    # «Дополнительное»: the specialist may leave it out of the file and enter it by hand.
+    extra: bool = False
+
+    @property
+    def name(self) -> str:
+        """The field's name in the JSON file."""
+        return self.json or self.key
 
 
 @dataclass(frozen=True)
@@ -140,6 +157,13 @@ class Sheet:
     columns: tuple[Column, ...]
     # The module the workspace needs for the sheet.
     module: str
+    # «Дополнительное», as a column's.
+    extra: bool = False
+
+    @property
+    def fields(self) -> tuple[Column, ...]:
+        """The columns a record of the JSON file has as its fields."""
+        return tuple(c for c in self.columns if c.kind != ColumnKind.REF and not c.links_sheets)
 
     @property
     def code(self) -> Column:
@@ -154,8 +178,19 @@ K, D, R = ColumnKind.KEY, ColumnKind.DATA, ColumnKind.REF
 V = ValueType
 
 
-def _code(ru: str = "Код", en: str = "Code", *, required: bool = False) -> Column:
-    return Column("code", ru, en, V.CODE, K, required=required, max_length=CODE_LENGTH)
+def _code(
+    ru: str = "Код", en: str = "Code", *, required: bool = False, links_sheets: bool = True
+) -> Column:
+    return Column(
+        "code",
+        ru,
+        en,
+        V.CODE,
+        K,
+        required=required,
+        max_length=CODE_LENGTH,
+        links_sheets=links_sheets,
+    )
 
 
 def _client(*, required: bool = True) -> Column:
@@ -168,6 +203,7 @@ def _client(*, required: bool = True) -> Column:
         required=required,
         max_length=CODE_LENGTH,
         points_to="clients",
+        links_sheets=True,
     )
 
 
@@ -181,6 +217,7 @@ def _case(*, required: bool = True) -> Column:
         required=required,
         max_length=CODE_LENGTH,
         points_to="cases",
+        links_sheets=True,
     )
 
 
@@ -242,8 +279,8 @@ SHEETS: tuple[Sheet, ...] = (
             _code(),
             _client(),
             CLIENT_NAME,
-            _date("written_on", "Дата", "Date"),
-            _text("body", "Текст", "Text", 5000, required=True),
+            _date("written_on", "Дата", "Date", json="date"),
+            _text("body", "Текст", "Text", 5000, required=True, json="text"),
         ),
         "clients",
     ),
@@ -252,10 +289,11 @@ SHEETS: tuple[Sheet, ...] = (
         "Консультации",
         "Consultations",
         (
-            _code("Код консультации", "Consultation code"),
+            # A case names the consultation it came from by this code, in the JSON file too.
+            _code("Код консультации", "Consultation code", links_sheets=False),
             _client(),
             CLIENT_NAME,
-            _date("held_on", "Дата", "Date", required=True),
+            _date("held_on", "Дата", "Date", required=True, json="date"),
             Column("applicants", "Заявителей", "Applicants", V.INT),
             Column("destinations", "Страны", "Countries", V.COUNTRIES),
             _choice("decision", "Решение", "Decision", DECISION),
@@ -320,22 +358,31 @@ SHEETS: tuple[Sheet, ...] = (
                 V.MONEY,
                 module="finances",
             ),
-            Column("registrar_fee", "Талон", "Talon", V.MONEY, module="finances"),
+            Column("registrar_fee", "Талон", "Talon", V.MONEY, module="finances", extra=True),
             Column(
                 "registrar_fee_currency",
                 "Валюта талона",
                 "Talon currency",
                 V.CURRENCY,
                 module="finances",
+                extra=True,
             ),
-            Column("registrar_fee_rate", "Курс талона", "Talon rate", V.RATE, module="finances"),
-            _date("registrar_fee_on", "Дата талона", "Talon date", module="finances"),
+            Column(
+                "registrar_fee_rate",
+                "Курс талона",
+                "Talon rate",
+                V.RATE,
+                module="finances",
+                extra=True,
+            ),
+            _date("registrar_fee_on", "Дата талона", "Talon date", module="finances", extra=True),
             Column(
                 "registrar_fee_settled",
                 "Талон оплачен до CRM",
                 "Talon paid before CRM",
                 V.BOOL,
                 module="finances",
+                extra=True,
             ),
             _choice(
                 "partner_terms",
@@ -368,7 +415,7 @@ SHEETS: tuple[Sheet, ...] = (
             _code(),
             _case(),
             CLIENT_NAME,
-            _date("paid_on", "Дата", "Date", required=True),
+            _date("paid_on", "Дата", "Date", required=True, json="date"),
             Column("amount", "Сумма", "Amount", V.MONEY, required=True),
             Column("currency", "Валюта", "Currency", V.CURRENCY, strict=True),
             Column("rate", "Курс", "Rate", V.RATE),
@@ -385,13 +432,14 @@ SHEETS: tuple[Sheet, ...] = (
             _code(),
             _case(),
             CLIENT_NAME,
-            _date("spent_on", "Дата", "Date", required=True),
+            _date("spent_on", "Дата", "Date", required=True, json="date"),
             _text("description", "Описание", "Description", 200, required=True),
             Column("amount", "Сумма", "Amount", V.MONEY, required=True),
             Column("currency", "Валюта", "Currency", V.CURRENCY, strict=True),
             Column("rate", "Курс", "Rate", V.RATE),
         ),
         "finances",
+        extra=True,
     ),
     Sheet(
         "queue",
@@ -408,6 +456,7 @@ SHEETS: tuple[Sheet, ...] = (
             _text("removed_reason", "Причина снятия", "Removal reason", 500),
         ),
         "cases",
+        extra=True,
     ),
     Sheet(
         "attempts",
@@ -425,6 +474,7 @@ SHEETS: tuple[Sheet, ...] = (
             _date("closed_on", "Дата закрытия", "Closed on"),
         ),
         "cases",
+        extra=True,
     ),
     Sheet(
         "bookings",
@@ -446,6 +496,7 @@ SHEETS: tuple[Sheet, ...] = (
             _text("note", "Комментарий", "Comment", 500),
         ),
         "cases",
+        extra=True,
     ),
     Sheet(
         "accounts",
@@ -465,9 +516,16 @@ SHEETS: tuple[Sheet, ...] = (
             _text("note", "Заметка", "Note", 1000),
         ),
         "vault",
+        extra=True,
     ),
 )
 BY_KEY = {sheet.key: sheet for sheet in SHEETS}
+# The JSON file: the sections at its top level, and those inside a client and a case.
+TOP_SECTIONS = ("clients", "accounts")
+SECTIONS = {
+    "clients": ("notes", "consultations", "cases", "accounts"),
+    "cases": ("payments", "expenses", "queue", "attempts", "bookings", "accounts"),
+}
 
 # Sheets of the export and the template only; the import passes them by.
 REFERENCE_SHEET = ("Справочник", "Reference")
