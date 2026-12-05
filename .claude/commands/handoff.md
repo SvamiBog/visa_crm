@@ -14,7 +14,7 @@ In a few lines, from this conversation: what the specialist (employee, admin) sh
 
 ## 2. Product analysis — agent `product-analyst`
 
-Give it the summary (it does not see this conversation). It returns the items in the backlog's style with acceptance criteria, areas and reviewers, the level of each (обычный / сложный / самый сложный), conflicts with decisions, open questions, what already exists, and the lanes of parallel work. If the analyst finds conflicts with decisions or the idea is architectural, run it with `model: "fable"` and `effort: "xhigh"` (`docs/process.md` → «Модель и уровень размышления»).
+Give it the summary (it does not see this conversation). It returns the items in the backlog's style with acceptance criteria, areas and reviewers, the level of each (обычный / сложный / самый сложный), conflicts with decisions, open questions, what already exists, and the lanes of parallel work. If the analyst finds conflicts with decisions or the idea is architectural, run it with `model: "opus"` and `effort: "xhigh"` (`docs/process.md` → «Модель и уровень размышления»).
 
 Legal questions it raises go to the agent `legal-advisor` (Fable 5.2, maximum effort) before the owner is asked: the owner gets its conclusion, risks and options, not a bare legal question.
 
@@ -47,6 +47,6 @@ Level: обычный / сложный / самый сложный — <why>.
 <anything the owner said about this item in the discussion, quoted>
 ```
 
-For a сложный item, raise the new session to Fable 5.2 and `xhigh` right after starting it (`set_session_model`, `set_session_effort`; `max` for самый сложный); the app asks the owner to approve the more expensive model.
+Development sessions run on Opus 5.5. For a сложный item, raise the new session to `xhigh` right after starting it (`set_session_effort`; `max` for самый сложный). Never move a session or a subagent to Fable 5.2 (only `legal-advisor` runs on it) unless the owner said yes in this chat to that very run.
 
 The next lanes start as the merges they wait for land: say which, and propose them then.
