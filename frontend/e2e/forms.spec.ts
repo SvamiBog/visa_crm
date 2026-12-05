@@ -351,10 +351,11 @@ for (const lang of ["ru", "en"] as const) {
       expect(login.ok(), await login.text()).toBe(true);
       await page.setViewportSize({ width: WIDTHS[0], height: 1000 });
       await page.goto("/admin");
-      await page
-        .getByRole("button", { name: LOCALES[lang]["admin.addSpecialist"], exact: true })
-        .click();
-      await expect(page.locator(".field-box > label").first()).toBeVisible();
+      // In its window (backlog 2.21.5).
+      await openForm(
+        page.getByRole("button", { name: LOCALES[lang]["admin.addSpecialist"], exact: true }),
+      );
+      await expect(page.locator("dialog.form-dialog .field-box > label").first()).toBeVisible();
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 1000 });
         expect.soft(await cutLabels(page), `labels cut at ${width}px`).toEqual([]);

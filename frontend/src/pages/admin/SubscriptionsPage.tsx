@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { apiDelete, apiPatch, apiPost, apiPut } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Field, useFieldErrors } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { PaymentsTable, SubscriptionChip } from "../../components/Subscription";
 import { formatDate } from "../../contacts";
 import {
@@ -27,10 +28,11 @@ import { ErrorAlert, todayIso } from "../clients/ui";
 // tariff, dates and payments, and the tariffs. Payments arrive outside the system; the
 // admin marks them here.
 
-const refresh = (queryClient: QueryClient) => {
-  void queryClient.invalidateQueries({ queryKey: SUBSCRIPTIONS_KEY });
-  void queryClient.invalidateQueries({ queryKey: TARIFFS_KEY });
-};
+const refresh = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: SUBSCRIPTIONS_KEY }),
+    queryClient.invalidateQueries({ queryKey: TARIFFS_KEY }),
+  ]);
 
 export function SubscriptionsPage() {
   const { t } = useTranslation();
@@ -139,7 +141,7 @@ function SpecialistSubscription({
   const remove = useMutation({
     mutationFn: (payment: SubscriptionPayment) =>
       apiDelete<void>(`/admin/subscription-payments/${payment.id}`),
-    onSuccess: () => refresh(queryClient),
+    onSuccess: () => void refresh(queryClient),
   });
   const s = subscription.data;
 
@@ -247,7 +249,7 @@ function SubscriptionForm({
         starts_on: (tariffId && startsOn) || null,
         trial_until: (tariffId && trialUntil) || null,
       }),
-    onSuccess: () => refresh(queryClient),
+    onSuccess: () => void refresh(queryClient),
   });
   const errors = useFieldErrors(save.error, {
     codes: {
@@ -330,7 +332,7 @@ function PaymentForm({ tenantId, tariff }: { tenantId: string; tariff: TariffBri
       setMonths("1");
       setAmount("");
       setNote("");
-      refresh(queryClient);
+      void refresh(queryClient);
     },
   });
   const errors = useFieldErrors(add.error, { fields: ["paid_on", "months", "amount", "note"] });
@@ -435,20 +437,18 @@ function Tariffs() {
     <section className="card">
       <div className="card-head">
         <h2 className="h2">{t("subscription.tariffs")}</h2>
-        {editing === null && (
-          <div className="actions">
-            <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
-              {t("subscription.addTariff")}
-            </button>
-          </div>
-        )}
+        <div className="actions">
+          <button type="button" className="btn btn-sm" onClick={() => setEditing("new")}>
+            {t("subscription.addTariff")}
+          </button>
+        </div>
       </div>
       <p className="muted small">{t("subscription.tariffsHint")}</p>
       {editing !== null && (
         <TariffForm
           key={editing === "new" ? "new" : editing.id}
           tariff={editing === "new" ? null : editing}
-          onDone={() => setEditing(null)}
+          onClose={() => setEditing(null)}
         />
       )}
       {tariffs.isPending && <p className="muted">{t("common.loading")}</p>}
@@ -502,7 +502,8 @@ function Tariffs() {
   );
 }
 
-function TariffForm({ tariff, onDone }: { tariff: Tariff | null; onDone: () => void }) {
+/** A new tariff or changes to one, in a window over the page (backlog 2.21.5). */
+function TariffForm({ tariff, onClose }: { tariff: Tariff | null; onClose: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState(tariff?.name ?? "");
@@ -520,10 +521,8 @@ function TariffForm({ tariff, onDone }: { tariff: Tariff | null; onDone: () => v
             is_active: active,
           })
         : apiPost<Tariff>("/admin/tariffs", { name, price, currency }),
-    onSuccess: () => {
-      refresh(queryClient);
-      onDone();
-    },
+    // The window waits for the tariffs read anew, then closes by itself.
+    onSuccess: () => refresh(queryClient),
   });
   const errors = useFieldErrors(save.error, {
     codes: { tariff_name_taken: "name" },
@@ -536,17 +535,28 @@ function TariffForm({ tariff, onDone }: { tariff: Tariff | null; onDone: () => v
   };
 
   return (
-    <form ref={errors.form} className="form-card" onSubmit={submit}>
-      <h3 className="h3">
-        {tariff ? t("subscription.editTariff", { name: tariff.name }) : t("subscription.newTariff")}
-      </h3>
+    <FormDialog
+      title={
+        tariff ? t("subscription.editTariff", { name: tariff.name }) : t("subscription.newTariff")
+      }
+      formRef={errors.form}
+      onSubmit={submit}
+      error={errors.general ? <ErrorAlert error={errors.general} /> : null}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending || !name || !price}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("subscription.tariffName")} error={errors.at("name")}>
           {(control) => (
             <input
               {...control}
               required
-              autoFocus
               maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -596,15 +606,6 @@ function TariffForm({ tariff, onDone }: { tariff: Tariff | null; onDone: () => v
           <p className="muted small">{t("subscription.tariffActiveHint")}</p>
         </>
       )}
-      {errors.general ? <ErrorAlert error={errors.general} /> : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending || !name || !price}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onDone}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { apiGet, apiPatch, apiPost, errorCode } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
 import { Field, useFieldErrors, type ControlProps } from "../../components/Field";
+import { FormDialog } from "../../components/FormDialog";
 import { IssuedPasswordCard, type IssuedPassword } from "../../components/IssuedPasswordCard";
 import { ModulePicker, useModules } from "../../components/ModulePicker";
 import { SubscriptionChip } from "../../components/Subscription";
@@ -50,6 +51,14 @@ export function SpecialistsPage() {
   });
   const [formOpen, setFormOpen] = useState(false);
   const [issued, setIssued] = useState<IssuedPassword | null>(null);
+  // A new specialist's temporary password waits for the window to close. It is shown only
+  // once, so it must not be lost when the window was left before the answer came.
+  const [created, setCreated] = useState<IssuedPassword | null>(null);
+  useEffect(() => {
+    if (!created || formOpen) return;
+    setIssued(created);
+    setCreated(null);
+  }, [created, formOpen]);
   const [editing, setEditing] = useState<Specialist | null>(null);
   const modules = useModules();
 
@@ -91,11 +100,9 @@ export function SpecialistsPage() {
           <h1>{t("admin.specialistsTitle")}</h1>
           <div className="muted">{t("admin.specialistsSubtitle")}</div>
         </div>
-        {!formOpen && (
-          <button type="button" className="btn btn-p" onClick={() => setFormOpen(true)}>
-            {t("admin.addSpecialist")}
-          </button>
-        )}
+        <button type="button" className="btn btn-p" onClick={() => setFormOpen(true)}>
+          {t("admin.addSpecialist")}
+        </button>
       </header>
 
       {issued && <IssuedPasswordCard issued={issued} onClose={() => setIssued(null)} />}
@@ -104,12 +111,9 @@ export function SpecialistsPage() {
 
       {formOpen && (
         <NewSpecialistForm
-          onCancel={() => setFormOpen(false)}
-          onCreated={(email, password) => {
-            setFormOpen(false);
-            setIssued({ email, password });
-            void refresh();
-          }}
+          onCreated={setCreated}
+          onSaved={refresh}
+          onClose={() => setFormOpen(false)}
         />
       )}
 
@@ -117,11 +121,8 @@ export function SpecialistsPage() {
         <SpecialistSettings
           key={editing.tenant_id}
           specialist={editing}
+          onSaved={refresh}
           onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void refresh();
-          }}
         />
       )}
 
@@ -275,12 +276,28 @@ function DateTime({ value }: { value: string }) {
   return <time dateTime={value}>{text}</time>;
 }
 
+/** The error of no field, above the window's buttons. */
+function GeneralError({ error }: { error: unknown }) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  return (
+    <div className="alert alert-error" role="alert">
+      {t(`errors.${errorCode(error)}`, { defaultValue: t("errors.unknown") })}
+    </div>
+  );
+}
+
+/** A new specialist's workspace, in a window over the list (backlog 2.21.5). */
 function NewSpecialistForm({
-  onCancel,
   onCreated,
+  onSaved,
+  onClose,
 }: {
-  onCancel: () => void;
-  onCreated: (email: string, password: string) => void;
+  /** The new specialist's temporary password. */
+  onCreated: (issued: IssuedPassword) => void;
+  /** Saved: reads the list anew. The window waits for it. */
+  onSaved: () => Promise<unknown>;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState("");
@@ -289,14 +306,14 @@ function NewSpecialistForm({
   const [taxRate, setTaxRate] = useState("");
 
   const create = useMutation({
-    mutationFn: () =>
-      apiPost<{ specialist: Specialist; temporary_password: string }>("/admin/specialists", {
-        name,
-        email,
-        base_currency: currency,
-        tax_rate: taxValue(taxRate),
-      }),
-    onSuccess: (result) => onCreated(result.specialist.email, result.temporary_password),
+    mutationFn: async () => {
+      const result = await apiPost<{ specialist: Specialist; temporary_password: string }>(
+        "/admin/specialists",
+        { name, email, base_currency: currency, tax_rate: taxValue(taxRate) },
+      );
+      onCreated({ email: result.specialist.email, password: result.temporary_password });
+    },
+    onSuccess: () => onSaved(),
   });
   const errors = useFieldErrors(create.error, {
     codes: { email_taken: "email" },
@@ -309,18 +326,24 @@ function NewSpecialistForm({
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{t("admin.newSpecialist")}</h2>
+    <FormDialog
+      title={t("admin.newSpecialist")}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={<GeneralError error={errors.general} />}
+      busy={create.isPending}
+      done={create.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={create.isPending || !name || !email}>
+          {t("admin.create")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("admin.colName")} error={errors.at("name")}>
           {(control) => (
-            <input
-              {...control}
-              required
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
+            <input {...control} required value={name} onChange={(e) => setName(e.target.value)} />
           )}
         </Field>
         <Field label={t("auth.email")} error={errors.at("email")}>
@@ -343,20 +366,7 @@ function NewSpecialistForm({
         <TaxField value={taxRate} onChange={setTaxRate} error={errors.at("tax_rate")} />
       </div>
       <p className="muted small">{t("admin.newSpecialistHint")}</p>
-      {errors.general ? (
-        <div className="alert alert-error" role="alert">
-          {t(`errors.${errorCode(errors.general)}`, { defaultValue: t("errors.unknown") })}
-        </div>
-      ) : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={create.isPending || !name || !email}>
-          {t("admin.create")}
-        </button>
-        <button type="button" className="btn" onClick={onCancel}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -409,15 +419,17 @@ function TaxField({
   );
 }
 
-/** Edit a specialist: name, accounting currency, tax and the modules they may use. */
+/** Edit a specialist: name, accounting currency, tax and the modules they may use, in a
+ * window over the list (backlog 2.21.5). */
 function SpecialistSettings({
   specialist,
-  onClose,
   onSaved,
+  onClose,
 }: {
   specialist: Specialist;
+  /** Saved: reads the list anew. The window waits for it. */
+  onSaved: () => Promise<unknown>;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(specialist.name);
@@ -433,7 +445,7 @@ function SpecialistSettings({
         tax_rate: taxValue(taxRate),
         modules,
       }),
-    onSuccess: onSaved,
+    onSuccess: () => onSaved(),
   });
   const errors = useFieldErrors(save.error, { fields: ["name", "tax_rate"] });
 
@@ -443,8 +455,20 @@ function SpecialistSettings({
   };
 
   return (
-    <form ref={errors.form} className="card form-card" onSubmit={submit}>
-      <h2 className="h2">{t("admin.settingsTitle", { email: specialist.email })}</h2>
+    <FormDialog
+      title={t("admin.settingsTitle", { email: specialist.email })}
+      formRef={errors.form}
+      onSubmit={submit}
+      error={<GeneralError error={errors.general} />}
+      busy={save.isPending}
+      done={save.isSuccess}
+      onClose={onClose}
+      actions={
+        <button type="submit" className="btn btn-p" disabled={save.isPending || !name}>
+          {t("common.save")}
+        </button>
+      }
+    >
       <div className="form-grid">
         <Field label={t("admin.colName")} error={errors.at("name")}>
           {(control) => (
@@ -471,19 +495,6 @@ function SpecialistSettings({
       <h3 className="h3">{t("admin.modulesTitle")}</h3>
       <p className="muted small">{t("admin.modulesHint")}</p>
       <ModulePicker value={modules} onChange={setModules} />
-      {errors.general ? (
-        <div className="alert alert-error" role="alert">
-          {t(`errors.${errorCode(errors.general)}`, { defaultValue: t("errors.unknown") })}
-        </div>
-      ) : null}
-      <div className="form-actions">
-        <button type="submit" className="btn btn-p" disabled={save.isPending || !name}>
-          {t("common.save")}
-        </button>
-        <button type="button" className="btn" onClick={onClose}>
-          {t("common.cancel")}
-        </button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }

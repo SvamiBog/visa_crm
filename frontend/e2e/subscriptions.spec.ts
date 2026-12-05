@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openForm } from "./window";
 
 // The CRM subscription (roadmap 3.8): the admin adds a tariff and marks a payment of the
 // demo specialist, the specialist sees their subscription in «Настройки», and an overdue
@@ -54,10 +55,13 @@ for (const lang of ["ru", "en"] as const) {
         has: page.getByRole("heading", { name: t("subscription.tariffs"), exact: true }),
       });
       const name = `E2E ${lang} ${Date.now()}`;
-      await tariffs.getByRole("button", { name: t("subscription.addTariff") }).click();
-      await tariffs.getByLabel(t("subscription.tariffName")).fill(name);
-      await tariffs.getByLabel(t("subscription.price")).fill("25");
-      await tariffs.getByRole("button", { name: t("common.save") }).click();
+      // The tariff's form opens in a window over the page (backlog 2.21.5).
+      await openForm(tariffs.getByRole("button", { name: t("subscription.addTariff") }));
+      const form = page.getByRole("dialog", { name: t("subscription.newTariff"), exact: true });
+      await form.getByLabel(t("subscription.tariffName")).fill(name);
+      await form.getByLabel(t("subscription.price")).fill("25");
+      await form.getByRole("button", { name: t("common.save") }).click();
+      await expect(form).toHaveCount(0);
       await expect(tariffs.getByRole("cell", { name, exact: true })).toBeVisible();
 
       // A payment by the tariff the specialist is on, marked and then deleted again, so

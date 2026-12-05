@@ -11,7 +11,8 @@ import { settled } from "./window";
 
 // The forms of the specialist's cabinet open in a window over their page (backlog 2.21.4):
 // «Справочники», «Направления», «Чек-листы» (the shared list of the admin too), «Шаблоны»,
-// «Регистраторы», «Сотрудники». How the window itself behaves is proved on the client's card
+// «Регистраторы», «Сотрудники»; and so do the admin's (backlog 2.21.5): a country, a
+// specialist and her settings, a tariff. How the window itself behaves is proved on the client's card
 // by form-dialog.spec.ts; here every form goes once through the same checks, which a page may
 // break on its own:
 // - the window is modal, named by the form's heading, as wide as the form needs, and grows
@@ -108,7 +109,8 @@ type CabinetForm = {
 const type = async (dialog: Locator, label: string, value: string) =>
   dialog.getByLabel(label, { exact: true }).fill(value);
 
-const rowOf = (page: Page, text: string) => page.locator("tr").filter({ hasText: text });
+const rowOf = (scope: Page | Locator, text: string) =>
+  scope.locator("tr").filter({ hasText: text });
 
 const button = (scope: Page | Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
@@ -652,7 +654,135 @@ const FORMS: CabinetForm[] = [
       };
     },
   },
+  // The admin's forms (backlog 2.21.5). The shared reference, an account and the tariffs
+  // would show to every specialist and cannot be deleted: the test answers for the server.
+  {
+    name: "new country (the admin)",
+    admin: true,
+    width: USUAL,
+    go: async ({ page, t, value }) => {
+      await page.route("**/api/admin/reference/countries", (route) =>
+        route.request().method() === "GET"
+          ? route.fallback()
+          : route.fulfill({ status: 201, json: {} }),
+      );
+      await page.goto("/admin/reference");
+      return {
+        opener: button(page, t("reference.addCountry")),
+        title: t("reference.newCountry"),
+        fill: async (dialog) => {
+          await type(dialog, t("reference.colCode"), "QQ");
+          await type(dialog, t("reference.nameRu"), value);
+          await type(dialog, t("reference.nameEn"), value);
+        },
+      };
+    },
+  },
+  {
+    name: "country (the admin)",
+    admin: true,
+    width: USUAL,
+    go: async ({ page, t, value }) => {
+      await page.route("**/api/admin/reference/countries/*", (route) =>
+        route.fulfill({ json: {} }),
+      );
+      const [country] = await read<Country[]>(page.request, "/api/admin/reference/countries");
+      await page.goto("/admin/reference");
+      return {
+        opener: button(
+          page.getByRole("row").filter({
+            has: page.getByRole("cell", { name: country.name_ru, exact: true }),
+          }),
+          t("reference.edit"),
+        ),
+        title: country.name_ru,
+        fill: (dialog) => type(dialog, t("reference.nameEn"), value),
+      };
+    },
+  },
+  {
+    name: "new specialist (the admin)",
+    admin: true,
+    width: USUAL,
+    go: async ({ page, t, stamp, value }) => {
+      await page.route("**/api/admin/specialists", async (route) => {
+        if (route.request().method() === "GET") return route.fallback();
+        const { email } = route.request().postDataJSON() as { email: string };
+        await route.fulfill({
+          status: 201,
+          json: { specialist: { email }, temporary_password: "e2e-once" },
+        });
+      });
+      await page.goto("/admin");
+      return {
+        opener: button(page, t("admin.addSpecialist")),
+        title: t("admin.newSpecialist"),
+        fill: async (dialog) => {
+          await type(dialog, t("admin.colName"), value);
+          await type(dialog, t("auth.email"), `${stamp}@e2e.visacrm.test`);
+        },
+        // The temporary password, on the page once the window has closed.
+        shown: page.getByText("e2e-once", { exact: true }),
+      };
+    },
+  },
+  {
+    name: "specialist's settings (the admin)",
+    admin: true,
+    width: USUAL,
+    go: async ({ page, t, value }) => {
+      await page.route("**/api/admin/specialists/*", (route) => route.fulfill({ json: {} }));
+      await page.goto("/admin");
+      return {
+        opener: button(rowOf(page, EMAIL), t("admin.settings")),
+        title: t("admin.settingsTitle", { email: EMAIL }),
+        fill: (dialog) => type(dialog, t("admin.colName"), value),
+      };
+    },
+  },
+  {
+    name: "new tariff (the admin)",
+    admin: true,
+    width: USUAL,
+    go: async ({ page, t, value }) => {
+      await page.route("**/api/admin/tariffs", (route) =>
+        route.request().method() === "GET"
+          ? route.fallback()
+          : route.fulfill({ status: 201, json: {} }),
+      );
+      await page.goto("/admin/subscriptions");
+      return {
+        opener: button(tariffsOf(page, t), t("subscription.addTariff")),
+        title: t("subscription.newTariff"),
+        fill: async (dialog) => {
+          await type(dialog, t("subscription.tariffName"), value);
+          await type(dialog, t("subscription.price"), "25");
+        },
+      };
+    },
+  },
+  {
+    name: "tariff (the admin)",
+    admin: true,
+    width: USUAL,
+    go: async ({ page, t, value }) => {
+      await page.route("**/api/admin/tariffs/*", (route) => route.fulfill({ json: {} }));
+      const [tariff] = await read<Named[]>(page.request, "/api/admin/tariffs");
+      await page.goto("/admin/subscriptions");
+      return {
+        opener: button(rowOf(tariffsOf(page, t), tariff.name), t("subscription.edit")),
+        title: t("subscription.editTariff", { name: tariff.name }),
+        fill: (dialog) => type(dialog, t("subscription.tariffName"), value),
+      };
+    },
+  },
 ];
+
+/** The tariffs' block of «Подписки»: the specialists' table above names the tariffs too. */
+const tariffsOf = (page: Page, t: T) =>
+  page.locator("section.card").filter({
+    has: page.getByRole("heading", { name: t("subscription.tariffs"), exact: true }),
+  });
 
 // --- The window ---------------------------------------------------------------------------
 
@@ -986,35 +1116,55 @@ test.describe("a server that does not answer", () => {
   test.use(DESKTOP);
   const t = strings("ru");
 
-  // It is shown once and cannot be read again.
-  test("the new employee's password comes though the window was left", async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
-    await logIn(page);
-    let letGo: () => void = () => {};
-    const held = new Promise<void>((resolve) => (letGo = resolve));
-    // An account is never deleted: the test answers for the server.
-    await page.route("**/api/employees", async (route) => {
-      if (route.request().method() === "GET") return route.fallback();
-      await held;
-      const { email } = route.request().postDataJSON() as { email: string };
-      await route.fulfill({
-        status: 201,
-        json: { employee: { email }, temporary_password: "e2e-late" },
+  // A temporary password is shown once and cannot be read again. An account is never
+  // deleted: the test answers for the server.
+  for (const who of [
+    {
+      name: "employee",
+      email: EMAIL,
+      page: "/app/employees",
+      api: "**/api/employees",
+      add: "employees.add",
+      title: "employees.new",
+      nameLabel: "employees.colName",
+      answer: (email: string) => ({ employee: { email }, temporary_password: "e2e-late" }),
+    },
+    {
+      name: "specialist",
+      email: ADMIN_EMAIL,
+      page: "/admin",
+      api: "**/api/admin/specialists",
+      add: "admin.addSpecialist",
+      title: "admin.newSpecialist",
+      nameLabel: "admin.colName",
+      answer: (email: string) => ({ specialist: { email }, temporary_password: "e2e-late" }),
+    },
+  ]) {
+    test(`the new ${who.name}'s password comes though the window was left`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
+      await logIn(page, who.email);
+      let letGo: () => void = () => {};
+      const held = new Promise<void>((resolve) => (letGo = resolve));
+      await page.route(who.api, async (route) => {
+        if (route.request().method() === "GET") return route.fallback();
+        await held;
+        const { email } = route.request().postDataJSON() as { email: string };
+        await route.fulfill({ status: 201, json: who.answer(email) });
       });
-    });
-    await page.goto("/app/employees");
-    await button(page, t("employees.add")).click();
-    const dialog = page.getByRole("dialog", { name: t("employees.new"), exact: true });
-    await settled(dialog);
-    await type(dialog, t("employees.colName"), "Помощник");
-    await type(dialog, t("auth.email"), "late@e2e.visacrm.test");
-    await dialog.locator("button[type=submit]").click();
-    await expect(dialog.getByRole("status")).toHaveText(t("formDialog.slow"), { timeout: 15000 });
-    await button(dialog, t("formDialog.close")).click();
-    await button(page, t("formDialog.leave")).click();
-    await expect(dialog).toHaveCount(0);
+      await page.goto(who.page);
+      await button(page, t(who.add)).click();
+      const dialog = page.getByRole("dialog", { name: t(who.title), exact: true });
+      await settled(dialog);
+      await type(dialog, t(who.nameLabel), "Помощник");
+      await type(dialog, t("auth.email"), "late@e2e.visacrm.test");
+      await dialog.locator("button[type=submit]").click();
+      await expect(dialog.getByRole("status")).toHaveText(t("formDialog.slow"), { timeout: 15000 });
+      await button(dialog, t("formDialog.close")).click();
+      await button(page, t("formDialog.leave")).click();
+      await expect(dialog).toHaveCount(0);
 
-    letGo();
-    await expect(page.getByText("e2e-late", { exact: true })).toBeVisible();
-  });
+      letGo();
+      await expect(page.getByText("e2e-late", { exact: true })).toBeVisible();
+    });
+  }
 });

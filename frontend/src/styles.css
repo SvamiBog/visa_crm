@@ -3763,10 +3763,6 @@ html:has(.form-footer) {
   margin: 8px 0 0;
 }
 
-.booking-form {
-  margin-bottom: 12px;
-}
-
 .alert-warn {
   background: var(--c-orange-bg);
   color: var(--c-orange);
@@ -4841,15 +4837,6 @@ a.kpi:focus-visible {
 /* Document checklists */
 .checklist .chips {
   margin-top: 4px;
-}
-
-/* A form opened at the top of «Мои пункты» (a new item, a pasted list, a copy) is closed
-   off from the list under it by a line, as the consultation form is: right under its
-   buttons the first item read as part of the form. */
-.checklist-form:not(:last-child) {
-  margin-bottom: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--c-border);
 }
 
 /* What a paste or a copy will add, in its form before it is saved: the counts, then the
