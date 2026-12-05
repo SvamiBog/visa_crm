@@ -20,6 +20,9 @@ A file is read as it is, not as it says it is: the size a sheet declares is not 
 (some programs write «A1» whatever is on the sheet), and a formula saved without its
 result — a file written by a script, never opened in Excel — reads as an empty cell with a
 line in the report.
+
+A JSON file (version 2 of the format, backlog 1.27) becomes the same Workbook: its reader is
+app/core/data_json.py, run in the same parser process.
 """
 
 import asyncio
@@ -28,7 +31,7 @@ import multiprocessing
 import re
 import warnings
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
@@ -112,6 +115,11 @@ class WorkbookError(ValueError):
         self.code = code
 
 
+# Where a record of a JSON file lies: the section and its number there, from the client (or
+# the specialist's own account) inwards — (("clients", 12), ("cases", 1), ("payments", 2)).
+Place = tuple[tuple[str, int], ...]
+
+
 @dataclass(frozen=True)
 class Issue:
     """A line of the report: where and why, without the cell's value."""
@@ -120,6 +128,11 @@ class Issue:
     sheet: str
     row: int | None = None
     column: str | None = None
+    # A JSON file's: the record, empty when the line is about a section or the whole file.
+    place: Place | None = None
+    # How many records more the line stands for: those inside a record that is not loaded,
+    # or the ones with a field the format has no place for.
+    records: int | None = None
 
 
 @dataclass
@@ -133,6 +146,8 @@ class Row:
     # Optional columns whose filled cell could not be read (the report has the warning):
     # what depends on such a cell is not guessed from the cell being absent.
     invalid: set[str] = field(default_factory=set)
+    # A record of a JSON file: where it lies.
+    place: Place | None = None
 
 
 @dataclass
@@ -143,6 +158,13 @@ class SheetData:
     # Column key → its header as in the file, for the report.
     headers: dict[str, str]
     rows: list[Row] = field(default_factory=list)
+    # A section of a JSON file, not a sheet of a workbook.
+    json: bool = False
+
+    def issue(self, reason: str, row: Row | None = None, column: str | None = None) -> Issue:
+        """A line of the report about a row of the sheet, or about the sheet."""
+        place = row.place if row is not None else () if self.json else None
+        return Issue(reason, self.title, row.number if row else None, column, place)
 
 
 @dataclass
@@ -152,6 +174,10 @@ class Workbook:
     exported_at: datetime | None = None
     skipped: list[Issue] = field(default_factory=list)
     warnings: list[Issue] = field(default_factory=list)
+    # Of a JSON file, past its first lines (app/core/data_json.py → MAX_ISSUES): the records
+    # skipped and the warnings that are only counted.
+    skipped_more: int = 0
+    warnings_more: int = 0
 
 
 def first_clients(book: Workbook, count: int) -> Workbook:
@@ -185,7 +211,9 @@ def first_clients(book: Workbook, count: int) -> Workbook:
     for key, sheet in book.sheets.items():
         rows = [row for row in sheet.rows if theirs(key, row)]
         if rows:
-            part.sheets[key] = SheetData(sheet.spec, sheet.title, dict(sheet.headers), rows)
+            part.sheets[key] = SheetData(
+                sheet.spec, sheet.title, dict(sheet.headers), rows, sheet.json
+            )
     return part
 
 
@@ -202,7 +230,7 @@ def read_workbook(data: bytes) -> Workbook:
     if len(data) > MAX_BYTES:
         raise WorkbookError("file_too_large")
     result = Workbook()
-    counter = _RowCounter()
+    counter = RowCounter()
     for title, rows in _xlsx_sheets(data):
         name = normalize(title)
         if name in _ABOUT:
@@ -243,7 +271,7 @@ def _pool() -> ProcessPoolExecutor:
         if "forkserver" in multiprocessing.get_all_start_methods():
             context = multiprocessing.get_context("forkserver")
             # The server imports the reader once; each parser is forked from it ready.
-            context.set_forkserver_preload([__name__, "openpyxl"])
+            context.set_forkserver_preload([__name__, "app.core.data_json", "openpyxl"])
         else:
             context = multiprocessing.get_context("spawn")
         _parser = ProcessPoolExecutor(
@@ -267,13 +295,13 @@ def stop_parser() -> None:
         pool.shutdown(wait=True, cancel_futures=True)
 
 
-async def parse_upload(data: bytes) -> Workbook:
-    """read_workbook in the parser process: an upload, and the file again for each sample,
+async def parse_upload(data: bytes, read: Callable[[bytes], Workbook] = read_workbook) -> Workbook:
+    """The file read in the parser process: an upload, and the file again for each sample,
     check and import run."""
     global _parser
     pool = _pool()
     try:
-        return await asyncio.get_running_loop().run_in_executor(pool, read_workbook, data)
+        return await asyncio.get_running_loop().run_in_executor(pool, read, data)
     except MemoryError as error:
         raise WorkbookError("file_too_large") from error
     except BrokenProcessPool as error:
@@ -286,7 +314,7 @@ async def parse_upload(data: bytes) -> Workbook:
         raise WorkbookError("file_too_large") from error
 
 
-class _RowCounter:
+class RowCounter:
     def __init__(self) -> None:
         self.rows = 0
 
@@ -297,7 +325,7 @@ class _RowCounter:
 
 
 @contextmanager
-def _reading() -> Iterator[None]:
+def reading() -> Iterator[None]:
     """A broken or foreign file makes zipfile and openpyxl raise many kinds of errors: they
     read as unreadable. Running out of the parser's memory reads as too large."""
     try:
@@ -326,7 +354,7 @@ def _out_of_memory(error: Exception) -> bool:
 def _xlsx_sheets(data: bytes) -> Iterator[tuple[str, Iterator[tuple[RawCell, ...]]]]:
     import openpyxl  # imported here: only uploads need it
 
-    with _reading():
+    with reading():
         archive = zipfile.ZipFile(io.BytesIO(data))
     with archive:
         members = archive.infolist()
@@ -334,7 +362,7 @@ def _xlsx_sheets(data: bytes) -> Iterator[tuple[str, Iterator[tuple[RawCell, ...
             info.filename == STYLES and info.file_size > MAX_STYLES for info in members
         ):
             raise WorkbookError("file_too_large")
-        with _reading(), warnings.catch_warnings():
+        with reading(), warnings.catch_warnings():
             warnings.simplefilter("ignore")
             # Loaded once, with the saved results; formulas are told from empty cells by
             # the sheet's XML (_rows).
@@ -352,13 +380,13 @@ def _rows(sheet: Any, archive: zipfile.ZipFile) -> Iterator[tuple[RawCell, ...]]
     """The sheet's rows, cut to MAX_COLUMNS; the sheets are parsed as they are read, so a
     broken one shows here. A cell with a formula and no saved result is NO_RESULT."""
     values = sheet.iter_rows(values_only=True)
-    with _reading():
+    with reading():
         # The part openpyxl reads this sheet from: a read-only sheet keeps its path there.
         source = archive.open(sheet._worksheet_path)
     with source:
         formulas = _formula_places(source)
         while True:
-            with _reading():
+            with reading():
                 cells = next(values, None)
                 places = next(formulas, frozenset())
             if cells is None:
@@ -424,7 +452,7 @@ def _read_sheet(
     russian: bool,
     rows: Iterator[tuple[RawCell, ...]],
     result: Workbook,
-    counter: _RowCounter,
+    counter: RowCounter,
 ) -> SheetData | None:
     first = next(rows, None)
     if first is None:
@@ -515,7 +543,7 @@ def _read_row(
             row.blank.add(column.key)
             continue
         try:
-            row.values[column.key] = _parse(column, cell)
+            row.values[column.key] = parse_value(column, cell)
         except CellError as error:
             issue = Issue(error.reason, title, number, headers[column.key])
             if column.required or column.strict:
@@ -530,7 +558,7 @@ def _values(cells: tuple[RawCell, ...]) -> tuple[Cell, ...]:
     return tuple(None if isinstance(cell, _NoResult) else cell for cell in cells)
 
 
-def _parse(column: Column, cell: Cell) -> Any:
+def parse_value(column: Column, cell: Cell) -> Any:
     match column.type:
         case ValueType.CODE:
             return parse_text(cell, column.max_length or CODE_LENGTH)

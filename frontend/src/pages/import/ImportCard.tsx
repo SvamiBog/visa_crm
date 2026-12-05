@@ -31,10 +31,29 @@ const STATUS_CHIP: Record<CardStatus, string> = {
   same: "st-gray",
 };
 
-/** «Лист «Кейсы», строка 7, колонка «Дата подачи»» — never the cell's value. */
+/** «Лист «Кейсы», строка 7, колонка «Дата подачи»» — never the cell's value. A record of a
+ * JSON file (backlog 1.27): «Клиент 12 → кейс 1 → платёж 2 · amount». */
 export function useIssueText() {
   const { t } = useTranslation();
+  const inRecord = (issue: ImportIssue, place: [string, number][]) => {
+    const path = place.map(([section, n], i) =>
+      t(i === 0 && section === "accounts" ? "import.place.own" : `import.place.${section}`, { n }),
+    );
+    const section = issue.sheet
+      ? t("import.whereSection", { section: issue.sheet })
+      : issue.column && t("import.whereTop");
+    const where = [path.join(" → ") || section, issue.column].filter(Boolean).join(" · ");
+    const reason = t([`import.recordReason.${issue.reason}`, `import.reason.${issue.reason}`], {
+      defaultValue: t("import.recordReason.other"),
+      n: issue.records,
+    });
+    const line = where ? `${where}: ${reason}` : reason;
+    return path.length && issue.records
+      ? `${line}. ${t("import.withInside", { n: issue.records })}`
+      : line;
+  };
   return (issue: ImportIssue) => {
+    if (issue.place) return inRecord(issue, issue.place);
     const where = [
       issue.sheet ? t("import.whereSheet", { sheet: issue.sheet }) : null,
       issue.row !== null ? t("import.whereRow", { row: issue.row }) : null,
@@ -54,6 +73,9 @@ export function CardView({ card }: { card: ImportCard }) {
         <strong>{card.name ?? t("import.card.own")}</strong>
         <StatusChip status={card.status} />
         {card.phone && <span className="muted small">{card.phone}</span>}
+        {card.number !== null && (
+          <span className="muted small">{t("import.card.number", { n: card.number })}</span>
+        )}
       </header>
       {card.sections.map((section) => (
         <Section key={section.sheet} section={section} quiet={card.status === "new"} />
@@ -66,6 +88,9 @@ export function CardView({ card }: { card: ImportCard }) {
               <li key={`${issue.sheet}-${issue.row}-${issue.column ?? ""}-${i}`}>{text(issue)}</li>
             ))}
           </ul>
+          {card.more_issues > 0 && (
+            <p className="muted small">{t("import.card.moreIssues", { n: card.more_issues })}</p>
+          )}
         </div>
       )}
     </article>
@@ -250,6 +275,7 @@ function CardLine({
         <span className="muted small">
           {[
             line.phone,
+            line.number !== null ? t("import.card.number", { n: line.number }) : null,
             line.cases ? t("import.card.cases", { count: line.cases }) : null,
             line.consultations
               ? t("import.card.consultations", { count: line.consultations })

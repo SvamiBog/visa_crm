@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     # tells Telegram from anybody else. Generate: python -c "import secrets;
     # print(secrets.token_urlsafe(48))"
     telegram_webhook_secret: str = ""
+    # «Импорт таблиц» takes a JSON file of the VisaCRM format, version 2 (backlog 1.27). Unset:
+    # on at the stands, off in production until the owner turns it on with IMPORT_JSON=true.
+    import_json: bool | None = None
 
     @field_validator("env", mode="before")
     @classmethod
@@ -167,6 +170,10 @@ class Settings(BaseSettings):
         if self.client_bot is not None:
             return self.client_bot
         return self.env != "production"
+
+    @property
+    def import_json_enabled(self) -> bool:
+        return self.env != "production" if self.import_json is None else self.import_json
 
     @property
     def cookie_secure(self) -> bool:
