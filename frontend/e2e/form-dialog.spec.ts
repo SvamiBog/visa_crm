@@ -26,8 +26,9 @@ const LOCALES: Record<Lang, Record<string, string>> = {
   en: JSON.parse(readFileSync(new URL("../src/locales/en.json", import.meta.url), "utf8")),
 };
 
-// The demo specialist (python -m app.cli seed-demo).
+// The demo specialist and the platform's admin (python -m app.cli seed-demo).
 const EMAIL = process.env.E2E_EMAIL ?? "visa1@demo.visacrm.test";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@demo.visacrm.test";
 const PASSWORD = process.env.DEMO_PASSWORD ?? "";
 
 const DESKTOP = { viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false };
@@ -103,9 +104,17 @@ const DETAILS = FORMS[0];
  * with the three forms of «Клиент». */
 type OtherForm = {
   name: string;
-  /** Makes what the form is for; gives its page's address and the window's name. */
-  at: (page: Page, t: T, lang: Lang) => Promise<{ path: string; title: string }>;
-  opener: (page: Page, t: T) => Locator;
+  /** A form of the platform's admin, not of the specialist. */
+  admin?: true;
+  /** Makes what the form is for; gives its page's address and the window's name, and the
+   * form's button when it is the one of the record made here. */
+  at: (
+    page: Page,
+    t: T,
+    lang: Lang,
+  ) => Promise<{ path: string; title: string; opener?: Locator }>;
+  /** The form's button, unless `at` gives it. */
+  opener?: (page: Page, t: T) => Locator;
   /** Changes the form; what it gives back proves the change is still there. */
   change: (dialog: Locator, t: T) => Promise<() => Promise<void>>;
   /** The window's width on a wide screen, 600px when not given. */
@@ -286,7 +295,108 @@ const OTHER_FORMS: OtherForm[] = [
     opener: inside(`${BOOKINGS} .booking-item`, "reference.edit"),
     change: typing("bookings.hotel", "Hotel Window"),
   },
+  // The admin's forms (backlog 2.21.5).
+  {
+    name: "a new country",
+    admin: true,
+    at: async (_page, t) => ({ path: "/admin/reference", title: t("reference.newCountry") }),
+    opener: (page, t) => page.getByRole("button", { name: t("reference.addCountry"), exact: true }),
+    change: typing("reference.nameRu", "Окно"),
+  },
+  {
+    name: "a country",
+    admin: true,
+    at: async (page, t, lang) => {
+      const country = await sharedCountry(page);
+      return {
+        path: "/admin/reference",
+        title: lang === "en" ? country.name_en : country.name_ru,
+        opener: rowWith(page.locator("main"), country.code).getByRole("button", {
+          name: t("reference.edit"),
+          exact: true,
+        }),
+      };
+    },
+    change: typing("reference.consultationMinutes", "45"),
+  },
+  {
+    name: "a new specialist",
+    admin: true,
+    at: async (_page, t) => ({ path: "/admin", title: t("admin.newSpecialist") }),
+    opener: (page, t) => page.getByRole("button", { name: t("admin.addSpecialist"), exact: true }),
+    change: typing("admin.colName", "Окно"),
+  },
+  {
+    name: "a specialist's settings",
+    admin: true,
+    at: async (_page, t) => ({ path: "/admin", title: t("admin.settingsTitle", { email: EMAIL }) }),
+    opener: (page, t) =>
+      rowWith(page.locator("main"), EMAIL).getByRole("button", {
+        name: t("admin.settings"),
+        exact: true,
+      }),
+    change: typing("admin.colName", "Окно"),
+  },
+  {
+    name: "a new tariff",
+    admin: true,
+    at: async (_page, t) => ({ path: "/admin/subscriptions", title: t("subscription.newTariff") }),
+    opener: (page, t) =>
+      tariffsOf(page, t).getByRole("button", { name: t("subscription.addTariff"), exact: true }),
+    change: typing("subscription.tariffName", "Окно"),
+  },
+  {
+    name: "a tariff",
+    admin: true,
+    at: async (page, t) => {
+      const tariff = await demoTariff(page);
+      return {
+        path: "/admin/subscriptions",
+        title: t("subscription.editTariff", { name: tariff.name }),
+        opener: rowWith(tariffsOf(page, t), tariff.name).getByRole("button", {
+          name: t("subscription.edit"),
+          exact: true,
+        }),
+      };
+    },
+    change: typing("subscription.price", "99"),
+  },
 ];
+
+/** A row of a table that has a cell with exactly this text. */
+function rowWith(scope: Locator, cell: string): Locator {
+  return scope
+    .getByRole("row")
+    .filter({ has: scope.page().getByRole("cell", { name: cell, exact: true }) });
+}
+
+/** The card of the tariffs on «Подписки». */
+function tariffsOf(page: Page, t: T): Locator {
+  return page.locator("section.card").filter({
+    has: page.getByRole("heading", { name: t("subscription.tariffs"), exact: true }),
+  });
+}
+
+type SharedCountry = { id: string; code: string; name_ru: string; name_en: string };
+
+/** Spain of the shared reference (migration 0010): every stand has it. */
+async function sharedCountry(page: Page): Promise<SharedCountry> {
+  const answer = await page.request.get("/api/admin/reference/countries");
+  expect(answer.ok(), await answer.text()).toBe(true);
+  const country = ((await answer.json()) as SharedCountry[]).find((c) => c.code === "ES");
+  expect(country, "the reference has Spain").toBeTruthy();
+  return country!;
+}
+
+/** The demo's basic tariff (seed-demo): a test that saves a tariff makes its own. */
+async function demoTariff(page: Page): Promise<{ id: string; name: string }> {
+  const answer = await page.request.get("/api/admin/tariffs");
+  expect(answer.ok(), await answer.text()).toBe(true);
+  const tariffs = (await answer.json()) as { id: string; name: string }[];
+  const tariff = tariffs.find((x) => x.name === "Базовый");
+  expect(tariff, "the demo has its tariff «Базовый»").toBeTruthy();
+  return tariff!;
+}
 
 type Box = { x: number; y: number; width: number; height: number };
 
@@ -379,10 +489,10 @@ function expectNear(actual: Box, expected: Box, what: string): void {
 
 // --- The page --------------------------------------------------------------------------
 
-async function logIn(page: Page): Promise<void> {
+async function logIn(page: Page, email = EMAIL): Promise<void> {
   expect(PASSWORD, "DEMO_PASSWORD: the demo accounts' password").not.toBe("");
   const login = await page.request.post("/api/auth/login", {
-    data: { email: EMAIL, password: PASSWORD },
+    data: { email, password: PASSWORD },
   });
   expect(login.ok(), await login.text()).toBe(true);
 }
@@ -1356,14 +1466,16 @@ for (const [lang, name, device] of [
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
       await page.addInitScript(recordAnimations);
-      await logIn(page);
     });
 
     for (const form of OTHER_FORMS) {
       test(`${form.name}: a window from its own button, closed like one`, async ({ page }) => {
-        const { path, title } = await form.at(page, t, lang);
+        await logIn(page, form.admin ? ADMIN_EMAIL : EMAIL);
+        const place = await form.at(page, t, lang);
+        const { path, title } = place;
         await page.goto(path, { waitUntil: "networkidle" });
-        const opener = form.opener(page, t);
+        const opener = place.opener ?? form.opener?.(page, t);
+        if (!opener) throw new Error(`${form.name}: no button gives the form`);
         await opener.scrollIntoViewIfNeeded();
         const button = (await opener.boundingBox())!;
         const viewport = page.viewportSize()!;
@@ -1932,3 +2044,198 @@ for (const lang of ["ru", "en"] as Lang[]) {
     });
   });
 }
+
+// --- The admin's forms, saved (backlog 2.21.5) ------------------------------------------
+//
+// How each of them opens and closes is checked with the other forms above. Here: saving
+// keeps the window until the answer comes, then it closes by itself and gives the focus
+// back to its button; a new specialist's temporary password is on the page once it has
+// gone. An account and the shared reference are never changed by a test: the test answers
+// for the server.
+
+type AdminSave = {
+  name: string;
+  /** The writes the test answers for. */
+  route: string;
+  /** What the server would say. */
+  answer: (body: Record<string, unknown>) => object;
+  /** Opens the form's page; gives its button and the window's name. */
+  go: (page: Page, t: T, lang: Lang) => Promise<{ opener: Locator; title: string }>;
+  /** Readies the form to be saved. */
+  fill: (dialog: Locator, t: T) => Promise<void>;
+  /** What the page shows once the window has gone. */
+  shown?: (page: Page) => Locator;
+};
+
+const ONCE = "e2e-once-password";
+
+const fillIn = async (dialog: Locator, t: T, fields: Record<string, string>) => {
+  for (const [label, value] of Object.entries(fields)) {
+    await dialog.getByLabel(t(label), { exact: true }).fill(value);
+  }
+};
+
+const ADMIN_SAVES: AdminSave[] = [
+  {
+    name: "a new country",
+    route: "**/api/admin/reference/countries",
+    answer: (body) => ({ id: "e2e", ...body }),
+    go: async (page, t) => {
+      await page.goto("/admin/reference");
+      return {
+        opener: page.getByRole("button", { name: t("reference.addCountry"), exact: true }),
+        title: t("reference.newCountry"),
+      };
+    },
+    fill: (dialog, t) =>
+      fillIn(dialog, t, {
+        "reference.colCode": "QQ",
+        "reference.nameRu": "Окно",
+        "reference.nameEn": "Window",
+      }),
+  },
+  {
+    name: "a country",
+    route: "**/api/admin/reference/countries/*",
+    answer: (body) => body,
+    go: async (page, t, lang) => {
+      const country = await sharedCountry(page);
+      await page.goto("/admin/reference");
+      return {
+        opener: rowWith(page.locator("main"), country.code).getByRole("button", {
+          name: t("reference.edit"),
+          exact: true,
+        }),
+        title: lang === "en" ? country.name_en : country.name_ru,
+      };
+    },
+    fill: (dialog, t) => fillIn(dialog, t, { "reference.consultationMinutes": "45" }),
+  },
+  {
+    name: "a new specialist",
+    route: "**/api/admin/specialists",
+    answer: (body) => ({ specialist: { email: body.email }, temporary_password: ONCE }),
+    go: async (page, t) => {
+      await page.goto("/admin");
+      return {
+        opener: page.getByRole("button", { name: t("admin.addSpecialist"), exact: true }),
+        title: t("admin.newSpecialist"),
+      };
+    },
+    fill: (dialog, t) =>
+      fillIn(dialog, t, { "admin.colName": "Окно", "auth.email": "window@e2e.visacrm.test" }),
+    // The temporary password: on the page once the window has closed.
+    shown: (page) => page.getByText(ONCE, { exact: true }),
+  },
+  {
+    name: "a specialist's settings",
+    route: "**/api/admin/specialists/*",
+    answer: (body) => body,
+    go: async (page, t) => {
+      await page.goto("/admin");
+      return {
+        opener: rowWith(page.locator("main"), EMAIL).getByRole("button", {
+          name: t("admin.settings"),
+          exact: true,
+        }),
+        title: t("admin.settingsTitle", { email: EMAIL }),
+      };
+    },
+    fill: (dialog, t) => fillIn(dialog, t, { "admin.colName": "Окно" }),
+  },
+];
+
+for (const lang of ["ru", "en"] as Lang[]) {
+  const t = texts(lang);
+
+  test.describe(`the admin's forms saved in ${lang}`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+      await logIn(page, ADMIN_EMAIL);
+    });
+
+    for (const [size, device] of [
+      ["1280px with a mouse", DESKTOP],
+      ["390px with a finger", PHONE],
+    ] as const) {
+      test.describe(size, () => {
+        test.use(device);
+
+        for (const form of ADMIN_SAVES) {
+          test(`${form.name}: waits for the answer, then goes back to its button`, async ({
+            page,
+          }) => {
+            let letGo: () => void = () => {};
+            const held = new Promise<void>((resolve) => (letGo = resolve));
+            const sent: string[] = [];
+            await page.route(form.route, async (route) => {
+              const request = route.request();
+              if (request.method() === "GET") return route.fallback();
+              sent.push(request.method());
+              await held;
+              await route.fulfill({
+                status: request.method() === "POST" ? 201 : 200,
+                json: form.answer(request.postDataJSON() as Record<string, unknown>),
+              });
+            });
+            const { opener, title } = await form.go(page, t, lang);
+            const dialog = page.getByRole("dialog", { name: title, exact: true });
+            await opener.click();
+            await standsStill(page);
+            await form.fill(dialog, t);
+            await dialog.locator("button[type=submit]").click();
+
+            // Saving: nothing closes it.
+            await expect(cross(dialog, t)).toBeDisabled();
+            await page.keyboard.press("Escape");
+            await expect(question(page, t)).toHaveCount(0);
+            await expect(dialog).toBeVisible();
+            if (form.shown) await expect(form.shown(page)).toHaveCount(0);
+
+            letGo();
+            await expect(dialog).toHaveCount(0);
+            await expect(question(page, t)).toHaveCount(0);
+            await expect(opener).toBeFocused();
+            expect(sent, "saved once").toHaveLength(1);
+            if (form.shown) await expect(form.shown(page)).toBeVisible();
+          });
+        }
+      });
+    }
+  });
+}
+
+test.describe("the admin's window left before the server answered", () => {
+  test.use(DESKTOP);
+  const t = texts("ru");
+
+  // It is shown once and cannot be read again.
+  test("the new specialist's password still comes", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
+    await logIn(page, ADMIN_EMAIL);
+    let letGo: () => void = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    await page.route("**/api/admin/specialists", async (route) => {
+      if (route.request().method() === "GET") return route.fallback();
+      await held;
+      const { email } = route.request().postDataJSON() as { email: string };
+      await route.fulfill({
+        status: 201,
+        json: { specialist: { email }, temporary_password: "e2e-late-password" },
+      });
+    });
+    await page.goto("/admin");
+    await page.getByRole("button", { name: t("admin.addSpecialist"), exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: t("admin.newSpecialist"), exact: true });
+    await standsStill(page);
+    await fillIn(dialog, t, { "admin.colName": "Окно", "auth.email": "late@e2e.visacrm.test" });
+    await dialog.locator("button[type=submit]").click();
+    await expect(dialog.getByRole("status")).toHaveText(t("formDialog.slow"), { timeout: 15_000 });
+    await cross(dialog, t).click();
+    await page.getByRole("button", { name: t("formDialog.leave"), exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    letGo();
+    await expect(page.getByText("e2e-late-password", { exact: true })).toBeVisible();
+  });
+});

@@ -343,23 +343,33 @@ for (const lang of ["ru", "en"] as const) {
       }
     });
 
-    test("a new specialist (the admin): no label is cut", async ({ page }) => {
-      expect(PASSWORD, "DEMO_PASSWORD: the demo accounts' password").not.toBe("");
-      const login = await page.request.post("/api/auth/login", {
-        data: { email: ADMIN_EMAIL, password: PASSWORD },
+    // The admin's forms open in a window (backlog 2.21.5): the labels are measured in it.
+    for (const [form, button, scope] of [
+      ["a new specialist", "admin.addSpecialist", (page: Page) => page.locator(".page-header")],
+      [
+        "a specialist's settings",
+        "admin.settings",
+        (page: Page) => page.getByRole("row").filter({ hasText: EMAIL }),
+      ],
+    ] as const) {
+      test(`${form} (the admin): no label is cut`, async ({ page }) => {
+        expect(PASSWORD, "DEMO_PASSWORD: the demo accounts' password").not.toBe("");
+        const login = await page.request.post("/api/auth/login", {
+          data: { email: ADMIN_EMAIL, password: PASSWORD },
+        });
+        expect(login.ok(), await login.text()).toBe(true);
+        await page.setViewportSize({ width: WIDTHS[0], height: 1000 });
+        await page.goto("/admin");
+        const name = LOCALES[lang][button];
+        await openForm(scope(page).getByRole("button", { name, exact: true }));
+        const dialog = page.locator("dialog.form-dialog");
+        await expect(dialog.locator(".field-box > label").first()).toBeVisible();
+        for (const width of WIDTHS) {
+          await page.setViewportSize({ width, height: 1000 });
+          expect.soft(await cutLabels(page), `labels cut at ${width}px`).toEqual([]);
+        }
       });
-      expect(login.ok(), await login.text()).toBe(true);
-      await page.setViewportSize({ width: WIDTHS[0], height: 1000 });
-      await page.goto("/admin");
-      await page
-        .getByRole("button", { name: LOCALES[lang]["admin.addSpecialist"], exact: true })
-        .click();
-      await expect(page.locator(".field-box > label").first()).toBeVisible();
-      for (const width of WIDTHS) {
-        await page.setViewportSize({ width, height: 1000 });
-        expect.soft(await cutLabels(page), `labels cut at ${width}px`).toEqual([]);
-      }
-    });
+    }
   });
 }
 
