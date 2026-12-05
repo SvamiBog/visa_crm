@@ -331,6 +331,7 @@ function TwoFactor() {
       {on && turningOff && (
         <form
           ref={errors.form}
+          className="form-card"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             disable.mutate();
@@ -432,6 +433,7 @@ function EraseData() {
       {twoFactorOn && asking && (
         <form
           ref={errors.form}
+          className="form-card"
           onSubmit={(e: FormEvent) => {
             e.preventDefault();
             erase.mutate();

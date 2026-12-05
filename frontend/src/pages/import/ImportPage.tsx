@@ -433,6 +433,7 @@ function ExportData({ ready }: { ready: boolean }) {
       <p className="muted small">{t("import.exportHint")}</p>
       <form
         ref={errors.form}
+        className="form-card"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           exporting.mutate();
