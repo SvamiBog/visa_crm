@@ -30,7 +30,7 @@ The `/ecc-plan` procedure, inline. Add two sections to its output:
 
 - **Области и проверки**: which review gates the change will need (`node .claude/hooks/review-gate.cjs` → GATES: code, db, design, copy, security) and which advisory reviewers (below).
 - **Макет**: needed when the item adds a screen, a block or a form, or visibly re-lays one; not needed for a fix that keeps the look.
-- **Уровень**: обычный / сложный / самый сложный (`docs/process.md` → «Модель и уровень размышления»), and which parts are hard. For a hard part, its subagent runs with `model: "fable"` and `effort: "xhigh"` (`"max"` for the hardest); if the whole item is hard and this session is not on Fable 5.2, ask the person to pick it in the model menu (a session cannot raise itself).
+- **Уровень**: обычный / сложный / самый сложный (`docs/process.md` → «Модель и уровень размышления»), and which parts are hard. For a hard part, its subagent runs with `model: "opus"` and `effort: "xhigh"` (`"max"` for the hardest). Never use Fable (`model: "fable"`, or a session on Fable 5.2) except `legal-advisor`, unless the owner said yes in this chat to that very run.
 - **Юрист**: any legal question the item raises (data, consent, notice, contract, signature, sending data to a third party) goes to the agent `legal-advisor` now, before code; its answer and what must stay off in production go into the plan.
 
 WAIT for the person's yes. A yes given ahead of time counts only in the person's own words in this session, or quoted from them in the brief.
@@ -62,7 +62,7 @@ node .claude/hooks/review-gate.cjs status     # which gates the working tree nee
    - `design-qa` — every change to `frontend/src/**/*.tsx` or `*.css` (gate `design`); give it the stand URL if one runs and the approved mockup;
    - `ecc-code-reviewer` — always when code changed (gate `code`);
    - `ecc-database-reviewer` — models or migrations, if not done in step 4 or stale since (gate `db`);
-   - `ecc-security-reviewer` — login, sessions, access, vault, files, uploads, the portal (gate `security`); with `model: "fable"` and `effort: "xhigh"` when the plan's level is сложный or above;
+   - `ecc-security-reviewer` — login, sessions, access, vault, files, uploads, the portal (gate `security`); with `model: "opus"` and `effort: "xhigh"` when the plan's level is сложный or above;
    - `legal-advisor` — the notices clients read and the consent they give (gate `legal`), and any flow that sends client data somewhere new.
 3. **Advisory, for a Medium or Large plan**: `ecc-fastapi-reviewer` and `ecc-python-reviewer` (backend), `ecc-react-reviewer` and `ecc-typescript-reviewer` (frontend); `specialist-simulator` when the item changes how the specialist runs clients (a flow, money, reminders). They record no gate; their CRITICAL and HIGH findings are fixed like the others.
 
