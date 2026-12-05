@@ -3566,8 +3566,17 @@ html:has(.form-footer) {
     padding: 0 16px 4px;
   }
 
+  /* A row's buttons stand in one line and a short value keeps to one line (backlog 2.22):
+     the table scrolls sideways anyway, and buttons wrapped in the narrow last column made a
+     row two to four times higher. A tablet and a desktop keep the wrapping: there a table
+     in one line would grow wider than its card. */
   .tbl .actions {
+    flex-wrap: nowrap;
     justify-content: flex-start;
+  }
+
+  .tbl .nowrap-phone {
+    white-space: nowrap;
   }
 }
 

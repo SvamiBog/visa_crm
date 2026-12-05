@@ -177,7 +177,7 @@ function CountriesTab() {
                     <td>{c.name_ru}</td>
                     <td>{c.name_en}</td>
                     <td className="muted">{c.consultation_minutes ?? "—"}</td>
-                    <td className="muted">
+                    <td className="muted nowrap-phone">
                       {c.passport_max_age_years !== null || c.passport_valid_after_months !== null
                         ? t("reference.passportRuleValue", {
                             years: c.passport_max_age_years ?? "—",

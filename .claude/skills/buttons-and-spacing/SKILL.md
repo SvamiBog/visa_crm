@@ -40,6 +40,7 @@ Multiples of 4px (decisions «Отделка интерфейса»): 10px only 
 | 20 | between cards and sections of a page (`.page`, `.column`, `.card-grid`), a card's padding |
 
 - **A row of buttons is a container with a gap:** `.actions`, `.form-actions`, `.card-head-actions`, `.head-actions` — flex, `gap: 8px`, `flex-wrap: wrap`, so on a phone they wrap instead of running off the screen. Never put buttons side by side in an element without a gap, and never space buttons with margins.
+  - The one exception is a table row on a phone (under 720px, decisions «Кнопки в строке таблицы на телефоне», backlog 2.22): `.tbl .actions` does not wrap there. The table already scrolls sideways (`.table-wrap`), and a column of three or four buttons made the row two to four times higher. A short value of a column keeps to one line on a phone too (`nowrap-phone` on its cell: «Паспорт» of a country, a specialist's name and last sign-in), so the rows are one height. On a tablet and a desktop the buttons still wrap: in one line the tables of specialists, employees and countries would grow wider than their card. `.actions-row` keeps a pair of buttons in one line at every width («Направления», «Справочники»). `frontend/e2e/table-rows.spec.ts` checks the rows.
 - **One source of space between parts:** inside a flex or grid column the `gap` is the space; its children (`p`, `.card-head`, lists) get `margin: 0`, or the space doubles. A part that can be empty (a list with no items yet) is hidden with `:empty` so it adds no gap.
 - **One edge inside a card:** headings, labels, lines of text, a link on its own line and the first column of a table start at the card's padding. A `link-button` alone on its line has `padding-inline: 0` (`.card > .link-button`); a table inside a card has no outer cell padding (`.money-table`).
 - On a phone (under 720px) the page is one column and the tab bar covers the bottom: the last block needs the page's bottom padding (`.content`), not its own.
@@ -61,7 +62,7 @@ The whole page, its header and each card on its own, at 390px and 1280px in all 
 
 ### 3. Checklist for each screenshot
 
-- [ ] Every row of buttons has a gap; nothing touches or overlaps; a row wraps cleanly at 390px.
+- [ ] Every row of buttons has a gap; nothing touches or overlaps; a row wraps cleanly at 390px, except a table row, whose buttons stand in one line and are reached by scrolling the table.
 - [ ] Each button reads as a button in every theme: its own fill, not the card's or the page's.
 - [ ] Kinds are right: one main button per screen or form, dangerous ones red before a touch, small in-row actions as links.
 - [ ] Spaces are from the scale and not doubled (a heading with a large hole under it is usually a margin plus a gap).
