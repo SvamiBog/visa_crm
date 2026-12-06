@@ -1,0 +1,1252 @@
+<!doctype html>
+<!-- Mockup of backlog 1.28 «Страница импорта и промт для ИИ под JSON», with the «Выгрузка данных»
+     block of 1.29 and the page after 1.30. Static HTML on the app's own stylesheet; every
+     client, list value, file name and figure here is made up for the mockup. The page is
+     frontend/src/pages/import/ImportPage.tsx (Prepare, the file step, ExportData). -->
+<html lang="ru" data-ui-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: импорт, подготовка файла JSON (1.28, 1.29, 1.30)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* NEW: goes to styles.css — «Что переносить» (backlog 1.28): two cards of `.booking-options`
+   (the choice of how a direction is booked, CountriesPage.tsx), the note 8px under them, and
+   the block keeps the step's 16px from the buttons, as `.import-note` does. */
+.import-volume {
+  margin: 0 0 16px;
+}
+
+.import-volume > p {
+  margin: 8px 0 0;
+}
+
+/* NEW: goes to styles.css — «Показать промт» and «Показать описание полей» in a row of their
+   own under the buttons, starting at the card's edge (as `.card > .link-button`), right above
+   what they open; 24px apart, so two text links do not read as one. */
+.import-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 8px;
+}
+
+.import-toggles > .link-button {
+  padding-inline: 0;
+}
+
+/* NEW: goes to styles.css — the line over the prompt when the browser did not let the page
+   copy it: the prompt's own 16px top margin stays above the text area. */
+.import-copy-note {
+  margin: 16px 0 0;
+}
+
+.import-copy-note + .import-prompt {
+  margin-top: 8px;
+}
+
+/* NEW: goes to styles.css — «Описание полей» (backlog 1.28): opened under the step's buttons
+   like the prompt. Its parts are 12px apart, a sub-heading has 24px above it; the field names,
+   codes and examples are in the code font, as in the prompt. */
+.import-format {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-border);
+}
+
+.import-format > * {
+  margin: 0;
+}
+
+.import-format > .h3 {
+  margin-top: 12px;
+}
+
+/* Each part of the description opens on its own heading (a closed part is one line), so a
+   phone shows a short list of sections instead of a hundred rows. */
+.import-format-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.import-format-part > .h3 {
+  margin: 0;
+}
+
+/* «дополнительно» goes with the section's name, inside its button; on a phone it wraps under
+   the name and starts where the name does. */
+
+.import-format-part > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.import-format-part > div > * {
+  margin: 0;
+}
+
+.import-format .tbl {
+  max-width: 960px;
+}
+
+.import-format .tbl td {
+  vertical-align: top;
+}
+
+.import-format .tbl td:first-child {
+  width: 32%;
+}
+
+.import-format td .chip {
+  margin-left: 4px;
+}
+
+.import-key {
+  font-family: var(--font-code);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone each row is a block: the name, what it is, then how to write it with its label
+   (the same move as `.template-codes`). */
+@media (max-width: 640px) {
+  .import-format thead {
+    display: none;
+  }
+
+  .import-format tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .import-format .tbl td,
+  .import-format .tbl td:first-child {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .import-format td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--c-muted);
+  }
+}
+</style>
+<style>
+/* MOCKUP ONLY, not for styles.css: state captions and the wording table. */
+html {
+  /* The mockup has no .shell; `.content` reads the tab bar's height from it. */
+  --tabbar-h: 0px;
+}
+
+.mock-state {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--c-border-strong);
+}
+
+.mock-state > .mock-caption {
+  margin: 0;
+  color: var(--c-muted);
+}
+
+.mock-state > p.muted {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.mock-table {
+  min-width: 1040px;
+}
+
+.mock-table td {
+  vertical-align: top;
+}
+
+.mock-table td:first-child {
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+<main class="content">
+<div class="page">
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="О макете">
+  <h2 class="h2 mock-caption">Макет 1.28: «Импорт таблиц» по пути JSON (флаг IMPORT_JSON включён), выгрузка 1.29 и вид после 1.30</h2>
+  <p class="muted">Первый шаг теперь «Подготовьте файл». Визовик выбирает, что переносить: «Только основное» или «Всё». От выбора зависят пример, промт и описание полей, а CRM загружает любой раздел, который есть в файле. Главная кнопка шага — «Скопировать промт»: в промте уже есть списки кабинета, листа «Справочник» больше нет. Рядом «Скачать пример», а под кнопками две ссылки, которые раскрывают текст на месте: «Показать промт» (поле только для чтения, как сейчас) и «Показать описание полей». В описании сразу видны общие правила и таблица разделов, а поля каждого раздела, правила значений и списки кабинета открываются своими заголовками; на телефоне каждая строка таблицы — блок. Шаблона Excel и старого промта на этом пути нет. Второй шаг принимает JSON и XLSX до 1.30. Пробные карточки, проверка, карточки из файла и история не меняются.</p>
+  <p class="muted">Выгрузка (1.29): сначала формат — JSON или Excel, дальше как сейчас: «С паролями из сейфа» с предупреждением, текущий пароль, код из приложения для паролей при включённой 2FA, кнопка. После 1.30 Excel подписан «только для просмотра», а файл Excel на втором шаге отклоняется своим текстом.</p>
+  <p class="muted">Текст промта в макете — сокращённый пример: настоящий пишется в задаче (core/prompts, docs/import-prompt.md). Строки описания полей берутся из data_format.py (имена и отметка «дополнительно») и совпадают с data-format.md → «Версия 2».</p>
+  <p class="muted">Новые строки — таблица в конце макета.</p>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 1">
+  <h2 class="h2 mock-caption">Состояние 1: начало (1.28): выбрано «Только основное», ничего не раскрыто</h2>
+  <p class="muted">Ниже на странице «Выгрузка данных» — до 1.29 без изменений (её вид после 1.29 — состояния 7 и 8). Шаги 3 и 4 (пробные карточки, проверка) появляются после выбора файла и не меняются.</p>
+  <header class="page-header">
+    <div>
+      <h1>Импорт таблиц</h1>
+      <div class="muted">Любой ИИ переведёт ваши таблицы в формат VisaCRM по готовому промту. Сначала вы увидите карточки клиентов из файла, а в картотеку они попадут только после вашего подтверждения</div><!-- key: import.subtitle (есть, без изменений) -->
+    </div>
+  </header>
+  <section class="card import-step">
+    <h2 class="h2">1. Подготовьте файл</h2><!-- key: import.stepPrepareJson -->
+    <ol class="import-how">
+      <li>Выберите, что переносить, и скопируйте промт. В нём уже есть ваши списки: страны и города, каналы, партнёры, цели, регистраторы и системы сейфа.</li><!-- key: import.prepareJsonPrompt -->
+      <li>Откройте ИИ, который принимает файлы и выполняет код (например, ChatGPT или Claude), и вставьте промт.</li><!-- key: import.preparePrompt (есть) -->
+      <li>Приложите свои таблицы и пример. ИИ спросит, как работать, разберёт таблицы, задаст вопросы и соберёт файл JSON.</li><!-- key: import.prepareJsonFiles -->
+    </ol>
+    <p class="muted small import-note">Можно обойтись без ИИ и собрать файл своим скриптом по примеру и описанию полей.</p><!-- key: import.prepareJsonOwn -->
+    <div class="alert alert-warn import-note" role="note">Если ИИ получает таблицы целиком, данные клиентов попадают к компании, которая его делает, и часто уходят за пределы Беларуси и ЕС. Если клиенты на это не соглашались, выберите режим, в котором ИИ видит только заголовки и пишет скрипт для Google Таблиц.</div><!-- key: import.privacy (есть, без изменений) -->
+    <div class="import-volume">
+      <fieldset class="booking-options">
+        <legend>Что переносить</legend><!-- key: import.volume -->
+        <label class="booking-option">
+          <input type="radio" name="volume-s1" value="main" checked>
+          <span>
+            <span class="booking-option-title">Только основное</span><!-- key: import.volume.main -->
+            <span class="muted small">Клиенты с заметками и консультациями, кейсы и платежи. Остальное можно внести вручную.</span><!-- key: import.volume.mainHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="volume-s1" value="all">
+          <span>
+            <span class="booking-option-title">Всё</span><!-- key: import.volume.all -->
+            <span class="muted small">Основное и ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.</span><!-- key: import.volume.allHint -->
+          </span>
+        </label>
+      </fieldset>
+      <p class="muted small">Выбор меняет только пример, промт и описание полей. Загрузится всё, что есть в файле.</p><!-- key: import.volumeNote -->
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-p">Скопировать промт</button><!-- key: import.copyPrompt (есть) -->
+      <button type="button" class="btn">Скачать пример</button><!-- key: import.downloadExample; file: import.exampleFile / import.exampleFileAll -->
+    </div>
+    <div class="import-toggles">
+      <button type="button" class="link-button" aria-expanded="false">Показать промт</button><!-- key: import.showPrompt / import.hidePrompt (есть) -->
+      <button type="button" class="link-button" aria-expanded="false" aria-controls="s1-fields">Показать описание полей</button><!-- key: import.showFields -->
+    </div>
+    </section>
+  <section class="card import-step">
+    <h2 class="h2">2. Загрузите файл</h2><!-- key: import.stepFileJson -->
+    <div class="form-grid import-file">
+      <div class="field">
+        <div class="field-box field-file">
+          <label id="s1-file-label" for="s1-file">Файл VisaCRM</label><!-- key: import.file (есть) -->
+          <span class="field-file-name is-empty">Файл не выбран</span>
+          <button id="s1-file" type="button" class="field-file-pick">Выбрать</button>
+          <input type="file" accept=".json,application/json,.xlsx" hidden>
+        </div>
+        <div class="field-notes">
+          
+          <small class="muted small">JSON или XLSX до 10 МБ и 20 000 записей. Файл ждёт на сервере, пока вы не подтвердите загрузку или не отмените её, но не дольше суток. До подтверждения в картотеку ничего не попадает.</small><!-- key: import.fileHint (есть) с import.fileTypes -->
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="card">
+    <h2 class="h2">История загрузок</h2>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead><tr><th>Когда</th><th>Файл</th><th class="money-cell">Загружено</th><th class="money-cell">Пропущено</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="nowrap">04.12.2026, 18:20</td><td>VisaCRM-пример-основное.json</td><td class="money-cell">12 / 12</td><td class="money-cell">0</td><td><button type="button" class="link-button" aria-expanded="false">Отчёт</button></td></tr>
+          <tr><td class="nowrap">28.11.2026, 10:05</td><td>Подачи-2025-демо.xlsx</td><td class="money-cell">412 / 418</td><td class="money-cell">6</td><td><button type="button" class="link-button" aria-expanded="false">Отчёт</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 2">
+  <h2 class="h2 mock-caption">Состояние 2: «Скопировать промт» нажата, промт показан (только основное)</h2>
+  <p class="muted">Кнопка говорит «Промт скопирован», пока выбор не изменится. Промт в поле прокручивается, в его конце — списки кабинета.</p>
+  <section class="card import-step">
+    <h2 class="h2">1. Подготовьте файл</h2><!-- key: import.stepPrepareJson -->
+    <ol class="import-how">
+      <li>Выберите, что переносить, и скопируйте промт. В нём уже есть ваши списки: страны и города, каналы, партнёры, цели, регистраторы и системы сейфа.</li><!-- key: import.prepareJsonPrompt -->
+      <li>Откройте ИИ, который принимает файлы и выполняет код (например, ChatGPT или Claude), и вставьте промт.</li><!-- key: import.preparePrompt (есть) -->
+      <li>Приложите свои таблицы и пример. ИИ спросит, как работать, разберёт таблицы, задаст вопросы и соберёт файл JSON.</li><!-- key: import.prepareJsonFiles -->
+    </ol>
+    <p class="muted small import-note">Можно обойтись без ИИ и собрать файл своим скриптом по примеру и описанию полей.</p><!-- key: import.prepareJsonOwn -->
+    <div class="alert alert-warn import-note" role="note">Если ИИ получает таблицы целиком, данные клиентов попадают к компании, которая его делает, и часто уходят за пределы Беларуси и ЕС. Если клиенты на это не соглашались, выберите режим, в котором ИИ видит только заголовки и пишет скрипт для Google Таблиц.</div><!-- key: import.privacy (есть, без изменений) -->
+    <div class="import-volume">
+      <fieldset class="booking-options">
+        <legend>Что переносить</legend><!-- key: import.volume -->
+        <label class="booking-option">
+          <input type="radio" name="volume-s2" value="main" checked>
+          <span>
+            <span class="booking-option-title">Только основное</span><!-- key: import.volume.main -->
+            <span class="muted small">Клиенты с заметками и консультациями, кейсы и платежи. Остальное можно внести вручную.</span><!-- key: import.volume.mainHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="volume-s2" value="all">
+          <span>
+            <span class="booking-option-title">Всё</span><!-- key: import.volume.all -->
+            <span class="muted small">Основное и ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.</span><!-- key: import.volume.allHint -->
+          </span>
+        </label>
+      </fieldset>
+      <p class="muted small">Выбор меняет только пример, промт и описание полей. Загрузится всё, что есть в файле.</p><!-- key: import.volumeNote -->
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-p">Промт скопирован</button><!-- key: import.promptCopied (есть) -->
+      <button type="button" class="btn">Скачать пример</button><!-- key: import.downloadExample; file: import.exampleFile / import.exampleFileAll -->
+    </div>
+    <div class="import-toggles">
+      <button type="button" class="link-button" aria-expanded="true">Скрыть промт</button><!-- key: import.showPrompt / import.hidePrompt (есть) -->
+      <button type="button" class="link-button" aria-expanded="false" aria-controls="s2-fields">Показать описание полей</button><!-- key: import.showFields -->
+    </div>
+    <textarea class="import-prompt" aria-label="Промт для ИИ" readonly rows="14">Ты помогаешь визовику — специалисту, который ведёт клиентов на визы «под ключ», — перенести рабочие таблицы в CRM «VisaCRM». Твоя задача — перевести мои таблицы в один файл JSON строго по формату, описанному в конце. CRM загружает только этот формат и ничего не угадывает. Поэтому весь разбор моих таблиц — на тебе, а всё, в чём ты не уверен, ты спрашиваешь у меня. Отвечай по-русски.
+
+ЧТО ПЕРЕНОСИМ
+Только основное: клиентов, заметки к ним, консультации, кейсы и платежи по кейсам. Расходы, талоны, очереди, заявки с окном, брони и пароли не переноси: их я внесу в CRM вручную. Если они есть в таблицах, скажи в отчёте, на каких листах.
+
+ГЛАВНЫЕ ПРАВИЛА
+1. Ничего не придумывай. Нет значения в таблице — не пиши поле.
+2. Ничего не теряй молча. Каждая строка моих таблиц должна стать записью файла или попасть в отчёт с причиной.
+3. Работай кодом: читай таблицы и собирай файл программой (Python: openpyxl или pandas, json). Вручную не переноси больше 30 строк.
+4. Не пересказывай мои данные в чате. Называй лист, номер строки и заголовок колонки, а не ФИО, телефоны и суммы.
+5. Колонку, которой нет места в формате, оставь в записи под её названием: CRM назовёт её в отчёте, и я внесу это вручную.
+6. Сначала разбор и мои ответы, потом перевод.
+
+ШАГ 1. КАК РАБОТАЕМ
+Спроси меня, какой режим выбрать:
+- Режим 1 — «файл делает ИИ». Я присылаю таблицы целиком (XLSX) и пример файла VisaCRM, ты собираешь файл JSON.
+- Режим 2 — «данные остаются у меня». Я присылаю пример и по каждому листу заголовки и 3–5 строк с вымышленными данными. Ты пишешь скрипт Google Apps Script, я запускаю его в своей таблице, и он кладёт файл JSON на мой Google Диск.
+
+…
+
+МОИ СПИСКИ В VISACRM
+Пиши значения так же, как здесь.
+Страны и города подачи: Польша: Минск, Гродно, Брест; Латвия: Минск; Литва: Минск; Франция: Минск; Италия: Минск; Испания: Минск
+Каналы прихода: Инстаграм, Сарафан, Сайт, Телеграм-канал
+Партнёры: Турагентство «Пример», Ольга Демо
+Цели: Туризм, Гостевая, Деловая, Учёба
+Регистраторы: Регистратор Демо, Регистратор Тест
+</textarea><!-- aria-label: import.promptLabel (есть) -->
+    </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 3">
+  <h2 class="h2 mock-caption">Состояние 3: описание полей открыто (только основное)</h2>
+  <p class="muted">Открыто описание, в нём открыты «Клиенты» и «Ваши списки». Каждая часть открывается своим заголовком, «Разделы» видны сразу. Только основные разделы, у кейса нет полей талона, в списках нет систем сейфа.</p>
+  <section class="card import-step">
+    <h2 class="h2">1. Подготовьте файл</h2><!-- key: import.stepPrepareJson -->
+    <ol class="import-how">
+      <li>Выберите, что переносить, и скопируйте промт. В нём уже есть ваши списки: страны и города, каналы, партнёры, цели, регистраторы и системы сейфа.</li><!-- key: import.prepareJsonPrompt -->
+      <li>Откройте ИИ, который принимает файлы и выполняет код (например, ChatGPT или Claude), и вставьте промт.</li><!-- key: import.preparePrompt (есть) -->
+      <li>Приложите свои таблицы и пример. ИИ спросит, как работать, разберёт таблицы, задаст вопросы и соберёт файл JSON.</li><!-- key: import.prepareJsonFiles -->
+    </ol>
+    <p class="muted small import-note">Можно обойтись без ИИ и собрать файл своим скриптом по примеру и описанию полей.</p><!-- key: import.prepareJsonOwn -->
+    <div class="alert alert-warn import-note" role="note">Если ИИ получает таблицы целиком, данные клиентов попадают к компании, которая его делает, и часто уходят за пределы Беларуси и ЕС. Если клиенты на это не соглашались, выберите режим, в котором ИИ видит только заголовки и пишет скрипт для Google Таблиц.</div><!-- key: import.privacy (есть, без изменений) -->
+    <div class="import-volume">
+      <fieldset class="booking-options">
+        <legend>Что переносить</legend><!-- key: import.volume -->
+        <label class="booking-option">
+          <input type="radio" name="volume-s3" value="main" checked>
+          <span>
+            <span class="booking-option-title">Только основное</span><!-- key: import.volume.main -->
+            <span class="muted small">Клиенты с заметками и консультациями, кейсы и платежи. Остальное можно внести вручную.</span><!-- key: import.volume.mainHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="volume-s3" value="all">
+          <span>
+            <span class="booking-option-title">Всё</span><!-- key: import.volume.all -->
+            <span class="muted small">Основное и ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.</span><!-- key: import.volume.allHint -->
+          </span>
+        </label>
+      </fieldset>
+      <p class="muted small">Выбор меняет только пример, промт и описание полей. Загрузится всё, что есть в файле.</p><!-- key: import.volumeNote -->
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-p">Скопировать промт</button><!-- key: import.copyPrompt (есть) -->
+      <button type="button" class="btn">Скачать пример</button><!-- key: import.downloadExample; file: import.exampleFile / import.exampleFileAll -->
+    </div>
+    <div class="import-toggles">
+      <button type="button" class="link-button" aria-expanded="false">Показать промт</button><!-- key: import.showPrompt / import.hidePrompt (есть) -->
+      <button type="button" class="link-button" aria-expanded="true" aria-controls="s3-fields">Скрыть описание полей</button><!-- key: import.hideFields -->
+    </div>
+    <div class="import-format" id="s3-fields">
+<!-- The rows come from backend/app/core/data_format.py (names, «основное / дополнительное», the RU and EN wording of each field), as data-format.md → «Версия 2» shows them. Section headings reuse import.count.* (Клиенты, Заметки, …); «Как писать значения» is import.fields.values, «Ваши списки» import.fields.lists. -->
+<p>Один файл JSON в кодировке UTF-8, до 10 МБ и 20 000 записей. В начале файла <span class="import-key">"format": "visacrm"</span> и <span class="import-key">"version": 2</span>.</p><!-- key: import.fields.file -->
+<p>Обязательно только имя или фамилия клиента. У других записей обязательные поля отмечены *: без них запись не загрузится.</p><!-- key: import.fields.required -->
+<p>Если значения нет, не пишите поле или напишите <span class="import-key">null</span>. Поле, которого здесь нет, CRM не загрузит и назовёт в отчёте, чтобы вы внесли его вручную.</p><!-- key: import.fields.missing -->
+<h3 class="h3">Разделы</h3><!-- key: import.fields.sections -->
+<table class="tbl">
+<thead><tr><th>Раздел</th><th>Что это</th><th>Где лежит</th></tr></thead><!-- keys: import.fields.colSection, import.fields.colWhat, import.fields.colWhere; import.fields.where.* -->
+<tbody>
+<tr><td><span class="import-key">clients</span></td><td>клиенты</td><td data-label="Где лежит">в начале файла</td></tr>
+<tr><td><span class="import-key">notes</span></td><td>заметки к карточке</td><td data-label="Где лежит">в клиенте</td></tr>
+<tr><td><span class="import-key">consultations</span></td><td>консультации</td><td data-label="Где лежит">в клиенте</td></tr>
+<tr><td><span class="import-key">cases</span></td><td>кейсы: одна виза одного заявителя</td><td data-label="Где лежит">в клиенте</td></tr>
+<tr><td><span class="import-key">payments</span></td><td>оплаты клиента</td><td data-label="Где лежит">в кейсе</td></tr>
+</tbody>
+</table>
+<div class="import-format-parts">
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s3-fields-values"><span>Как писать значения</span></button></h3>
+<div id="s3-fields-values" hidden>
+<table class="tbl">
+<thead><tr><th>Вид</th><th>Как писать</th><th>Пример</th></tr></thead><!-- keys: import.fields.colKind, import.fields.colHow, import.fields.colExample; import.fields.value.* -->
+<tbody>
+<tr><td>Текст</td><td>строка; целое число тоже читается</td><td data-label="Пример"><span class="import-key">&quot;Минск&quot;, 1024</span></td></tr>
+<tr><td>Дата</td><td>ГГГГ-ММ-ДД</td><td data-label="Пример"><span class="import-key">&quot;2026-03-10&quot;</span></td></tr>
+<tr><td>Сумма, курс, процент</td><td>строка или число; дробь через точку, без пробелов и валюты</td><td data-label="Пример"><span class="import-key">&quot;800.00&quot;, 800</span></td></tr>
+<tr><td>Число</td><td>целое</td><td data-label="Пример"><span class="import-key">2</span></td></tr>
+<tr><td>Да / нет</td><td>true или false без кавычек</td><td data-label="Пример"><span class="import-key">true</span></td></tr>
+<tr><td>Валюта</td><td>BYN, EUR, USD или PLN; не указана — ваша валюта учёта</td><td data-label="Пример"><span class="import-key">&quot;EUR&quot;</span></td></tr>
+<tr><td>Телефон</td><td>международный, без пробелов</td><td data-label="Пример"><span class="import-key">&quot;+375290000001&quot;</span></td></tr>
+<tr><td>Telegram</td><td>ник, с @ или без</td><td data-label="Пример"><span class="import-key">&quot;@demo_client&quot;</span></td></tr>
+<tr><td>Код</td><td>один из кодов, перечисленных у поля</td><td data-label="Пример"><span class="import-key">&quot;visa&quot;</span></td></tr>
+<tr><td>Страна</td><td>название или код страны</td><td data-label="Пример"><span class="import-key">&quot;Польша&quot;, &quot;PL&quot;</span></td></tr>
+<tr><td>Страны</td><td>список в квадратных скобках</td><td data-label="Пример"><span class="import-key">[&quot;Польша&quot;, &quot;LV&quot;]</span></td></tr>
+<tr><td>Ваш список</td><td>название из ваших списков; незнакомое CRM предложит добавить</td><td data-label="Пример"><span class="import-key">&quot;Инстаграм&quot;</span></td></tr>
+</tbody>
+</table>
+<p class="muted small">Вместо кода можно написать слово: «виза» вместо <span class="import-key">visa</span>.</p><!-- key: import.fields.codeWords -->
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="true" aria-controls="s3-fields-clients"><span>Клиенты · <span class="import-key">clients</span></span></button></h3>
+<div id="s3-fields-clients">
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">last_name</span>, <span class="import-key">first_name</span>, <span class="import-key">middle_name</span></td><td>фамилия, имя, отчество; нужно имя или фамилия</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">last_name_latin</span>, <span class="import-key">first_name_latin</span></td><td>фамилия и имя латиницей, как в паспорте</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">phone</span></td><td>телефон</td><td data-label="Как писать">телефон</td></tr>
+<tr><td><span class="import-key">telegram</span></td><td>Telegram</td><td data-label="Как писать">ник</td></tr>
+<tr><td><span class="import-key">messenger</span></td><td>другой мессенджер</td><td data-label="Как писать"><span class="import-key">whatsapp</span>, <span class="import-key">viber</span></td></tr>
+<tr><td><span class="import-key">messenger_contact</span></td><td>номер или ник в нём</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">email</span></td><td>почта</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">birth_date</span></td><td>дата рождения</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">channel</span></td><td>откуда пришёл</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">partner</span></td><td>партнёр, который привёл</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">consent_signed_on</span></td><td>согласие подписано</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">contract_number</span>, <span class="import-key">contract_signed_on</span></td><td>номер и дата договора</td><td data-label="Как писать">текст, дата</td></tr>
+<tr><td><span class="import-key">passport_number</span>, <span class="import-key">personal_number</span></td><td>номер паспорта, личный номер</td><td data-label="Как писать">латинские буквы и цифры</td></tr>
+<tr><td><span class="import-key">nationality</span></td><td>гражданство</td><td data-label="Как писать">страна</td></tr>
+<tr><td><span class="import-key">sex</span></td><td>пол</td><td data-label="Как писать"><span class="import-key">M</span>, <span class="import-key">F</span>, <span class="import-key">X</span></td></tr>
+<tr><td><span class="import-key">passport_issued_on</span>, <span class="import-key">passport_expires_on</span></td><td>паспорт выдан, действует до</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">passport_issued_by</span>, <span class="import-key">birth_place</span></td><td>кем выдан, место рождения</td><td data-label="Как писать">текст</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s3-fields-notes"><span>Заметки · <span class="import-key">notes</span></span></button></h3>
+<div id="s3-fields-notes" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">text</span>*</td><td>текст заметки</td><td data-label="Как писать">текст до 5000 знаков</td></tr>
+<tr><td><span class="import-key">date</span></td><td>дата заметки</td><td data-label="Как писать">дата</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s3-fields-consultations"><span>Консультации · <span class="import-key">consultations</span></span></button></h3>
+<div id="s3-fields-consultations" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">date</span>*</td><td>день консультации</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">applicants</span></td><td>сколько заявителей; не указано — 1</td><td data-label="Как писать">число</td></tr>
+<tr><td><span class="import-key">destinations</span></td><td>куда хотят</td><td data-label="Как писать">страны</td></tr>
+<tr><td><span class="import-key">decision</span></td><td>решение клиента</td><td data-label="Как писать"><span class="import-key">yes</span>, <span class="import-key">no</span>, <span class="import-key">thinking</span></td></tr>
+<tr><td><span class="import-key">channel</span></td><td>откуда пришёл</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">trip_planned_on</span></td><td>планируемая поездка</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">follow_up_on</span></td><td>когда вернуться к клиенту</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">fee_amount</span>, <span class="import-key">fee_currency</span></td><td>стоимость консультации; 0 — бесплатная</td><td data-label="Как писать">сумма, валюта</td></tr>
+<tr><td><span class="import-key">fee_paid</span>, <span class="import-key">fee_paid_on</span></td><td>оплачена, когда</td><td data-label="Как писать">да / нет, дата</td></tr>
+<tr><td><span class="import-key">notes</span></td><td>о чём говорили</td><td data-label="Как писать">текст до 5000 знаков</td></tr>
+<tr><td><span class="import-key">code</span></td><td>метка, на которую ссылается кейс</td><td data-label="Как писать">текст до 64 знаков, один раз в файле</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s3-fields-cases"><span>Кейсы · <span class="import-key">cases</span></span></button></h3>
+<div id="s3-fields-cases" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">destination</span>*</td><td>страна визы</td><td data-label="Как писать">страна</td></tr>
+<tr><td><span class="import-key">submission_country</span></td><td>страна подачи; не указана — Беларусь</td><td data-label="Как писать">страна</td></tr>
+<tr><td><span class="import-key">purpose</span></td><td>цель поездки</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">city</span></td><td>город подачи</td><td data-label="Как писать">город из ваших направлений</td></tr>
+<tr><td><span class="import-key">hall</span></td><td>зал</td><td data-label="Как писать"><span class="import-key">standard</span>, <span class="import-key">premium</span></td></tr>
+<tr><td><span class="import-key">registrar</span></td><td>регистратор</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">vac_number</span></td><td>номер анкеты в визовом центре</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">application_email</span></td><td>почта заявки</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">application_email_owner</span></td><td>чья почта: клиента, ваша, ваша резервная, регистратора</td><td data-label="Как писать"><span class="import-key">client</span>, <span class="import-key">specialist</span>, <span class="import-key">specialist_backup</span>, <span class="import-key">registrar</span></td></tr>
+<tr><td><span class="import-key">stage</span></td><td>этап; не указан — по датам и результату</td><td data-label="Как писать"><span class="import-key">waiting</span>, <span class="import-key">documents</span>, <span class="import-key">submission</span>, <span class="import-key">review</span>, <span class="import-key">result</span></td></tr>
+<tr><td><span class="import-key">opened_on</span></td><td>кейс открыт; не указано — самая ранняя дата кейса</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">questionnaire_due_on</span>, <span class="import-key">questionnaire_received_on</span></td><td>анкета до, анкета получена</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">submission_on</span></td><td>дата подачи</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">outcome</span></td><td>результат: виза, отказ, не подались</td><td data-label="Как писать"><span class="import-key">visa</span>, <span class="import-key">refusal</span>, <span class="import-key">not_submitted</span></td></tr>
+<tr><td><span class="import-key">visa_entries</span></td><td>сколько въездов</td><td data-label="Как писать"><span class="import-key">single</span>, <span class="import-key">double</span>, <span class="import-key">multiple</span></td></tr>
+<tr><td><span class="import-key">after_appeal</span></td><td>решение после апелляции</td><td data-label="Как писать">да / нет</td></tr>
+<tr><td><span class="import-key">decided_on</span></td><td>дата решения</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">visa_valid_from</span>, <span class="import-key">visa_valid_to</span>, <span class="import-key">stay_days</span></td><td>виза с, виза до, дней пребывания; только у визы</td><td data-label="Как писать">дата, дата, число</td></tr>
+<tr><td><span class="import-key">price</span>, <span class="import-key">prepayment</span>, <span class="import-key">consultation_credit</span></td><td>стоимость, предоплата, зачёт консультации в вашей валюте учёта</td><td data-label="Как писать">сумма</td></tr>
+<tr><td><span class="import-key">partner_terms</span></td><td>условия партнёра: процент, фикс, без выплаты, не учитывается</td><td data-label="Как писать"><span class="import-key">percent</span>, <span class="import-key">fixed</span>, <span class="import-key">none</span>, <span class="import-key">unspecified</span></td></tr>
+<tr><td><span class="import-key">partner_percent</span>, <span class="import-key">partner_fixed</span>, <span class="import-key">partner_paid_on</span></td><td>процент или сумма партнёру, когда выплачено</td><td data-label="Как писать">процент, сумма, дата</td></tr>
+<tr><td><span class="import-key">family</span></td><td>метка семьи: одна у кейсов, которые подаются вместе</td><td data-label="Как писать">текст до 64 знаков</td></tr>
+<tr><td><span class="import-key">consultation</span></td><td>code консультации, с которой начался кейс</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">source</span></td><td>откуда запись, например «Подача25»</td><td data-label="Как писать">текст до 100 знаков</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s3-fields-payments"><span>Платежи · <span class="import-key">payments</span></span></button></h3>
+<div id="s3-fields-payments" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">date</span>*</td><td>день оплаты</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">amount</span>*</td><td>сумма</td><td data-label="Как писать">сумма больше нуля</td></tr>
+<tr><td><span class="import-key">currency</span></td><td>валюта</td><td data-label="Как писать">валюта</td></tr>
+<tr><td><span class="import-key">rate</span></td><td>курс; не указан — последний курс Нацбанка</td><td data-label="Как писать">курс</td></tr>
+<tr><td><span class="import-key">official</span></td><td>официальный, для налога</td><td data-label="Как писать">да / нет</td></tr>
+<tr><td><span class="import-key">note</span></td><td>комментарий</td><td data-label="Как писать">текст до 200 знаков</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="true" aria-controls="s3-fields-lists"><span>Ваши списки</span></button></h3>
+<div id="s3-fields-lists">
+<p>Пишите значения так же, как здесь. Незнакомый канал, партнёра, цель или регистратора CRM предложит добавить в список, а город придётся исправить в файле.</p><!-- key: import.fields.listsNote -->
+<table class="tbl">
+<thead><tr><th>Список</th><th>Значения</th></tr></thead><!-- keys: import.list (есть), import.fields.colValues; названия списков — import.fields.list.* -->
+<tbody>
+<tr><td>Страны и города подачи</td><td>Польша: Минск, Гродно, Брест; Латвия: Минск; Литва: Минск; Франция: Минск; Италия: Минск; Испания: Минск</td></tr>
+<tr><td>Каналы прихода</td><td>Инстаграм, Сарафан, Сайт, Телеграм-канал</td></tr>
+<tr><td>Партнёры</td><td>Турагентство «Пример», Ольга Демо</td></tr>
+<tr><td>Цели</td><td>Туризм, Гостевая, Деловая, Учёба</td></tr>
+<tr><td>Регистраторы</td><td>Регистратор Демо, Регистратор Тест</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<p class="muted small">У любой записи может быть ещё <span class="import-key">id</span>: это номер записи в CRM, его пишет выгрузка. Сами его не заполняйте.</p><!-- key: import.fields.id -->
+</div>
+    </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 4">
+  <h2 class="h2 mock-caption">Состояние 4: выбрано «Всё», открыты и промт, и описание полей</h2>
+  <p class="muted">В описании открыты «Кейсы» (поля талона отмечены «дополнительно») и «Ваши списки» (появились системы сейфа). Дополнительные разделы отмечены той же меткой в таблице «Разделы» и в списке частей.</p>
+  <section class="card import-step">
+    <h2 class="h2">1. Подготовьте файл</h2><!-- key: import.stepPrepareJson -->
+    <ol class="import-how">
+      <li>Выберите, что переносить, и скопируйте промт. В нём уже есть ваши списки: страны и города, каналы, партнёры, цели, регистраторы и системы сейфа.</li><!-- key: import.prepareJsonPrompt -->
+      <li>Откройте ИИ, который принимает файлы и выполняет код (например, ChatGPT или Claude), и вставьте промт.</li><!-- key: import.preparePrompt (есть) -->
+      <li>Приложите свои таблицы и пример. ИИ спросит, как работать, разберёт таблицы, задаст вопросы и соберёт файл JSON.</li><!-- key: import.prepareJsonFiles -->
+    </ol>
+    <p class="muted small import-note">Можно обойтись без ИИ и собрать файл своим скриптом по примеру и описанию полей.</p><!-- key: import.prepareJsonOwn -->
+    <div class="alert alert-warn import-note" role="note">Если ИИ получает таблицы целиком, данные клиентов попадают к компании, которая его делает, и часто уходят за пределы Беларуси и ЕС. Если клиенты на это не соглашались, выберите режим, в котором ИИ видит только заголовки и пишет скрипт для Google Таблиц.</div><!-- key: import.privacy (есть, без изменений) -->
+    <div class="import-volume">
+      <fieldset class="booking-options">
+        <legend>Что переносить</legend><!-- key: import.volume -->
+        <label class="booking-option">
+          <input type="radio" name="volume-s4" value="main">
+          <span>
+            <span class="booking-option-title">Только основное</span><!-- key: import.volume.main -->
+            <span class="muted small">Клиенты с заметками и консультациями, кейсы и платежи. Остальное можно внести вручную.</span><!-- key: import.volume.mainHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="volume-s4" value="all" checked>
+          <span>
+            <span class="booking-option-title">Всё</span><!-- key: import.volume.all -->
+            <span class="muted small">Основное и ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.</span><!-- key: import.volume.allHint -->
+          </span>
+        </label>
+      </fieldset>
+      <p class="muted small">Выбор меняет только пример, промт и описание полей. Загрузится всё, что есть в файле.</p><!-- key: import.volumeNote -->
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-p">Скопировать промт</button><!-- key: import.copyPrompt (есть) -->
+      <button type="button" class="btn">Скачать пример</button><!-- key: import.downloadExample; file: import.exampleFile / import.exampleFileAll -->
+    </div>
+    <div class="import-toggles">
+      <button type="button" class="link-button" aria-expanded="true">Скрыть промт</button><!-- key: import.showPrompt / import.hidePrompt (есть) -->
+      <button type="button" class="link-button" aria-expanded="true" aria-controls="s4-fields">Скрыть описание полей</button><!-- key: import.hideFields -->
+    </div>
+    <textarea class="import-prompt" aria-label="Промт для ИИ" readonly rows="14">Ты помогаешь визовику — специалисту, который ведёт клиентов на визы «под ключ», — перенести рабочие таблицы в CRM «VisaCRM». Твоя задача — перевести мои таблицы в один файл JSON строго по формату, описанному в конце. CRM загружает только этот формат и ничего не угадывает. Поэтому весь разбор моих таблиц — на тебе, а всё, в чём ты не уверен, ты спрашиваешь у меня. Отвечай по-русски.
+
+ЧТО ПЕРЕНОСИМ
+Всё: клиентов, заметки, консультации, кейсы и платежи, а ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.
+
+ГЛАВНЫЕ ПРАВИЛА
+1. Ничего не придумывай. Нет значения в таблице — не пиши поле.
+2. Ничего не теряй молча. Каждая строка моих таблиц должна стать записью файла или попасть в отчёт с причиной.
+3. Работай кодом: читай таблицы и собирай файл программой (Python: openpyxl или pandas, json). Вручную не переноси больше 30 строк.
+4. Не пересказывай мои данные в чате. Называй лист, номер строки и заголовок колонки, а не ФИО, телефоны и суммы.
+5. Колонку, которой нет места в формате, оставь в записи под её названием: CRM назовёт её в отчёте, и я внесу это вручную.
+6. Сначала разбор и мои ответы, потом перевод.
+
+ШАГ 1. КАК РАБОТАЕМ
+Спроси меня, какой режим выбрать:
+- Режим 1 — «файл делает ИИ». Я присылаю таблицы целиком (XLSX) и пример файла VisaCRM, ты собираешь файл JSON.
+- Режим 2 — «данные остаются у меня». Я присылаю пример и по каждому листу заголовки и 3–5 строк с вымышленными данными. Ты пишешь скрипт Google Apps Script, я запускаю его в своей таблице, и он кладёт файл JSON на мой Google Диск.
+
+…
+
+МОИ СПИСКИ В VISACRM
+Пиши значения так же, как здесь.
+Страны и города подачи: Польша: Минск, Гродно, Брест; Латвия: Минск; Литва: Минск; Франция: Минск; Италия: Минск; Испания: Минск
+Каналы прихода: Инстаграм, Сарафан, Сайт, Телеграм-канал
+Партнёры: Турагентство «Пример», Ольга Демо
+Цели: Туризм, Гостевая, Деловая, Учёба
+Регистраторы: Регистратор Демо, Регистратор Тест
+Системы сейфа: Почта, VFS Global, TLScontact, BLS, Booking.com
+</textarea><!-- aria-label: import.promptLabel (есть) -->
+    <div class="import-format" id="s4-fields">
+<!-- The rows come from backend/app/core/data_format.py (names, «основное / дополнительное», the RU and EN wording of each field), as data-format.md → «Версия 2» shows them. Section headings reuse import.count.* (Клиенты, Заметки, …); «Как писать значения» is import.fields.values, «Ваши списки» import.fields.lists. -->
+<p>Один файл JSON в кодировке UTF-8, до 10 МБ и 20 000 записей. В начале файла <span class="import-key">"format": "visacrm"</span> и <span class="import-key">"version": 2</span>.</p><!-- key: import.fields.file -->
+<p>Обязательно только имя или фамилия клиента. У других записей обязательные поля отмечены *: без них запись не загрузится.</p><!-- key: import.fields.required -->
+<p>Если значения нет, не пишите поле или напишите <span class="import-key">null</span>. Поле, которого здесь нет, CRM не загрузит и назовёт в отчёте, чтобы вы внесли его вручную.</p><!-- key: import.fields.missing -->
+<h3 class="h3">Разделы</h3><!-- key: import.fields.sections -->
+<table class="tbl">
+<thead><tr><th>Раздел</th><th>Что это</th><th>Где лежит</th></tr></thead><!-- keys: import.fields.colSection, import.fields.colWhat, import.fields.colWhere; import.fields.where.* -->
+<tbody>
+<tr><td><span class="import-key">clients</span></td><td>клиенты</td><td data-label="Где лежит">в начале файла</td></tr>
+<tr><td><span class="import-key">notes</span></td><td>заметки к карточке</td><td data-label="Где лежит">в клиенте</td></tr>
+<tr><td><span class="import-key">consultations</span></td><td>консультации</td><td data-label="Где лежит">в клиенте</td></tr>
+<tr><td><span class="import-key">cases</span></td><td>кейсы: одна виза одного заявителя</td><td data-label="Где лежит">в клиенте</td></tr>
+<tr><td><span class="import-key">payments</span></td><td>оплаты клиента</td><td data-label="Где лежит">в кейсе</td></tr>
+<tr><td><span class="import-key">expenses</span></td><td>расходы по кейсу <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Где лежит">в кейсе</td></tr>
+<tr><td><span class="import-key">queue</span></td><td>записи в лист ожидания <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Где лежит">в кейсе</td></tr>
+<tr><td><span class="import-key">attempts</span></td><td>заявки с окном (Франция) <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Где лежит">в кейсе</td></tr>
+<tr><td><span class="import-key">bookings</span></td><td>брони <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Где лежит">в кейсе</td></tr>
+<tr><td><span class="import-key">accounts</span></td><td>учётные записи с паролями; в начале файла — ваши собственные <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Где лежит">в клиенте, в кейсе или в начале файла</td></tr>
+</tbody>
+</table>
+<div class="import-format-parts">
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-values"><span>Как писать значения</span></button></h3>
+<div id="s4-fields-values" hidden>
+<table class="tbl">
+<thead><tr><th>Вид</th><th>Как писать</th><th>Пример</th></tr></thead><!-- keys: import.fields.colKind, import.fields.colHow, import.fields.colExample; import.fields.value.* -->
+<tbody>
+<tr><td>Текст</td><td>строка; целое число тоже читается</td><td data-label="Пример"><span class="import-key">&quot;Минск&quot;, 1024</span></td></tr>
+<tr><td>Дата</td><td>ГГГГ-ММ-ДД</td><td data-label="Пример"><span class="import-key">&quot;2026-03-10&quot;</span></td></tr>
+<tr><td>Сумма, курс, процент</td><td>строка или число; дробь через точку, без пробелов и валюты</td><td data-label="Пример"><span class="import-key">&quot;800.00&quot;, 800</span></td></tr>
+<tr><td>Число</td><td>целое</td><td data-label="Пример"><span class="import-key">2</span></td></tr>
+<tr><td>Да / нет</td><td>true или false без кавычек</td><td data-label="Пример"><span class="import-key">true</span></td></tr>
+<tr><td>Валюта</td><td>BYN, EUR, USD или PLN; не указана — ваша валюта учёта</td><td data-label="Пример"><span class="import-key">&quot;EUR&quot;</span></td></tr>
+<tr><td>Телефон</td><td>международный, без пробелов</td><td data-label="Пример"><span class="import-key">&quot;+375290000001&quot;</span></td></tr>
+<tr><td>Telegram</td><td>ник, с @ или без</td><td data-label="Пример"><span class="import-key">&quot;@demo_client&quot;</span></td></tr>
+<tr><td>Код</td><td>один из кодов, перечисленных у поля</td><td data-label="Пример"><span class="import-key">&quot;visa&quot;</span></td></tr>
+<tr><td>Страна</td><td>название или код страны</td><td data-label="Пример"><span class="import-key">&quot;Польша&quot;, &quot;PL&quot;</span></td></tr>
+<tr><td>Страны</td><td>список в квадратных скобках</td><td data-label="Пример"><span class="import-key">[&quot;Польша&quot;, &quot;LV&quot;]</span></td></tr>
+<tr><td>Ваш список</td><td>название из ваших списков; незнакомое CRM предложит добавить</td><td data-label="Пример"><span class="import-key">&quot;Инстаграм&quot;</span></td></tr>
+</tbody>
+</table>
+<p class="muted small">Вместо кода можно написать слово: «виза» вместо <span class="import-key">visa</span>.</p><!-- key: import.fields.codeWords -->
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-clients"><span>Клиенты · <span class="import-key">clients</span></span></button></h3>
+<div id="s4-fields-clients" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">last_name</span>, <span class="import-key">first_name</span>, <span class="import-key">middle_name</span></td><td>фамилия, имя, отчество; нужно имя или фамилия</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">last_name_latin</span>, <span class="import-key">first_name_latin</span></td><td>фамилия и имя латиницей, как в паспорте</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">phone</span></td><td>телефон</td><td data-label="Как писать">телефон</td></tr>
+<tr><td><span class="import-key">telegram</span></td><td>Telegram</td><td data-label="Как писать">ник</td></tr>
+<tr><td><span class="import-key">messenger</span></td><td>другой мессенджер</td><td data-label="Как писать"><span class="import-key">whatsapp</span>, <span class="import-key">viber</span></td></tr>
+<tr><td><span class="import-key">messenger_contact</span></td><td>номер или ник в нём</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">email</span></td><td>почта</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">birth_date</span></td><td>дата рождения</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">channel</span></td><td>откуда пришёл</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">partner</span></td><td>партнёр, который привёл</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">consent_signed_on</span></td><td>согласие подписано</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">contract_number</span>, <span class="import-key">contract_signed_on</span></td><td>номер и дата договора</td><td data-label="Как писать">текст, дата</td></tr>
+<tr><td><span class="import-key">passport_number</span>, <span class="import-key">personal_number</span></td><td>номер паспорта, личный номер</td><td data-label="Как писать">латинские буквы и цифры</td></tr>
+<tr><td><span class="import-key">nationality</span></td><td>гражданство</td><td data-label="Как писать">страна</td></tr>
+<tr><td><span class="import-key">sex</span></td><td>пол</td><td data-label="Как писать"><span class="import-key">M</span>, <span class="import-key">F</span>, <span class="import-key">X</span></td></tr>
+<tr><td><span class="import-key">passport_issued_on</span>, <span class="import-key">passport_expires_on</span></td><td>паспорт выдан, действует до</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">passport_issued_by</span>, <span class="import-key">birth_place</span></td><td>кем выдан, место рождения</td><td data-label="Как писать">текст</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-notes"><span>Заметки · <span class="import-key">notes</span></span></button></h3>
+<div id="s4-fields-notes" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">text</span>*</td><td>текст заметки</td><td data-label="Как писать">текст до 5000 знаков</td></tr>
+<tr><td><span class="import-key">date</span></td><td>дата заметки</td><td data-label="Как писать">дата</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-consultations"><span>Консультации · <span class="import-key">consultations</span></span></button></h3>
+<div id="s4-fields-consultations" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">date</span>*</td><td>день консультации</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">applicants</span></td><td>сколько заявителей; не указано — 1</td><td data-label="Как писать">число</td></tr>
+<tr><td><span class="import-key">destinations</span></td><td>куда хотят</td><td data-label="Как писать">страны</td></tr>
+<tr><td><span class="import-key">decision</span></td><td>решение клиента</td><td data-label="Как писать"><span class="import-key">yes</span>, <span class="import-key">no</span>, <span class="import-key">thinking</span></td></tr>
+<tr><td><span class="import-key">channel</span></td><td>откуда пришёл</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">trip_planned_on</span></td><td>планируемая поездка</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">follow_up_on</span></td><td>когда вернуться к клиенту</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">fee_amount</span>, <span class="import-key">fee_currency</span></td><td>стоимость консультации; 0 — бесплатная</td><td data-label="Как писать">сумма, валюта</td></tr>
+<tr><td><span class="import-key">fee_paid</span>, <span class="import-key">fee_paid_on</span></td><td>оплачена, когда</td><td data-label="Как писать">да / нет, дата</td></tr>
+<tr><td><span class="import-key">notes</span></td><td>о чём говорили</td><td data-label="Как писать">текст до 5000 знаков</td></tr>
+<tr><td><span class="import-key">code</span></td><td>метка, на которую ссылается кейс</td><td data-label="Как писать">текст до 64 знаков, один раз в файле</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="true" aria-controls="s4-fields-cases"><span>Кейсы · <span class="import-key">cases</span></span></button></h3>
+<div id="s4-fields-cases">
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">destination</span>*</td><td>страна визы</td><td data-label="Как писать">страна</td></tr>
+<tr><td><span class="import-key">submission_country</span></td><td>страна подачи; не указана — Беларусь</td><td data-label="Как писать">страна</td></tr>
+<tr><td><span class="import-key">purpose</span></td><td>цель поездки</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">city</span></td><td>город подачи</td><td data-label="Как писать">город из ваших направлений</td></tr>
+<tr><td><span class="import-key">hall</span></td><td>зал</td><td data-label="Как писать"><span class="import-key">standard</span>, <span class="import-key">premium</span></td></tr>
+<tr><td><span class="import-key">registrar</span></td><td>регистратор</td><td data-label="Как писать">ваш список</td></tr>
+<tr><td><span class="import-key">vac_number</span></td><td>номер анкеты в визовом центре</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">application_email</span></td><td>почта заявки</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">application_email_owner</span></td><td>чья почта: клиента, ваша, ваша резервная, регистратора</td><td data-label="Как писать"><span class="import-key">client</span>, <span class="import-key">specialist</span>, <span class="import-key">specialist_backup</span>, <span class="import-key">registrar</span></td></tr>
+<tr><td><span class="import-key">stage</span></td><td>этап; не указан — по датам и результату</td><td data-label="Как писать"><span class="import-key">waiting</span>, <span class="import-key">documents</span>, <span class="import-key">submission</span>, <span class="import-key">review</span>, <span class="import-key">result</span></td></tr>
+<tr><td><span class="import-key">opened_on</span></td><td>кейс открыт; не указано — самая ранняя дата кейса</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">questionnaire_due_on</span>, <span class="import-key">questionnaire_received_on</span></td><td>анкета до, анкета получена</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">submission_on</span></td><td>дата подачи</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">outcome</span></td><td>результат: виза, отказ, не подались</td><td data-label="Как писать"><span class="import-key">visa</span>, <span class="import-key">refusal</span>, <span class="import-key">not_submitted</span></td></tr>
+<tr><td><span class="import-key">visa_entries</span></td><td>сколько въездов</td><td data-label="Как писать"><span class="import-key">single</span>, <span class="import-key">double</span>, <span class="import-key">multiple</span></td></tr>
+<tr><td><span class="import-key">after_appeal</span></td><td>решение после апелляции</td><td data-label="Как писать">да / нет</td></tr>
+<tr><td><span class="import-key">decided_on</span></td><td>дата решения</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">visa_valid_from</span>, <span class="import-key">visa_valid_to</span>, <span class="import-key">stay_days</span></td><td>виза с, виза до, дней пребывания; только у визы</td><td data-label="Как писать">дата, дата, число</td></tr>
+<tr><td><span class="import-key">price</span>, <span class="import-key">prepayment</span>, <span class="import-key">consultation_credit</span></td><td>стоимость, предоплата, зачёт консультации в вашей валюте учёта</td><td data-label="Как писать">сумма</td></tr>
+<tr><td><span class="import-key">partner_terms</span></td><td>условия партнёра: процент, фикс, без выплаты, не учитывается</td><td data-label="Как писать"><span class="import-key">percent</span>, <span class="import-key">fixed</span>, <span class="import-key">none</span>, <span class="import-key">unspecified</span></td></tr>
+<tr><td><span class="import-key">partner_percent</span>, <span class="import-key">partner_fixed</span>, <span class="import-key">partner_paid_on</span></td><td>процент или сумма партнёру, когда выплачено</td><td data-label="Как писать">процент, сумма, дата</td></tr>
+<tr><td><span class="import-key">family</span></td><td>метка семьи: одна у кейсов, которые подаются вместе</td><td data-label="Как писать">текст до 64 знаков</td></tr>
+<tr><td><span class="import-key">consultation</span></td><td>code консультации, с которой начался кейс</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">source</span></td><td>откуда запись, например «Подача25»</td><td data-label="Как писать">текст до 100 знаков</td></tr>
+<tr><td><span class="import-key">registrar_fee</span>, <span class="import-key">registrar_fee_currency</span>, <span class="import-key">registrar_fee_rate</span></td><td>талон регистратору, валюта и курс <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Как писать">сумма, валюта, курс</td></tr>
+<tr><td><span class="import-key">registrar_fee_on</span>, <span class="import-key">registrar_fee_settled</span></td><td>дата талона; талон оплачен до CRM <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></td><td data-label="Как писать">дата, да / нет</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-payments"><span>Платежи · <span class="import-key">payments</span></span></button></h3>
+<div id="s4-fields-payments" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">date</span>*</td><td>день оплаты</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">amount</span>*</td><td>сумма</td><td data-label="Как писать">сумма больше нуля</td></tr>
+<tr><td><span class="import-key">currency</span></td><td>валюта</td><td data-label="Как писать">валюта</td></tr>
+<tr><td><span class="import-key">rate</span></td><td>курс; не указан — последний курс Нацбанка</td><td data-label="Как писать">курс</td></tr>
+<tr><td><span class="import-key">official</span></td><td>официальный, для налога</td><td data-label="Как писать">да / нет</td></tr>
+<tr><td><span class="import-key">note</span></td><td>комментарий</td><td data-label="Как писать">текст до 200 знаков</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-expenses"><span>Расходы · <span class="import-key">expenses</span> <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></span></button></h3>
+<div id="s4-fields-expenses" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">date</span>*</td><td>день расхода</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">description</span>*</td><td>на что</td><td data-label="Как писать">текст до 200 знаков</td></tr>
+<tr><td><span class="import-key">amount</span>*</td><td>сумма</td><td data-label="Как писать">сумма больше нуля</td></tr>
+<tr><td><span class="import-key">currency</span>, <span class="import-key">rate</span></td><td>валюта и курс, как у платежа</td><td data-label="Как писать">валюта, курс</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-queue"><span>Записи в очереди · <span class="import-key">queue</span> <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></span></button></h3>
+<div id="s4-fields-queue" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">queued_on</span>*</td><td>поставили в очередь</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">letter_on</span></td><td>пришло письмо с датой записи</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">removed_on</span>, <span class="import-key">removed_reason</span></td><td>сняли с очереди, почему</td><td data-label="Как писать">дата, текст до 500 знаков</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-attempts"><span>Заявки с окном · <span class="import-key">attempts</span> <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></span></button></h3>
+<div id="s4-fields-attempts" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">sent_on</span>*</td><td>заявка отправлена</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">number</span></td><td>номер попытки; не указан — следующий</td><td data-label="Как писать">число</td></tr>
+<tr><td><span class="import-key">deadline_on</span></td><td>последний день окна; не указан — по правилам страны</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">outcome</span></td><td>итог: дата получена, истекла, отменена; не указан — заявка открыта</td><td data-label="Как писать"><span class="import-key">date_received</span>, <span class="import-key">expired</span>, <span class="import-key">cancelled</span></td></tr>
+<tr><td><span class="import-key">closed_on</span></td><td>дата закрытия</td><td data-label="Как писать">дата</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-bookings"><span>Брони · <span class="import-key">bookings</span> <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></span></button></h3>
+<div id="s4-fields-bookings" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">place</span>*</td><td>отель или рейс</td><td data-label="Как писать">текст до 200 знаков</td></tr>
+<tr><td><span class="import-key">kind</span></td><td>вид: отель или авиабронь; не указан — отель</td><td data-label="Как писать"><span class="import-key">hotel</span>, <span class="import-key">flight</span></td></tr>
+<tr><td><span class="import-key">status</span></td><td>статус: действует, перенесена, отменена</td><td data-label="Как писать"><span class="import-key">active</span>, <span class="import-key">rescheduled</span>, <span class="import-key">cancelled</span></td></tr>
+<tr><td><span class="import-key">starts_on</span>, <span class="import-key">ends_on</span></td><td>заезд, выезд</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">free_cancel_until</span></td><td>бесплатная отмена до, у отеля</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">valid_until</span></td><td>действует до, у авиаброни</td><td data-label="Как писать">дата</td></tr>
+<tr><td><span class="import-key">reference</span></td><td>номер брони</td><td data-label="Как писать">текст до 64 знаков</td></tr>
+<tr><td><span class="import-key">account</span></td><td>логин учётной записи, на которой бронь</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">note</span></td><td>комментарий</td><td data-label="Как писать">текст до 500 знаков</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="false" aria-controls="s4-fields-accounts"><span>Учётные записи · <span class="import-key">accounts</span> <span class="chip st-gray">дополнительно</span><!-- key: import.fields.extra --></span></button></h3>
+<div id="s4-fields-accounts" hidden>
+<table class="tbl">
+<thead><tr><th>Поле</th><th>Что это</th><th>Как писать</th></tr></thead><!-- keys: import.fields.colField, import.fields.colWhat, import.fields.colHow -->
+<tbody>
+<tr><td><span class="import-key">system</span>*</td><td>система сейфа: почта, VFS, Booking…</td><td data-label="Как писать">название из ваших систем сейфа</td></tr>
+<tr><td><span class="import-key">login</span>*</td><td>логин</td><td data-label="Как писать">текст</td></tr>
+<tr><td><span class="import-key">password</span></td><td>пароль; в сейф попадёт зашифрованным</td><td data-label="Как писать">текст до 200 знаков</td></tr>
+<tr><td><span class="import-key">email_owner</span></td><td>чья почта</td><td data-label="Как писать">как <span class="import-key">application_email_owner</span> у кейса</td></tr>
+<tr><td><span class="import-key">created_manually</span></td><td>создали сами</td><td data-label="Как писать">да / нет</td></tr>
+<tr><td><span class="import-key">extra_id</span></td><td>дополнительный идентификатор</td><td data-label="Как писать">текст до 100 знаков</td></tr>
+<tr><td><span class="import-key">note</span></td><td>заметка</td><td data-label="Как писать">текст до 1000 знаков</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="import-format-part">
+<h3 class="h3"><button type="button" class="disclosure-title" aria-expanded="true" aria-controls="s4-fields-lists"><span>Ваши списки</span></button></h3>
+<div id="s4-fields-lists">
+<p>Пишите значения так же, как здесь. Незнакомый канал, партнёра, цель или регистратора CRM предложит добавить в список, а город и систему сейфа придётся исправить в файле.</p><!-- key: import.fields.listsNoteAll -->
+<table class="tbl">
+<thead><tr><th>Список</th><th>Значения</th></tr></thead><!-- keys: import.list (есть), import.fields.colValues; названия списков — import.fields.list.* -->
+<tbody>
+<tr><td>Страны и города подачи</td><td>Польша: Минск, Гродно, Брест; Латвия: Минск; Литва: Минск; Франция: Минск; Италия: Минск; Испания: Минск</td></tr>
+<tr><td>Каналы прихода</td><td>Инстаграм, Сарафан, Сайт, Телеграм-канал</td></tr>
+<tr><td>Партнёры</td><td>Турагентство «Пример», Ольга Демо</td></tr>
+<tr><td>Цели</td><td>Туризм, Гостевая, Деловая, Учёба</td></tr>
+<tr><td>Регистраторы</td><td>Регистратор Демо, Регистратор Тест</td></tr>
+<tr><td>Системы сейфа</td><td>Почта, VFS Global, TLScontact, BLS, Booking.com</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<p class="muted small">У любой записи может быть ещё <span class="import-key">id</span>: это номер записи в CRM, его пишет выгрузка. Сами его не заполняйте.</p><!-- key: import.fields.id -->
+</div>
+    </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 5">
+  <h2 class="h2 mock-caption">Состояние 5: ошибки шага: пример не скачался (нет связи), браузер не дал скопировать промт</h2>
+  <p class="muted">Ошибка запроса — над остальным, под кнопками, как сейчас (ErrorAlert). Если буфер обмена недоступен, промт раскрывается сам, и строка над ним говорит, что делать.</p>
+  <section class="card import-step">
+    <h2 class="h2">1. Подготовьте файл</h2><!-- key: import.stepPrepareJson -->
+    <ol class="import-how">
+      <li>Выберите, что переносить, и скопируйте промт. В нём уже есть ваши списки: страны и города, каналы, партнёры, цели, регистраторы и системы сейфа.</li><!-- key: import.prepareJsonPrompt -->
+      <li>Откройте ИИ, который принимает файлы и выполняет код (например, ChatGPT или Claude), и вставьте промт.</li><!-- key: import.preparePrompt (есть) -->
+      <li>Приложите свои таблицы и пример. ИИ спросит, как работать, разберёт таблицы, задаст вопросы и соберёт файл JSON.</li><!-- key: import.prepareJsonFiles -->
+    </ol>
+    <p class="muted small import-note">Можно обойтись без ИИ и собрать файл своим скриптом по примеру и описанию полей.</p><!-- key: import.prepareJsonOwn -->
+    <div class="alert alert-warn import-note" role="note">Если ИИ получает таблицы целиком, данные клиентов попадают к компании, которая его делает, и часто уходят за пределы Беларуси и ЕС. Если клиенты на это не соглашались, выберите режим, в котором ИИ видит только заголовки и пишет скрипт для Google Таблиц.</div><!-- key: import.privacy (есть, без изменений) -->
+    <div class="import-volume">
+      <fieldset class="booking-options">
+        <legend>Что переносить</legend><!-- key: import.volume -->
+        <label class="booking-option">
+          <input type="radio" name="volume-s5" value="main" checked>
+          <span>
+            <span class="booking-option-title">Только основное</span><!-- key: import.volume.main -->
+            <span class="muted small">Клиенты с заметками и консультациями, кейсы и платежи. Остальное можно внести вручную.</span><!-- key: import.volume.mainHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="volume-s5" value="all">
+          <span>
+            <span class="booking-option-title">Всё</span><!-- key: import.volume.all -->
+            <span class="muted small">Основное и ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.</span><!-- key: import.volume.allHint -->
+          </span>
+        </label>
+      </fieldset>
+      <p class="muted small">Выбор меняет только пример, промт и описание полей. Загрузится всё, что есть в файле.</p><!-- key: import.volumeNote -->
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-p">Скопировать промт</button><!-- key: import.copyPrompt (есть) -->
+      <button type="button" class="btn">Скачать пример</button><!-- key: import.downloadExample; file: import.exampleFile / import.exampleFileAll -->
+    </div>
+    <div class="import-toggles">
+      <button type="button" class="link-button" aria-expanded="true">Скрыть промт</button><!-- key: import.showPrompt / import.hidePrompt (есть) -->
+      <button type="button" class="link-button" aria-expanded="false" aria-controls="s5-fields">Показать описание полей</button><!-- key: import.showFields -->
+    </div>
+    <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div><!-- errors.network (есть): «Скачать пример» не дошёл до сервера -->
+    <p class="muted small import-copy-note">Браузер не дал скопировать промт сам. Выделите текст в поле и скопируйте его.</p><!-- key: import.copyByHand -->
+    <textarea class="import-prompt" aria-label="Промт для ИИ" readonly rows="14">Ты помогаешь визовику — специалисту, который ведёт клиентов на визы «под ключ», — перенести рабочие таблицы в CRM «VisaCRM». Твоя задача — перевести мои таблицы в один файл JSON строго по формату, описанному в конце. CRM загружает только этот формат и ничего не угадывает. Поэтому весь разбор моих таблиц — на тебе, а всё, в чём ты не уверен, ты спрашиваешь у меня. Отвечай по-русски.
+
+ЧТО ПЕРЕНОСИМ
+Только основное: клиентов, заметки к ним, консультации, кейсы и платежи по кейсам. Расходы, талоны, очереди, заявки с окном, брони и пароли не переноси: их я внесу в CRM вручную. Если они есть в таблицах, скажи в отчёте, на каких листах.
+
+ГЛАВНЫЕ ПРАВИЛА
+1. Ничего не придумывай. Нет значения в таблице — не пиши поле.
+2. Ничего не теряй молча. Каждая строка моих таблиц должна стать записью файла или попасть в отчёт с причиной.
+3. Работай кодом: читай таблицы и собирай файл программой (Python: openpyxl или pandas, json). Вручную не переноси больше 30 строк.
+4. Не пересказывай мои данные в чате. Называй лист, номер строки и заголовок колонки, а не ФИО, телефоны и суммы.
+5. Колонку, которой нет места в формате, оставь в записи под её названием: CRM назовёт её в отчёте, и я внесу это вручную.
+6. Сначала разбор и мои ответы, потом перевод.
+
+ШАГ 1. КАК РАБОТАЕМ
+Спроси меня, какой режим выбрать:
+- Режим 1 — «файл делает ИИ». Я присылаю таблицы целиком (XLSX) и пример файла VisaCRM, ты собираешь файл JSON.
+- Режим 2 — «данные остаются у меня». Я присылаю пример и по каждому листу заголовки и 3–5 строк с вымышленными данными. Ты пишешь скрипт Google Apps Script, я запускаю его в своей таблице, и он кладёт файл JSON на мой Google Диск.
+
+…
+
+МОИ СПИСКИ В VISACRM
+Пиши значения так же, как здесь.
+Страны и города подачи: Польша: Минск, Гродно, Брест; Латвия: Минск; Литва: Минск; Франция: Минск; Италия: Минск; Испания: Минск
+Каналы прихода: Инстаграм, Сарафан, Сайт, Телеграм-канал
+Партнёры: Турагентство «Пример», Ольга Демо
+Цели: Туризм, Гостевая, Деловая, Учёба
+Регистраторы: Регистратор Демо, Регистратор Тест
+</textarea><!-- aria-label: import.promptLabel (есть) -->
+    </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 6">
+  <h2 class="h2 mock-caption">Состояние 6: по-английски, вид после 1.30: выбрано «Everything»</h2>
+  <p class="muted">Самые длинные подписи: варианты, ссылка «Show field description», «Excel, for viewing only». Второй шаг принимает только JSON.</p>
+  <header class="page-header">
+    <div>
+      <h1>Spreadsheet import</h1>
+      <div class="muted">Any AI can turn your spreadsheets into the VisaCRM format with a ready-made prompt. You first see the client cards from the file, and they are added to your clients only after you confirm</div>
+    </div>
+  </header>
+  <section class="card import-step">
+    <h2 class="h2">1. Prepare the file</h2>
+    <ol class="import-how">
+      <li>Choose what to move and copy the prompt. It already has your lists: countries and cities, channels, partners, purposes, registrars and vault systems.</li>
+      <li>Open an AI that takes files and runs code (for example, ChatGPT or Claude) and paste the prompt.</li>
+      <li>Attach your spreadsheets and the example. The AI asks how to work, reviews the spreadsheets, asks its questions and builds a JSON file.</li>
+    </ol>
+    <p class="muted small import-note">You can also skip the AI and build the file with your own script from the example and the field description.</p>
+    <div class="alert alert-warn import-note" role="note">If the AI gets whole spreadsheets, your clients' data goes to the company behind it, often outside Belarus and the EU. If your clients have not agreed to that, choose the mode in which the AI sees only the headers and writes a script for Google Sheets.</div>
+    <div class="import-volume">
+      <fieldset class="booking-options">
+        <legend>What to move</legend>
+        <label class="booking-option">
+          <input type="radio" name="volume-s6" value="main">
+          <span>
+            <span class="booking-option-title">Main data only</span>
+            <span class="muted small">Clients with their notes and consultations, cases and payments. You can add the rest by hand.</span>
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="volume-s6" value="all" checked>
+          <span>
+            <span class="booking-option-title">Everything</span>
+            <span class="muted small">The main data plus expenses, registrar talons, queues, windowed applications, bookings and accounts with passwords.</span>
+          </span>
+        </label>
+      </fieldset>
+      <p class="muted small">The choice changes only the example, the prompt and the field description. Everything in the file is loaded.</p>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-p">Copy prompt</button>
+      <button type="button" class="btn">Download example</button>
+    </div>
+    <div class="import-toggles">
+      <button type="button" class="link-button" aria-expanded="false">Show prompt</button>
+      <button type="button" class="link-button" aria-expanded="false">Show field description</button>
+    </div>
+  </section>
+  <section class="card import-step">
+    <h2 class="h2">2. Upload the file</h2>
+    <div class="form-grid import-file">
+      <div class="field">
+        <div class="field-box field-file">
+          <label id="s6-file-label" for="s6-file">VisaCRM file</label>
+          <span class="field-file-name is-empty">No file chosen</span>
+          <button id="s6-file" type="button" class="field-file-pick">Choose</button>
+          <input type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="field-notes">
+          <small class="muted small">JSON up to 10 MB and 20,000 records. The file waits on the server until you confirm or cancel loading it, at most a day. Nothing goes into your clients before you confirm.</small>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="card form-card">
+    <h2 class="h2">Data export</h2>
+    <p class="muted small">All your clients with their notes, consultations, cases, payments, queues, bookings and vault accounts in one file. Keep it as a copy or check the CRM against it. It holds your clients' data, so keep it as carefully as the CRM itself.</p>
+    <form class="form-card" onsubmit="return false">
+      <fieldset class="booking-options">
+        <legend>File format</legend>
+        <label class="booking-option">
+          <input type="radio" name="format-s6" value="json" checked>
+          <span>
+            <span class="booking-option-title">JSON</span>
+            <span class="muted small">Can be loaded back: what you fix in the file goes back into the CRM.</span>
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="format-s6" value="xlsx">
+          <span>
+            <span class="booking-option-title">Excel, for viewing only</span>
+            <span class="muted small">Easy to read in Excel and Google Sheets. This file cannot be loaded back.</span>
+          </span>
+        </label>
+      </fieldset>
+      <label class="checkbox"><input type="checkbox">With vault passwords</label>
+      <div class="form-grid">
+        <div class="field">
+          <div class="field-box password-input"><label for="s6-pw">Current password</label><input id="s6-pw" type="password" autocomplete="current-password" placeholder=" "><button type="button" class="password-toggle" aria-label="Show password" aria-pressed="false" title="Show password"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn-p">Export data</button>
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 7">
+  <h2 class="h2 mock-caption">Состояние 7: «Выгрузка данных» после 1.29: начало, выбран JSON</h2>
+  <p class="muted">Вариант по умолчанию — JSON. Остальное как сейчас.</p>
+  <section class="card form-card" id="export-s7" aria-labelledby="export-title-s7">
+    <h2 class="h2" id="export-title-s7">Выгрузка данных</h2><!-- key: import.export (есть) -->
+    <p class="muted small">Все ваши клиенты с заметками, консультациями, кейсами, платежами, очередями, бронями и учётными записями сейфа одним файлом. Файл можно держать у себя как копию или сверять с ним CRM. В нём данные клиентов, поэтому храните его так же бережно, как саму CRM.</p><!-- key: import.exportHintChoice («или загрузить обратно» ушло в вариант JSON) -->
+    <form class="form-card" onsubmit="return false">
+      <fieldset class="booking-options">
+        <legend>Формат файла</legend><!-- key: import.exportFormat -->
+        <label class="booking-option">
+          <input type="radio" name="format-s7" value="json" checked>
+          <span>
+            <span class="booking-option-title">JSON</span><!-- key: import.exportJson -->
+            <span class="muted small">Можно загрузить обратно: что вы исправите в файле, вернётся в CRM.</span><!-- key: import.exportJsonHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="format-s7" value="xlsx">
+          <span>
+            <span class="booking-option-title">Excel</span><!-- key: import.exportExcel -->
+            <span class="muted small">Таблица, которую удобно смотреть в Excel и Google Таблицах.</span><!-- key: import.exportExcelHint -->
+          </span>
+        </label>
+      </fieldset>
+      <label class="checkbox"><input type="checkbox">С паролями из сейфа</label><!-- key: import.exportWithPasswords (есть) -->
+      
+      <div class="form-grid">
+        <div class="field">
+          <div class="field-box password-input"><label for="s7-pw">Текущий пароль</label><input id="s7-pw" type="password" autocomplete="current-password" placeholder=" "><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </div><!-- key: auth.currentPassword (есть) -->
+        
+      </div>
+      
+      <div class="form-actions">
+        <button type="submit" class="btn btn-p">Выгрузить данные</button><!-- key: import.exportSubmit (есть) -->
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 8">
+  <h2 class="h2 mock-caption">Состояние 8: «Выгрузка данных» после 1.29: с паролями, 2FA включена, код не подошёл</h2>
+  <p class="muted">Предупреждение о паролях и поле кода — как сейчас; ошибка кода под полем.</p>
+  <section class="card form-card" id="export-s8" aria-labelledby="export-title-s8">
+    <h2 class="h2" id="export-title-s8">Выгрузка данных</h2><!-- key: import.export (есть) -->
+    <p class="muted small">Все ваши клиенты с заметками, консультациями, кейсами, платежами, очередями, бронями и учётными записями сейфа одним файлом. Файл можно держать у себя как копию или сверять с ним CRM. В нём данные клиентов, поэтому храните его так же бережно, как саму CRM.</p><!-- key: import.exportHintChoice («или загрузить обратно» ушло в вариант JSON) -->
+    <form class="form-card" onsubmit="return false">
+      <fieldset class="booking-options">
+        <legend>Формат файла</legend><!-- key: import.exportFormat -->
+        <label class="booking-option">
+          <input type="radio" name="format-s8" value="json" checked>
+          <span>
+            <span class="booking-option-title">JSON</span><!-- key: import.exportJson -->
+            <span class="muted small">Можно загрузить обратно: что вы исправите в файле, вернётся в CRM.</span><!-- key: import.exportJsonHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="format-s8" value="xlsx">
+          <span>
+            <span class="booking-option-title">Excel</span><!-- key: import.exportExcel -->
+            <span class="muted small">Таблица, которую удобно смотреть в Excel и Google Таблицах.</span><!-- key: import.exportExcelHint -->
+          </span>
+        </label>
+      </fieldset>
+      <label class="checkbox"><input type="checkbox" checked>С паролями из сейфа</label><!-- key: import.exportWithPasswords (есть) -->
+      <div class="alert alert-warn" role="note">Пароли клиентов будут в файле открытым текстом. Не отдавайте этот файл ИИ и никому его не пересылайте, а после переноса удалите.</div><!-- key: import.exportPasswordsWarning (есть) -->
+      <div class="form-grid">
+        <div class="field">
+          <div class="field-box password-input"><label for="s8-pw">Текущий пароль</label><input id="s8-pw" type="password" autocomplete="current-password" placeholder=" " value="demo-pass-0000"><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </div><!-- key: auth.currentPassword (есть) -->
+        <div class="field">
+            <div class="field-box"><label for="s8-code">Код из приложения</label><input id="s8-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder=" " aria-invalid="true" aria-describedby="s8-code-error"></div>
+            <div class="field-notes"><small id="s8-code-error" class="field-error small">Неверный или уже использованный код.</small></div><!-- errors.invalid_code (есть) -->
+          </div><!-- key: import.exportCode (есть) -->
+      </div>
+      
+      <div class="form-actions">
+        <button type="submit" class="btn btn-p">Выгрузить данные</button><!-- key: import.exportSubmit (есть) -->
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 9">
+  <h2 class="h2 mock-caption">Состояние 9: после 1.30: файл Excel отклонён (длинное имя файла), выгрузка Excel только для просмотра</h2>
+  <p class="muted">Шаг 1 — как в состояниях 1–4. Второй шаг принимает только .json; Excel выбран, выгрузка идёт (кнопка ждёт).</p>
+  <section class="card import-step">
+    <h2 class="h2">2. Загрузите файл</h2><!-- key: import.stepFileJson -->
+    <div class="form-grid import-file">
+      <div class="field">
+        <div class="field-box field-file">
+          <label id="s9-file-label" for="s9-file">Файл VisaCRM</label><!-- key: import.file (есть) -->
+          <span class="field-file-name" title="Клиенты_2023-2025_все_подачи_финальная_версия_исправленная (3).xlsx">Клиенты_2023-2025_все_подачи_финальная_версия_исправленная (3).xlsx</span>
+          <button id="s9-file" type="button" class="field-file-pick" aria-invalid="true">Выбрать</button>
+          <input type="file" accept=".json,application/json" hidden>
+        </div>
+        <div class="field-notes">
+          <small id="s9-file-error" class="field-error small">Файлы Excel больше не загружаются. Подготовьте файл JSON, как сказано в первом шаге.</small><!-- key: errors.xlsx_not_accepted (1.30) -->
+          <small class="muted small">JSON до 10 МБ и 20 000 записей. Файл ждёт на сервере, пока вы не подтвердите загрузку или не отмените её, но не дольше суток. До подтверждения в картотеку ничего не попадает.</small><!-- key: import.fileHint (есть) с import.fileTypes → «JSON» после 1.30 -->
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="card form-card" id="export-s9" aria-labelledby="export-title-s9">
+    <h2 class="h2" id="export-title-s9">Выгрузка данных</h2><!-- key: import.export (есть) -->
+    <p class="muted small">Все ваши клиенты с заметками, консультациями, кейсами, платежами, очередями, бронями и учётными записями сейфа одним файлом. Файл можно держать у себя как копию или сверять с ним CRM. В нём данные клиентов, поэтому храните его так же бережно, как саму CRM.</p><!-- key: import.exportHintChoice («или загрузить обратно» ушло в вариант JSON) -->
+    <form class="form-card" onsubmit="return false">
+      <fieldset class="booking-options">
+        <legend>Формат файла</legend><!-- key: import.exportFormat -->
+        <label class="booking-option">
+          <input type="radio" name="format-s9" value="json">
+          <span>
+            <span class="booking-option-title">JSON</span><!-- key: import.exportJson -->
+            <span class="muted small">Можно загрузить обратно: что вы исправите в файле, вернётся в CRM.</span><!-- key: import.exportJsonHint -->
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="format-s9" value="xlsx" checked>
+          <span>
+            <span class="booking-option-title">Excel, только для просмотра</span><!-- key: import.exportExcelView -->
+            <span class="muted small">Удобно смотреть в Excel и Google Таблицах. Загрузить этот файл обратно нельзя.</span><!-- key: import.exportExcelViewHint -->
+          </span>
+        </label>
+      </fieldset>
+      <label class="checkbox"><input type="checkbox">С паролями из сейфа</label><!-- key: import.exportWithPasswords (есть) -->
+      
+      <div class="form-grid">
+        <div class="field">
+          <div class="field-box password-input"><label for="s9-pw">Текущий пароль</label><input id="s9-pw" type="password" autocomplete="current-password" placeholder=" "><button type="button" class="password-toggle" aria-label="Показать пароль" aria-pressed="false" title="Показать пароль"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </div><!-- key: auth.currentPassword (есть) -->
+        
+      </div>
+      
+      <div class="form-actions">
+        <button type="submit" class="btn btn-p" disabled>Готовим файл…</button><!-- key: import.exporting (есть) -->
+      </div>
+    </form>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Строки">
+  <h2 class="h2 mock-caption">Новые строки RU и EN</h2>
+  <p class="muted">Новых подписей полей нет (правило 24 знаков не задето); к кнопкам и вариантам выбора оно не относится. Строки описания полей (что это, как писать) по каждому полю — из data_format.py, их тексты — data-format.md → «Версия 2».</p>
+  <section class="card">
+  <div class="table-wrap">
+    <table class="tbl mock-table">
+      <thead><tr><th>Ключ</th><th>Где</th><th>Русский</th><th>English</th></tr></thead>
+      <tbody>
+<tr><td>import.stepPrepareJson</td><td>шаг 1, заголовок</td><td>1. Подготовьте файл</td><td>1. Prepare the file</td></tr>
+<tr><td>import.prepareJsonPrompt</td><td>шаг 1, пункт 1</td><td>Выберите, что переносить, и скопируйте промт. В нём уже есть ваши списки: страны и города, каналы, партнёры, цели, регистраторы и системы сейфа.</td><td>Choose what to move and copy the prompt. It already has your lists: countries and cities, channels, partners, purposes, registrars and vault systems.</td></tr>
+<tr><td>import.prepareJsonFiles</td><td>шаг 1, пункт 3</td><td>Приложите свои таблицы и пример. ИИ спросит, как работать, разберёт таблицы, задаст вопросы и соберёт файл JSON.</td><td>Attach your spreadsheets and the example. The AI asks how to work, reviews the spreadsheets, asks its questions and builds a JSON file.</td></tr>
+<tr><td>import.prepareJsonOwn</td><td>под пунктами</td><td>Можно обойтись без ИИ и собрать файл своим скриптом по примеру и описанию полей.</td><td>You can also skip the AI and build the file with your own script from the example and the field description.</td></tr>
+<tr><td>import.volume</td><td>подпись выбора</td><td>Что переносить</td><td>What to move</td></tr>
+<tr><td>import.volume.main</td><td>вариант</td><td>Только основное</td><td>Main data only</td></tr>
+<tr><td>import.volume.mainHint</td><td>под вариантом</td><td>Клиенты с заметками и консультациями, кейсы и платежи. Остальное можно внести вручную.</td><td>Clients with their notes and consultations, cases and payments. You can add the rest by hand.</td></tr>
+<tr><td>import.volume.all</td><td>вариант</td><td>Всё</td><td>Everything</td></tr>
+<tr><td>import.volume.allHint</td><td>под вариантом</td><td>Основное и ещё расходы, талоны регистраторам, очереди, заявки с окном, брони и учётные записи с паролями.</td><td>The main data plus expenses, registrar talons, queues, windowed applications, bookings and accounts with passwords.</td></tr>
+<tr><td>import.volumeNote</td><td>под выбором</td><td>Выбор меняет только пример, промт и описание полей. Загрузится всё, что есть в файле.</td><td>The choice changes only the example, the prompt and the field description. Everything in the file is loaded.</td></tr>
+<tr><td>import.downloadExample</td><td>кнопка</td><td>Скачать пример</td><td>Download example</td></tr>
+<tr><td>import.exampleFile / …All</td><td>имя файла</td><td>VisaCRM-пример-основное.json / VisaCRM-пример-всё.json</td><td>VisaCRM-example-main.json / VisaCRM-example-all.json</td></tr>
+<tr><td>import.showFields / hideFields</td><td>ссылка</td><td>Показать описание полей / Скрыть описание полей</td><td>Show field description / Hide field description</td></tr>
+<tr><td>import.copyByHand</td><td>над промтом, если буфер недоступен</td><td>Браузер не дал скопировать промт сам. Выделите текст в поле и скопируйте его.</td><td>The browser did not let us copy the prompt. Select the text in the box and copy it.</td></tr>
+<tr><td>import.fields.file</td><td>описание</td><td>Один файл JSON в кодировке UTF-8, до 10 МБ и 20 000 записей. В начале файла &quot;format&quot;: &quot;visacrm&quot; и &quot;version&quot;: 2.</td><td>One JSON file in UTF-8, up to 10 MB and 20,000 records. It starts with &quot;format&quot;: &quot;visacrm&quot; and &quot;version&quot;: 2.</td></tr>
+<tr><td>import.fields.required</td><td>описание</td><td>Обязательно только имя или фамилия клиента. У других записей обязательные поля отмечены *: без них запись не загрузится.</td><td>Only the client&#x27;s first or last name is required. Other records mark their required fields with *: without them the record is not loaded.</td></tr>
+<tr><td>import.fields.missing</td><td>описание</td><td>Если значения нет, не пишите поле или напишите null. Поле, которого здесь нет, CRM не загрузит и назовёт в отчёте, чтобы вы внесли его вручную.</td><td>If there is no value, leave the field out or write null. A field that is not listed here is not loaded: the CRM names it in the report so you can enter it by hand.</td></tr>
+<tr><td>import.fields.sections / values / lists</td><td>подзаголовки</td><td>Разделы / Как писать значения / Ваши списки</td><td>Sections / How to write values / Your lists</td></tr>
+<tr><td>import.fields.col*</td><td>колонки</td><td>Раздел, Поле, Вид, Что это, Где лежит, Как писать, Пример, Значения</td><td>Section, Field, Kind, What it is, Where, How to write, Example, Values</td></tr>
+<tr><td>import.fields.extra</td><td>метка</td><td>дополнительно</td><td>additional</td></tr>
+<tr><td>import.fields.codeWords</td><td>описание</td><td>Вместо кода можно написать слово: «виза» вместо visa.</td><td>Instead of a code you can write the word: «виза» for visa.</td></tr>
+<tr><td>import.fields.listsNote / …All</td><td>описание</td><td>Пишите значения так же, как здесь. Незнакомый канал, партнёра, цель или регистратора CRM предложит добавить в список, а город (и систему сейфа) придётся исправить в файле.</td><td>Write the values as they are here. The CRM offers to add an unknown channel, partner, purpose or registrar to your lists; a city (or a vault system) has to be fixed in the file.</td></tr>
+<tr><td>import.fields.id</td><td>описание</td><td>У любой записи может быть ещё id: это номер записи в CRM, его пишет выгрузка. Сами его не заполняйте.</td><td>Any record may also have an id: the record&#x27;s number in the CRM, written by the export. Do not fill it in yourself.</td></tr>
+<tr><td>import.stepFileJson</td><td>шаг 2, заголовок</td><td>2. Загрузите файл</td><td>2. Upload the file</td></tr>
+<tr><td>import.exportHintChoice</td><td>выгрузка, 1.29</td><td>Все ваши клиенты с заметками, консультациями, кейсами, платежами, очередями, бронями и учётными записями сейфа одним файлом. Файл можно держать у себя как копию или сверять с ним CRM. В нём данные клиентов, поэтому храните его так же бережно, как саму CRM.</td><td>All your clients with their notes, consultations, cases, payments, queues, bookings and vault accounts in one file. Keep it as a copy or check the CRM against it. It holds your clients&#x27; data, so keep it as carefully as the CRM itself.</td></tr>
+<tr><td>import.exportFormat</td><td>выгрузка, 1.29</td><td>Формат файла</td><td>File format</td></tr>
+<tr><td>import.exportJson / …Hint</td><td>выгрузка, 1.29</td><td>JSON / Можно загрузить обратно: что вы исправите в файле, вернётся в CRM.</td><td>JSON / Can be loaded back: what you fix in the file goes back into the CRM.</td></tr>
+<tr><td>import.exportExcel / …Hint</td><td>выгрузка, 1.29</td><td>Excel / Таблица, которую удобно смотреть в Excel и Google Таблицах.</td><td>Excel / A spreadsheet that is easy to read in Excel and Google Sheets.</td></tr>
+<tr><td>import.exportFileJson / …WithPasswords</td><td>имя файла, 1.29</td><td>VisaCRM-выгрузка.json / VisaCRM-выгрузка-с-паролями.json</td><td>VisaCRM-export.json / VisaCRM-export-with-passwords.json</td></tr>
+<tr><td>import.exportExcelView / …Hint</td><td>выгрузка, 1.30</td><td>Excel, только для просмотра / Удобно смотреть в Excel и Google Таблицах. Загрузить этот файл обратно нельзя.</td><td>Excel, for viewing only / Easy to read in Excel and Google Sheets. This file cannot be loaded back.</td></tr>
+<tr><td>errors.xlsx_not_accepted</td><td>файл, 1.30</td><td>Файлы Excel больше не загружаются. Подготовьте файл JSON, как сказано в первом шаге.</td><td>Excel files are no longer loaded. Prepare a JSON file as the first step says.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  </section>
+</section>
+
+</div>
+</main>
+</body>
+</html>
