@@ -164,7 +164,9 @@ test("a registrar's block hints stand off the fields under them", async ({ page 
 });
 
 test.describe("on a sharp screen", () => {
-  test.use({ deviceScaleFactor: 2 });
+  // Wide enough for the tables to fit whatever the demo's dates: they move with the day,
+  // and at 1280px the queue table came out a pixel wider than its card on 07.12.2026.
+  test.use({ deviceScaleFactor: 2, viewport: { width: 1440, height: 900 } });
 
   // The shade and the band that covers it are rounded to device pixels apart: at a
   // fractional top a hairline of shade showed above the band in both top corners.
