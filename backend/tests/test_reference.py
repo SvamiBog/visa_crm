@@ -341,6 +341,21 @@ async def test_switched_off_country_hides_its_directions(client: AsyncClient, ma
     assert len(rules) == 27
 
 
+async def test_montenegro_is_a_destination_outside_schengen(
+    client: AsyncClient, make_user: MakeUser
+):
+    """Visas for Russians and Belarusians since 1 November 2026: the consultation and case
+    forms offer Montenegro, with its passport rules, and its days do not count to 90/180."""
+    await as_specialist(client, make_user)
+    countries = {c["code"]: c for c in (await client.get("/api/reference/countries")).json()}
+    montenegro = countries["ME"]
+    assert (montenegro["name_ru"], montenegro["name_en"]) == ("Черногория", "Montenegro")
+    assert montenegro["consultation_minutes"] == 30
+    assert montenegro["passport_max_age_years"] == 10
+    assert montenegro["passport_valid_after_months"] == 3
+    assert montenegro["schengen_since"] is None
+
+
 @pytest.mark.parametrize("role", ["specialist", "employee"])
 async def test_only_admin_edits_shared_reference(
     client: AsyncClient, make_user: MakeUser, role: str
