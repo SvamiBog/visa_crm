@@ -1446,7 +1446,7 @@ button.chip:active:not(:disabled) {
   overflow-y: auto;
   /* On a short or zoomed-in screen the menu scrolls: a thin bar in the menu's colours. */
   scrollbar-width: thin;
-  scrollbar-color: var(--c-nav-active) transparent;
+  scrollbar-color: color-mix(in srgb, var(--c-nav-muted) 55%, transparent) transparent;
   background: var(--c-nav);
   padding: 20px 12px 16px;
   display: flex;
