@@ -264,6 +264,14 @@ button,
   box-sizing: border-box;
 }
 
+/* A framed group of fields is as wide as its place, like a `div`. The browser's own
+   `min-inline-size: min-content` let the widest thing inside stretch it past its window:
+   «Города как у», a list as wide as its longest option, pushed «Города подачи» of
+   «Направления» out of the form's window and gave it a sideways scrollbar. */
+fieldset {
+  min-inline-size: 0;
+}
+
 /* A closed disclosure (components/Disclosure.tsx) stays closed whatever its class shows. */
 [hidden] {
   display: none !important;
@@ -1436,6 +1444,9 @@ button.chip:active:not(:disabled) {
   top: 0;
   height: 100dvh;
   overflow-y: auto;
+  /* On a short or zoomed-in screen the menu scrolls: a thin bar in the menu's colours. */
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--c-nav-muted) 55%, transparent) transparent;
   background: var(--c-nav);
   padding: 20px 12px 16px;
   display: flex;
@@ -2145,6 +2156,21 @@ button.chip:active:not(:disabled) {
 
 .form-dialog-body p {
   margin: 0;
+}
+
+/* A form taller than its window (a laptop's screen, a page zoomed in) scrolls with a thin
+   bar in the theme's colours, not the browser's wide grey one with arrows. The colour is
+   inherited by what scrolls inside (a long note, a table); the width is not. */
+.form-dialog,
+.confirm {
+  scrollbar-color: var(--c-field-border) transparent;
+}
+
+.form-dialog-body,
+.confirm-details,
+.form-dialog textarea,
+.form-dialog .table-wrap {
+  scrollbar-width: thin;
 }
 
 /* The foot: an error of no field, then the form's buttons, «Сохранить» first as in every
