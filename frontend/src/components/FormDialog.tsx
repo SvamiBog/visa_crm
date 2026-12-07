@@ -437,6 +437,42 @@ export function FormDialog(props: FormDialogProps) {
     };
   }, []);
 
+  // Moved to by the keyboard, a field comes out from under the shade whole, its label too.
+  // The browser brings into sight only the part of a date that takes the focus (its day, say),
+  // and leaves the rest under the head. A press or a tap moves nothing: that place was chosen.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const body = bodyRef.current;
+    if (!dialog || !body) return;
+    let byKey = false;
+    let frame = 0;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab") byKey = true;
+    };
+    const onPointer = () => {
+      byKey = false;
+    };
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (!byKey || !(target instanceof Element)) return;
+      cancelAnimationFrame(frame);
+      // After the browser's own scroll to the focus; the middle's `scroll-padding` keeps the
+      // field clear of the shade.
+      frame = requestAnimationFrame(() =>
+        (target.closest(".field-box") ?? target).scrollIntoView({ block: "nearest" }),
+      );
+    };
+    dialog.addEventListener("keydown", onKey, true);
+    dialog.addEventListener("pointerdown", onPointer, true);
+    body.addEventListener("focusin", onFocus);
+    return () => {
+      cancelAnimationFrame(frame);
+      dialog.removeEventListener("keydown", onKey, true);
+      dialog.removeEventListener("pointerdown", onPointer, true);
+      body.removeEventListener("focusin", onFocus);
+    };
+  }, []);
+
   // A phone: the sheet stands above the on-screen keyboard and is no taller than the room
   // left, so the field in focus and the buttons can be scrolled to.
   useEffect(() => {
