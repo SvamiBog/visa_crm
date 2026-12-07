@@ -307,5 +307,71 @@ for (const lang of ["ru", "en"] as const) {
         }
       });
     }
+
+    // The browser brings into sight only the part of a date that takes the focus (its day,
+    // month or year), so the date's frame and label stayed under the fade. Moved to by the
+    // keyboard, the whole field comes out.
+    test("a date reached by Shift+Tab comes out from under the fade whole", async ({
+      browser,
+      page,
+      baseURL,
+    }) => {
+      expect(PASSWORD, "DEMO_PASSWORD: the demo accounts' password").not.toBe("");
+      const login = await page.request.post("/api/auth/login", {
+        data: { email: EMAIL, password: PASSWORD },
+      });
+      expect(login.ok(), await login.text()).toBe(true);
+      const card = await ownCard(page.request);
+      const context = await browser.newContext({
+        ...zoomed(150),
+        baseURL,
+        storageState: await page.context().storageState(),
+      });
+      await context.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+      try {
+        const zoomedPage = await context.newPage();
+        await zoomedPage.goto(`/app/clients/${card}`);
+        await zoomedPage
+          .locator(".page-header")
+          .getByRole("button", { name: t("reference.edit"), exact: true })
+          .click();
+        const dialog = zoomedPage.getByRole("dialog", { name: t("contacts.editTitle") });
+        await settled(dialog);
+        const date = dialog.getByLabel(t("contacts.birthDate"), { exact: true });
+        const focused = () => date.evaluate((d) => d === document.activeElement);
+
+        // From the field after the date, the date's frame under the fade: a little above the
+        // middle's edge (the browser sees its day and moves nothing) and right under it.
+        for (const under of [2, -12]) {
+          await date.focus();
+          for (let step = 0; step < 5 && (await focused()); step++) {
+            await zoomedPage.keyboard.press("Tab");
+          }
+          expect(await focused(), "the focus is past the date").toBe(false);
+          const gap = await date.evaluate((d, under) => {
+            const body = d.closest(".form-dialog-body")!;
+            const frame = d.closest(".field-box")!;
+            body.scrollTop +=
+              frame.getBoundingClientRect().top - body.getBoundingClientRect().top + under;
+            return frame.getBoundingClientRect().top - body.getBoundingClientRect().top;
+          }, under);
+          expect(gap, "the date's frame is under the fade").toBeLessThan(23);
+
+          await zoomedPage.keyboard.press("Shift+Tab");
+          expect(await focused(), "the focus is back on the date").toBe(true);
+          // The middle keeps 24px under the head (`scroll-padding-block`), the fade's height.
+          await expect
+            .poll(() =>
+              date.evaluate((d) => {
+                const body = d.closest(".form-dialog-body")!.getBoundingClientRect();
+                return d.closest(".field-box")!.getBoundingClientRect().top - body.top;
+              }),
+            )
+            .toBeGreaterThanOrEqual(23);
+        }
+      } finally {
+        await context.close();
+      }
+    });
   });
 }
