@@ -2167,6 +2167,8 @@ button.chip:active:not(:disabled) {
    press goes through it to the field. The head and the foot stand over the middle. */
 .form-dialog-body {
   scrollbar-width: none;
+  /* Its own layer: a field's label (`z-index: 1`) would stand over the head's fade. */
+  isolation: isolate;
 }
 
 .form-dialog-head,
