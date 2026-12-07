@@ -424,7 +424,12 @@ export function FormDialog(props: FormDialogProps) {
     const sizes = new ResizeObserver(mark);
     sizes.observe(body);
     const changes = new MutationObserver(mark);
-    changes.observe(body, { childList: true, subtree: true, attributes: true });
+    changes.observe(body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
     return () => {
       body.removeEventListener("scroll", mark);
       sizes.disconnect();
