@@ -13,11 +13,15 @@ The export gives the workspace back in the same format, a file the import reads 
 one with the vault's passwords, with two-factor login on, also with a code from the app.
 
 The readers are app/core/workbook.py (XLSX) and app/core/data_json.py (JSON, backlog 1.27:
-only while the IMPORT_JSON flag is on), the engine app/core/data_import.py, the cards
-app/core/import_cards.py; the rules are in docs/decisions.md → «Формат данных VisaCRM» and
-«Карточки до загрузки».
+only while the IMPORT_JSON flag is on). With the flag on, the page offers the guide to the JSON
+file instead of the template (backlog 1.28, app/core/format_guide.py): the prompt with the
+workspace's lists, the field description and an example, for «только основное» or «всё».
+The engine is app/core/data_import.py, the cards app/core/import_cards.py; the rules are in
+docs/decisions.md → «Формат данных VisaCRM», «Карточки до загрузки» and «Формат данных
+VisaCRM, версия 2: JSON».
 """
 
+import json
 import unicodedata
 import uuid
 from datetime import datetime
@@ -48,9 +52,20 @@ from app.core.data_import import MAX_CHOICES, NEW, SKIP, Progress, WorkbookImpor
 from app.core.data_json import read_file
 from app.core.db import get_sessionmaker, scope_to_tenant
 from app.core.documents import content_disposition
+from app.core.format_guide import (
+    LIST_TITLES,
+    GuideLists,
+    Volume,
+    example,
+    guide,
+    guide_lists,
+    lists_of,
+    rules,
+    values,
+)
 from app.core.import_cards import Card, cards, render, summary
 from app.core.import_jobs import ImportJob, ImportRunning
-from app.core.import_prompt import import_prompt
+from app.core.import_prompt import import_prompt, json_prompt
 from app.core.import_uploads import Upload
 from app.core.security import MAX_PASSWORD_LENGTH
 from app.core.two_factor import looks_like_recovery_code, unseal_secret, verify_totp
@@ -295,6 +310,54 @@ class PromptOut(BaseModel):
     text: str
 
 
+class FieldLineOut(BaseModel):
+    fields: list[str]
+    required: list[str]
+    extra: bool
+    what: str
+    how: str
+
+
+class SectionOut(BaseModel):
+    name: str
+    title: str
+    what: str
+    where: str
+    extra: bool
+    lines: list[FieldLineOut]
+
+
+class ValueOut(BaseModel):
+    kind: str
+    how: str
+    example: str
+
+
+class DirectionOut(BaseModel):
+    country: str
+    code: str
+    submission: str
+    cities: list[str]
+
+
+class ListOut(BaseModel):
+    name: str
+    title: str
+    values: list[str]
+
+
+class FormatOut(BaseModel):
+    """The description of the JSON file for the volume: its rules, sections, how values are
+    written, the fields and the workspace's lists. Texts in backticks are names of the file."""
+
+    rules: list[str]
+    sections: list[SectionOut]
+    values: list[ValueOut]
+    currency: str
+    directions: list[DirectionOut]
+    lists: list[ListOut]
+
+
 class ExportIn(BaseModel):
     """The export of the workspace, confirmed with the account's password: the file holds
     every client's data (the owner's decision on PR #162). With the vault's passwords and
@@ -325,6 +388,18 @@ async def _read(content: bytes) -> Workbook:
             else status.HTTP_422_UNPROCESSABLE_CONTENT
         )
         raise HTTPException(code, error.code) from error
+
+
+def _json_only() -> None:
+    """The guide to the JSON file is there only while JSON loads (backlog 1.28)."""
+    if not get_settings().import_json_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+
+
+async def _guide_lists(session: AsyncSession, user: CurrentUser, language: str) -> GuideLists:
+    assert user.tenant_id is not None
+    tenant = await session.get_one(Tenant, user.tenant_id)
+    return await guide_lists(session, language, tenant.base_currency)
 
 
 def _upload(upload_id: uuid.UUID, user: CurrentUser) -> Upload:
@@ -737,9 +812,85 @@ async def export_data(
 
 
 @router.get("/prompt")
-async def get_prompt(user: Specialist, language: Annotated[Language, Query()] = "ru") -> PromptOut:
-    """The universal prompt (docs/import-prompt.md) in the interface's language."""
-    return PromptOut(text=import_prompt(language))
+async def get_prompt(
+    user: Specialist,
+    session: TenantSession,
+    language: Annotated[Language, Query()] = "ru",
+    volume: Annotated[Volume, Query()] = "main",
+) -> PromptOut:
+    """The universal prompt (docs/import-prompt.md) in the interface's language. With JSON on,
+    the one for a JSON file of the volume, with the workspace's lists; otherwise the one for the
+    template."""
+    if not get_settings().import_json_enabled:
+        return PromptOut(text=import_prompt(language))
+    lists = await _guide_lists(session, user, language)
+    return PromptOut(text=json_prompt(language, volume, lists))
+
+
+@router.get("/format")
+async def get_format(
+    user: Specialist,
+    session: TenantSession,
+    language: Annotated[Language, Query()] = "ru",
+    volume: Annotated[Volume, Query()] = "main",
+) -> FormatOut:
+    """The description of the JSON file (docs/data-format.md → «Версия 2») for the volume, as
+    the page shows it to the specialist or her own script's author."""
+    _json_only()
+    lists = await _guide_lists(session, user, language)
+    titles = {name: title for name, title, _ in LIST_TITLES}
+    return FormatOut(
+        rules=rules(language),
+        sections=[
+            SectionOut(
+                name=s.name,
+                title=s.title,
+                what=s.what,
+                where=s.where,
+                extra=s.extra,
+                lines=[
+                    FieldLineOut(
+                        fields=list(line.fields),
+                        required=list(line.required),
+                        extra=line.extra,
+                        what=line.what,
+                        how=line.how,
+                    )
+                    for line in s.lines
+                ],
+            )
+            for s in guide(volume, language)
+        ],
+        values=[ValueOut(kind=k, how=h, example=e) for k, h, e in values(language)],
+        currency=lists.currency,
+        directions=[
+            DirectionOut(country=d.country, code=d.code, submission=d.submission, cities=d.cities)
+            for d in lists.directions
+        ],
+        lists=[
+            ListOut(name=name, title=titles[name][0 if language == "ru" else 1], values=items)
+            for name, items in lists_of(lists, volume)
+        ],
+    )
+
+
+@router.get("/example")
+async def download_example(
+    user: Specialist,
+    language: Annotated[Language, Query()] = "ru",
+    volume: Annotated[Volume, Query()] = "main",
+) -> Response:
+    """A JSON file of the format with invented clients, for the volume: what a file looks like
+    for the AI or a script to follow. It loads into an empty workspace without a mistake."""
+    _json_only()
+    content = json.dumps(example(volume, language), ensure_ascii=False, indent=2) + "\n"
+    words = {"ru": ("пример", "основное", "всё"), "en": ("example", "main", "all")}[language]
+    name = f"VisaCRM-{words[0]}-{words[1] if volume == 'main' else words[2]}.json"
+    return Response(
+        content.encode(),
+        media_type="application/json",
+        headers={"Content-Disposition": content_disposition(name)},
+    )
 
 
 @router.get("/{run_id}")

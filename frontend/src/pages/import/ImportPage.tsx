@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 import { useMe } from "../../auth";
+import { useDisclosure } from "../../components/Disclosure";
 import { Field, FormError, useFieldErrors } from "../../components/Field";
 import { FileField } from "../../components/FileField";
 import { PasswordField } from "../../components/PasswordField";
@@ -12,35 +13,42 @@ import {
   CREATABLE,
   MAX_IMPORT_BYTES,
   cancelImportUpload,
+  downloadImportExample,
   downloadImportTemplate,
   exportWorkspace,
   fetchImportPrompt,
   promptLanguage,
   startImportJob,
   uploadImportFile,
+  useImportFormat,
   useImportJob,
   useImportReport,
   useImportRuns,
   useImportUpload,
   useRunningImportJobs,
   useSampleCards,
+  type FormatSection,
   type ImportChoices,
+  type ImportFormat,
   type ImportIssue,
   type ImportJob,
   type ImportReport,
   type ImportRunSummary,
   type ImportUpload,
+  type ImportVolume,
 } from "../../imports";
 import { useWorkspace } from "../../workspace";
 import { ErrorAlert } from "../clients/ui";
 import { CardList, CardView, useIssueText } from "./ImportCard";
 
 // «Импорт таблиц» (backlog 1.21, 1.22, docs/data-format.md): the template and the prompt for
-// the AI, then the workbook it makes. The file is uploaded once and waits on the server: a
-// few sample cards first, then the check of the whole file with every card it will make,
-// and only when the specialist confirms is it loaded into the CRM. The runs go on on the
-// server in the background; the page shows how far they are and, opened again, goes on
-// where it was.
+// the AI, then the workbook it makes. With JSON on (backlog 1.27, 1.28) the first step is the
+// guide to the JSON file instead: what to carry over, the prompt with the workspace's lists,
+// an example and the field description (docs/prototype/import-prepare.html). The file is
+// uploaded once and waits on the server: a few sample cards first, then the check of the
+// whole file with every card it will make, and only when the specialist confirms is it
+// loaded into the CRM. The runs go on on the server in the background; the page shows how
+// far they are and, opened again, goes on where it was.
 
 // The order counts come in: people first, then what hangs on them.
 const COUNT_ORDER = [
@@ -232,10 +240,10 @@ export function ImportPage() {
         </div>
       </header>
 
-      <Prepare />
+      {json ? <PrepareJson /> : <Prepare />}
 
       <section className="card import-step">
-        <h2 className="h2">{t("import.stepFile")}</h2>
+        <h2 className="h2">{t(json ? "import.stepFileJson" : "import.stepFile")}</h2>
         <div className="form-grid import-file">
           <FileField
             label={t("import.file")}
@@ -646,6 +654,345 @@ function Prepare() {
         />
       )}
     </section>
+  );
+}
+
+const VOLUMES: ImportVolume[] = ["main", "all"];
+
+/** The first step with JSON on (backlog 1.28): she chooses what to carry over, copies the
+ * prompt for it, downloads the example and may open the field description. */
+function PrepareJson() {
+  const { t, i18n } = useTranslation();
+  const language = promptLanguage(i18n.resolvedLanguage);
+  const queryClient = useQueryClient();
+  const [volume, setVolume] = useState<ImportVolume>("main");
+  const [copied, setCopied] = useState(false);
+  // The browser did not let the page copy: the prompt is shown with a line to copy by hand.
+  const [byHand, setByHand] = useState(false);
+  const promptPart = useDisclosure();
+  const fieldsPart = useDisclosure();
+  const promptKey = ["imports", "prompt", language, volume];
+  const prompt = useQuery({
+    queryKey: promptKey,
+    queryFn: () => fetchImportPrompt(language, volume),
+    enabled: promptPart.open,
+    placeholderData: keepPreviousData,
+  });
+  const format = useImportFormat(language, volume, fieldsPart.open);
+  const copying = useMutation({
+    mutationFn: async () => {
+      const text = await queryClient.fetchQuery({
+        queryKey: promptKey,
+        queryFn: () => fetchImportPrompt(language, volume),
+      });
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // No clipboard (an old browser, no permission): the prompt is shown to copy by hand.
+        return false;
+      }
+    },
+    onSuccess: (done) => {
+      setCopied(done);
+      setByHand(!done);
+      if (!done) promptPart.show();
+    },
+  });
+  const downloading = useMutation({
+    mutationFn: () =>
+      downloadImportExample(
+        language,
+        volume,
+        t(volume === "main" ? "import.exampleFile" : "import.exampleFileAll"),
+      ),
+  });
+  const choose = (next: ImportVolume) => {
+    setVolume(next);
+    setCopied(false);
+    setByHand(false);
+  };
+
+  return (
+    <section className="card import-step">
+      <h2 className="h2">{t("import.stepPrepareJson")}</h2>
+      <ol className="import-how">
+        <li>{t("import.prepareJsonPrompt")}</li>
+        <li>{t("import.preparePrompt")}</li>
+        <li>{t("import.prepareJsonFiles")}</li>
+      </ol>
+      <p className="muted small import-note">{t("import.prepareJsonOwn")}</p>
+      <div className="alert alert-warn import-note" role="note">
+        {t("import.privacy")}
+      </div>
+      <div className="import-volume">
+        <fieldset className="booking-options">
+          <legend>{t("import.volume")}</legend>
+          {VOLUMES.map((v) => (
+            <label key={v} className="booking-option">
+              <input
+                type="radio"
+                name="import-volume"
+                value={v}
+                checked={volume === v}
+                onChange={() => choose(v)}
+              />
+              <span>
+                <span className="booking-option-title">{t(`import.volume.${v}`)}</span>
+                <span className="muted small">{t(`import.volume.${v}Hint`)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <p className="muted small">{t("import.volumeNote")}</p>
+      </div>
+      <div className="form-actions">
+        <button
+          type="button"
+          className="btn btn-p"
+          disabled={copying.isPending}
+          onClick={() => copying.mutate()}
+        >
+          {copied ? t("import.promptCopied") : t("import.copyPrompt")}
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={downloading.isPending}
+          onClick={() => downloading.mutate()}
+        >
+          {t("import.downloadExample")}
+        </button>
+      </div>
+      <div className="import-toggles">
+        <button className="link-button" {...promptPart.button}>
+          {promptPart.open ? t("import.hidePrompt") : t("import.showPrompt")}
+        </button>
+        <button className="link-button" {...fieldsPart.button}>
+          {fieldsPart.open ? t("import.hideFields") : t("import.showFields")}
+        </button>
+      </div>
+      {copying.isError && <ErrorAlert error={copying.error} />}
+      {downloading.isError && <ErrorAlert error={downloading.error} />}
+      <div {...promptPart.panel}>
+        {prompt.isLoading && <p className="muted">{t("common.loading")}</p>}
+        {prompt.isError && <ErrorAlert error={prompt.error} />}
+        {byHand && <p className="muted small import-copy-note">{t("import.copyByHand")}</p>}
+        {prompt.data !== undefined && (
+          <textarea
+            className="import-prompt"
+            aria-label={t("import.promptLabel")}
+            readOnly
+            rows={14}
+            value={prompt.data}
+          />
+        )}
+      </div>
+      <div {...fieldsPart.panel}>
+        {format.isLoading && <p className="muted">{t("common.loading")}</p>}
+        {format.isError && <ErrorAlert error={format.error} />}
+        {format.data && <FormatView format={format.data} />}
+      </div>
+    </section>
+  );
+}
+
+/** A text of the description: names of the file (in backticks) in the code font. */
+function Quoted({ text }: { text: string }) {
+  return (
+    <>
+      {text.split("`").map((part, i) =>
+        i % 2 ? (
+          <span key={i} className="import-key">
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+function Extra() {
+  const { t } = useTranslation();
+  return <span className="chip st-gray">{t("import.fields.extra")}</span>;
+}
+
+/** The field description of the JSON file (docs/data-format.md → «Версия 2»): the rules and
+ * the sections at once, the rest part by part, each opening on its heading. */
+function FormatView({ format }: { format: ImportFormat }) {
+  const { t } = useTranslation();
+  // The note goes by the description shown, which stays while the other volume loads: only
+  // «всё» lists the vault systems.
+  const everything = format.lists.some((list) => list.name === "systems");
+  const none = t("import.fields.none");
+  return (
+    <div className="import-format">
+      {format.rules.map((rule, i) => (
+        <p key={i}>
+          <Quoted text={rule} />
+        </p>
+      ))}
+      <h3 className="h3">{t("import.fields.sections")}</h3>
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>{t("import.fields.colSection")}</th>
+            <th>{t("import.fields.colWhat")}</th>
+            <th>{t("import.fields.colWhere")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {format.sections.map((s) => (
+            <tr key={s.name}>
+              <td>
+                <span className="import-key">{s.name}</span>
+              </td>
+              <td>
+                {s.what} {s.extra && <Extra />}
+              </td>
+              <td data-label={t("import.fields.colWhere")}>{s.where}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="import-format-parts">
+        <FormatPart title={t("import.fields.values")}>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>{t("import.fields.colKind")}</th>
+                <th>{t("import.fields.colHow")}</th>
+                <th>{t("import.fields.colExample")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {format.values.map((v) => (
+                <tr key={v.kind}>
+                  <td>{v.kind}</td>
+                  <td>
+                    <Quoted text={v.how} />
+                  </td>
+                  <td data-label={t("import.fields.colExample")}>
+                    <span className="import-key">{v.example}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </FormatPart>
+        {format.sections.map((s) => (
+          <SectionPart key={s.name} section={s} />
+        ))}
+        <FormatPart title={t("import.fields.lists")}>
+          <p>{t(everything ? "import.fields.listsNoteAll" : "import.fields.listsNote")}</p>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>{t("import.fields.colList")}</th>
+                <th>{t("import.fields.colValues")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{t("import.fields.currency")}</td>
+                <td>{format.currency}</td>
+              </tr>
+              <tr>
+                <td>{t("import.fields.directions")}</td>
+                <td>
+                  {format.directions.length ? (
+                    <ul className="import-lines">
+                      {format.directions.map((d) => (
+                        <li key={`${d.code}-${d.submission}`}>
+                          {d.country} ({d.code}), {d.submission}: {d.cities.join(", ") || none}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    none
+                  )}
+                </td>
+              </tr>
+              {format.lists.map((list) => (
+                <tr key={list.name}>
+                  <td>{list.title}</td>
+                  <td>{list.values.join(", ") || none}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </FormatPart>
+      </div>
+    </div>
+  );
+}
+
+function FormatPart({
+  title,
+  extra,
+  children,
+}: {
+  title: ReactNode;
+  extra?: boolean;
+  children: ReactNode;
+}) {
+  const part = useDisclosure();
+  return (
+    <div className="import-format-part">
+      <h3 className="h3">
+        <button className="disclosure-title" {...part.button}>
+          <span>
+            {title} {extra && <Extra />}
+          </span>
+        </button>
+      </h3>
+      <div {...part.panel}>{children}</div>
+    </div>
+  );
+}
+
+function SectionPart({ section }: { section: FormatSection }) {
+  const { t } = useTranslation();
+  const title = (
+    <>
+      {section.title} · <span className="import-key">{section.name}</span>
+    </>
+  );
+  return (
+    <FormatPart title={title} extra={section.extra}>
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th>{t("import.fields.colField")}</th>
+            <th>{t("import.fields.colWhat")}</th>
+            <th>{t("import.fields.colHow")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {section.lines.map((line) => (
+            <tr key={line.fields.join()}>
+              <td>
+                {line.fields.map((name, i) => (
+                  <span key={name}>
+                    {i > 0 && ", "}
+                    <span className="import-key">{name}</span>
+                    {line.required.includes(name) && "*"}
+                  </span>
+                ))}
+              </td>
+              <td>
+                <Quoted text={line.what} /> {line.extra && <Extra />}
+              </td>
+              <td data-label={t("import.fields.colHow")}>
+                <Quoted text={line.how} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </FormatPart>
   );
 }
 
