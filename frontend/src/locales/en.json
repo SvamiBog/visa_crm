@@ -1187,6 +1187,7 @@
   "finance.paidOnField": "Paid on",
   "finance.note": "Note",
   "finance.officialLabel": "Paid officially (taxed)",
+  "finance.taxOfficialHint": "Tax is calculated on payments marked «Paid officially». You'll find the box when you add or edit a payment.",
   "finance.spentOn": "Date",
   "finance.description": "What for",
   "finance.expenseHint": "An expense is something you pay for yourself, like a flight booking. The client buys the actual tickets, so don't add them here.",
