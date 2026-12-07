@@ -214,7 +214,11 @@ for (const lang of ["ru", "en"] as const) {
 
   test.describe(`a window at any zoom in ${lang}`, () => {
     for (const form of WINDOWS) {
-      test(`${form.name}: scrolls down at most, never sideways`, async ({ browser, page }) => {
+      test(`${form.name}: scrolls down at most, never sideways`, async ({
+        browser,
+        page,
+        baseURL,
+      }) => {
         // Seven pages, one per zoom.
         test.slow();
         expect(PASSWORD, "DEMO_PASSWORD: the demo accounts' password").not.toBe("");
@@ -229,7 +233,7 @@ for (const lang of ["ru", "en"] as const) {
           for (const [zoom, device] of ZOOMS) {
             const context = await browser.newContext({
               ...device,
-              baseURL: test.info().project.use.baseURL,
+              baseURL,
               storageState: signedIn,
             });
             await context.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
@@ -241,11 +245,9 @@ for (const lang of ["ru", "en"] as const) {
               await expect(dialog, zoom).toBeVisible();
               await settled(dialog);
               // What is folded inside is measured too.
-              for (const fold of await dialog
-                .locator(".disclosure-title[aria-expanded=false]")
-                .all()) {
-                await fold.click();
-              }
+              // Each opened fold leaves the set, so always the first one left.
+              const folded = dialog.locator(".disclosure-title[aria-expanded=false]");
+              while ((await folded.count()) > 0) await folded.first().click();
 
               const fit = await dialog.evaluate((d) => {
                 const body = d.querySelector(".form-dialog-body")!;
