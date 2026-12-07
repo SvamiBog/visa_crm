@@ -406,6 +406,32 @@ export function FormDialog(props: FormDialogProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, [requestClose]);
 
+  // The middle shows no scrollbar (styles.css): a shade under the head or over the foot says
+  // there is more that way. Read on a scroll, when the window changes its size and when what
+  // is in it changes (a fold opened, a row added, an error shown).
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const body = bodyRef.current;
+    if (!dialog || !body) return;
+    const mark = () => {
+      const below = body.scrollHeight - body.clientHeight - body.scrollTop;
+      // A zoomed page scrolls by fractions of a pixel: one pixel short is the end.
+      dialog.toggleAttribute("data-more-above", body.scrollTop > 1);
+      dialog.toggleAttribute("data-more-below", below > 1);
+    };
+    mark();
+    body.addEventListener("scroll", mark, { passive: true });
+    const sizes = new ResizeObserver(mark);
+    sizes.observe(body);
+    const changes = new MutationObserver(mark);
+    changes.observe(body, { childList: true, subtree: true, attributes: true });
+    return () => {
+      body.removeEventListener("scroll", mark);
+      sizes.disconnect();
+      changes.disconnect();
+    };
+  }, []);
+
   // A phone: the sheet stands above the on-screen keyboard and is no taller than the room
   // left, so the field in focus and the buttons can be scrolled to.
   useEffect(() => {

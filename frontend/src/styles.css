@@ -2150,23 +2150,67 @@ button.chip:active:not(:disabled) {
   gap: 16px;
   padding: 20px;
   /* A field reached by Tab or by its error stops with the text under it in sight, not flush
-     with the buttons; a third of the middle at most, when a keyboard leaves little of it. */
-  scroll-padding-block: 16px min(80px, 30%);
+     with the buttons; a third of the middle at most, when a keyboard leaves little of it.
+     At the top, clear of the fade under the head (below). */
+  scroll-padding-block: 24px min(80px, 30%);
 }
 
 .form-dialog-body p {
   margin: 0;
 }
 
-/* A form taller than its window (a laptop's screen, a page zoomed in) scrolls with a thin
-   bar in the theme's colours, not the browser's wide grey one with arrows. The colour is
-   inherited by what scrolls inside (a long note, a table); the width is not. */
+/* A form taller than its window (a laptop's screen, a page zoomed in) scrolls with no bar
+   (the owner's choice, 07.12.2026: even a thin one looked out of place): by the wheel, a
+   finger, the keyboard. The fields fade out under the head or over the foot where there is
+   more above or below; FormDialog marks the window `data-more-above` / `data-more-below`
+   as it scrolls. The fade is the window's own colour, so it reads in every theme, and a
+   press goes through it to the field. The head and the foot stand over the middle. */
+.form-dialog-body {
+  scrollbar-width: none;
+}
+
+.form-dialog-head,
+.form-dialog-foot {
+  position: relative;
+  z-index: 1;
+}
+
+.form-dialog-head::after,
+.form-dialog-foot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+
+/* Past the 1px border, on the middle's edge */
+.form-dialog-head::after {
+  top: calc(100% + 1px);
+  background: linear-gradient(var(--c-surface), transparent);
+}
+
+.form-dialog-foot::before {
+  bottom: calc(100% + 1px);
+  background: linear-gradient(transparent, var(--c-surface));
+}
+
+.form-dialog[data-more-above] .form-dialog-head::after,
+.form-dialog[data-more-below] .form-dialog-foot::before {
+  opacity: 1;
+}
+
+/* What else scrolls in a window (a long note, a table, the list of the question) keeps a
+   thin bar in the theme's colours, not the browser's wide grey one with arrows. The colour
+   is inherited; the width is not. */
 .form-dialog,
 .confirm {
   scrollbar-color: var(--c-field-border) transparent;
 }
 
-.form-dialog-body,
 .confirm-details,
 .form-dialog textarea,
 .form-dialog .table-wrap {
