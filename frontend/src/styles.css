@@ -4384,6 +4384,144 @@ a.kpi:focus-visible {
   margin-bottom: 16px;
 }
 
+/* «Что переносить» (backlog 1.28): two cards of `.booking-options`
+   (the choice of how a direction is booked, CountriesPage.tsx), the note 8px under them, and
+   the block keeps the step's 16px from the buttons, as `.import-note` does. */
+.import-volume {
+  margin: 0 0 16px;
+}
+
+.import-volume > p {
+  margin: 8px 0 0;
+}
+
+/* «Показать промт» and «Показать описание полей» in a row of their
+   own under the buttons, starting at the card's edge (as `.card > .link-button`), right above
+   what they open; 24px apart, so two text links do not read as one. */
+.import-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 8px;
+}
+
+.import-toggles > .link-button {
+  padding-inline: 0;
+}
+
+/* the line over the prompt when the browser did not let the page
+   copy it: the prompt's own 16px top margin stays above the text area. */
+.import-copy-note {
+  margin: 16px 0 0;
+}
+
+.import-copy-note + .import-prompt {
+  margin-top: 8px;
+}
+
+/* «Описание полей» (backlog 1.28): opened under the step's buttons
+   like the prompt. Its parts are 12px apart, a sub-heading has 24px above it; the field names,
+   codes and examples are in the code font, as in the prompt. */
+.import-format {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-border);
+}
+
+.import-format > * {
+  margin: 0;
+}
+
+.import-format > .h3 {
+  margin-top: 12px;
+}
+
+/* Each part of the description opens on its own heading (a closed part is one line), so a
+   phone shows a short list of sections instead of a hundred rows. */
+.import-format-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.import-format-part > .h3 {
+  margin: 0;
+}
+
+.import-format-part > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 16px;
+}
+
+.import-format-part > div > * {
+  margin: 0;
+}
+
+.import-format .tbl {
+  max-width: 960px;
+}
+
+.import-format .tbl td {
+  vertical-align: top;
+}
+
+.import-format .tbl td:first-child {
+  width: 32%;
+}
+
+/* The workspace's directions, one per line as in the prompt; a long one goes on indented, so
+   its second line does not read as the next direction. */
+.import-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-lines li {
+  padding-left: 16px;
+  text-indent: -16px;
+}
+
+.import-key {
+  font-family: var(--font-code);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone each row is a block: the name, what it is, then how to write it with its label
+   (the same move as `.template-codes`). */
+@media (max-width: 640px) {
+  .import-format thead {
+    display: none;
+  }
+
+  .import-format tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .import-format .tbl td,
+  .import-format .tbl td:first-child {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .import-format td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--c-muted);
+  }
+}
+
 .import-report {
   display: flex;
   flex-direction: column;

@@ -8,11 +8,13 @@ shows a card for every person of the book."""
 import base64
 from datetime import date
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from tests.support.helpers import MakeUser, finished_import, import_report, login, uploaded
+from tests.support.json_book import json_body, nested
 from tests.support.pilot_book_visacrm import BOOK, CLIENTS, SYSTEMS, xlsx
 from tests.test_data_export import exported, load_back
 
@@ -44,16 +46,24 @@ async def rows(engine: AsyncEngine, sql: str) -> list[dict]:
         return [dict(r) for r in (await conn.execute(text(sql))).mappings()]
 
 
+# The book as the XLSX file of version 1 and as the JSON file of version 2 (backlog 1.28).
+@pytest.mark.parametrize("kind", ["xlsx", "json"])
 async def test_the_pilot_book_in_the_format_loads_whole_and_once(
-    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine, kind: str
 ):
     tenant = await make_user("pilot@example.com")
     await login(client, "pilot@example.com")
-    for name, kind in SYSTEMS:
+    for name, system in SYSTEMS:
         await ok(
-            await client.post("/api/dictionaries/vault-systems", json={"name": name, "kind": kind})
+            await client.post(
+                "/api/dictionaries/vault-systems", json={"name": name, "kind": system}
+            )
         )
-    request = {"file_name": "VisaCRM-импорт.xlsx", "content": content()}
+    request = (
+        {"file_name": "VisaCRM-импорт.xlsx", "content": content()}
+        if kind == "xlsx"
+        else json_body(nested(xlsx()), file_name="VisaCRM-импорт.json")
+    )
 
     # The file waits on the server: a few sample cards, the check with every card, and
     # only then the import (backlog 1.22).
@@ -75,7 +85,8 @@ async def test_the_pilot_book_in_the_format_loads_whole_and_once(
     assert report["skipped"] == []
     # The test workspace has no visa centers in Belarus: the cities are not found.
     assert {(w["sheet"], w["column"], w["reason"]) for w in report["warnings"]} <= {
-        ("Кейсы", "Город подачи", "unknown_value")
+        ("Кейсы", "Город подачи", "unknown_value"),
+        ("cases", "city", "unknown_value"),
     }
     for table, number in TABLES.items():
         async with owner_engine.connect() as conn:
