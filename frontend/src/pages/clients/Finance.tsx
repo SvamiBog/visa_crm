@@ -389,7 +389,7 @@ export function CaseFinance({ visaCase: c }: { visaCase: VisaCase }) {
                         official: inCur(f.official, base),
                       })}
                       {/* The tick is on each payment, not on the case's terms, and she
-                          looked for it there (pilot 1.15.18): said until a payment has it. */}
+                          looked for it there (pilot 1.15.19): said until a payment has it. */}
                       {!f.payments.some((p) => p.official) && (
                         <>
                           <br />
@@ -795,7 +795,7 @@ function FinanceForm({
         </p>
       ) : null}
       {/* The tax has no field here: it is counted from the payments ticked as official, in
-          the payment's window. This is where she looked for the tick (pilot 1.15.18). */}
+          the payment's window. This is where she looked for the tick (pilot 1.15.19). */}
       {f.tax_rate !== null && Number(f.tax_rate) > 0 && (
         <p className="muted small">{t("finance.taxOfficialHint")}</p>
       )}

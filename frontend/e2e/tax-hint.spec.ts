@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
-// Where the tax tick is (pilot 1.15.18, 2026-12-07): the tax is counted from the payments
+// Where the tax tick is (pilot 1.15.19, 2026-12-07): the tax is counted from the payments
 // ticked «Оплачено официально» in the payment's window, and the specialist looked for the
 // tick in «Изменить» of the case's finances. While the tax is counted and no payment has
 // the tick, the tax row says where it is; the window of the case's price and terms says so
