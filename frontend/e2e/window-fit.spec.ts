@@ -20,6 +20,9 @@ import { settled } from "./window";
 // such zooms and on a small phone; its middle may scroll down, never sideways, nothing
 // sticks out of the screen, and its heading and «Сохранить» stay in sight. The same promise
 // at 390 and 1280px is kept for every form by form-dialog.spec.ts and cabinet-forms.spec.ts.
+//
+// Scrolling down shows no bar either (the owner's choice, 07.12.2026): the fields fade out
+// under the heading or over the buttons where there is more that way, and only there.
 
 type Lang = "ru" | "en";
 type T = (key: string, values?: Record<string, string | number>) => string;
@@ -270,6 +273,31 @@ for (const lang of ["ru", "en"] as const) {
               ]) {
                 await expect(pinned, zoom).toBeInViewport({ ratio: 1 });
               }
+
+              // Down with no bar: the fade says where more is, at the top and at the end.
+              const body = dialog.locator(".form-dialog-body");
+              // From its top: opening a fold may have scrolled it.
+              const down = await body.evaluate((b) => {
+                b.scrollTop = 0;
+                return {
+                  bar: getComputedStyle(b).scrollbarWidth,
+                  more: b.scrollHeight - b.clientHeight > 1,
+                };
+              });
+              expect(down.bar, `${zoom}: no scrollbar`).toBe("none");
+              await expect(dialog, `${zoom}: nothing above at the top`).not.toHaveAttribute(
+                "data-more-above",
+              );
+              if (down.more) {
+                await expect(dialog, `${zoom}: more below`).toHaveAttribute("data-more-below");
+                await body.evaluate((b) => (b.scrollTop = b.scrollHeight));
+                await expect(dialog, `${zoom}: more above at the end`).toHaveAttribute(
+                  "data-more-above",
+                );
+              }
+              await expect(dialog, `${zoom}: nothing below at the end`).not.toHaveAttribute(
+                "data-more-below",
+              );
             } finally {
               await context.close();
             }
