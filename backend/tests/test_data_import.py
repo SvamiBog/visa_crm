@@ -1182,10 +1182,13 @@ async def test_the_template_has_every_sheet_and_loads_back_empty(
 
 
 async def test_the_prompt_comes_in_both_languages_with_the_format_columns(
-    client: AsyncClient, make_user: MakeUser
+    client: AsyncClient, make_user: MakeUser, environment
 ):
     await make_user("spec@example.com")
     await login(client, "spec@example.com")
+    # The prompt for the template, version 1: with JSON on the page gives the JSON one
+    # (backlog 1.28, tests/test_import_guide.py).
+    environment(IMPORT_JSON="false")
 
     ru = await ok(await client.get(f"{API}/prompt", params={"language": "ru"}))
     en = await ok(await client.get(f"{API}/prompt", params={"language": "en"}))

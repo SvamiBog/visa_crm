@@ -176,5 +176,14 @@ def xlsx(book: dict[str, list[list]] | None = None) -> bytes:
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1], "wb") as out:
-        out.write(xlsx())
+    # A name ending in .json: the same book as the JSON file of version 2 (backlog 1.28).
+    if sys.argv[1].endswith(".json"):
+        import json
+
+        from tests.support.json_book import nested
+
+        with open(sys.argv[1], "w", encoding="utf-8") as out:
+            json.dump(nested(xlsx()), out, ensure_ascii=False, indent=2)
+    else:
+        with open(sys.argv[1], "wb") as out:
+            out.write(xlsx())

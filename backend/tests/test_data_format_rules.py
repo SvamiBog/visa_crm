@@ -251,5 +251,6 @@ def test_the_prompt_lists_every_sheet_and_column_of_the_format(language: str):
 
 def test_the_russian_prompt_is_the_one_in_the_docs():
     docs = (Path(__file__).resolve().parents[2] / "docs" / "import-prompt.md").read_text("utf-8")
-    block = docs.split("````text\n", 1)[1].split("\n````", 1)[0]
+    xlsx = docs.split("## Промт для файла XLSX", 1)[1]
+    block = xlsx.split("````text\n", 1)[1].split("\n````", 1)[0]
     assert block + "\n" == import_prompt("ru")

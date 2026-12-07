@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { apiDelete, apiDownload, apiGet, apiPost, apiPostDownload } from "./api";
 
 // Импорт в формате VisaCRM (backlog 1.21, 1.22, docs/data-format.md): the template and the
@@ -213,8 +213,68 @@ export function useImportReport(id: string | null) {
   });
 }
 
-export function fetchImportPrompt(language: PromptLanguage): Promise<string> {
-  return apiGet<{ text: string }>(`/imports/prompt?language=${language}`).then((p) => p.text);
+// What the specialist carries over (backlog 1.28): the choice changes the prompt, the example
+// and the field description only; the import loads every section a file has.
+export type ImportVolume = "main" | "all";
+
+/** The prompt for the AI. With JSON on, the one for a JSON file of the volume with the
+ * workspace's lists; otherwise the one for the template (the volume is not used). */
+export function fetchImportPrompt(
+  language: PromptLanguage,
+  volume: ImportVolume = "main",
+): Promise<string> {
+  return apiGet<{ text: string }>(`/imports/prompt?language=${language}&volume=${volume}`).then(
+    (p) => p.text,
+  );
+}
+
+// The description of the JSON file (docs/data-format.md → «Версия 2»). Texts in backticks are
+// names of the file: sections, fields and codes.
+export type FormatLine = {
+  fields: string[];
+  required: string[];
+  extra: boolean;
+  what: string;
+  how: string;
+};
+export type FormatSection = {
+  name: string;
+  title: string;
+  what: string;
+  where: string;
+  extra: boolean;
+  lines: FormatLine[];
+};
+export type ImportFormat = {
+  rules: string[];
+  sections: FormatSection[];
+  values: { kind: string; how: string; example: string }[];
+  currency: string;
+  directions: {
+    country: string;
+    code: string;
+    submission: string;
+    cities: string[];
+  }[];
+  lists: { name: string; title: string; values: string[] }[];
+};
+
+export function useImportFormat(language: PromptLanguage, volume: ImportVolume, enabled: boolean) {
+  return useQuery({
+    queryKey: ["imports", "format", language, volume],
+    queryFn: () => apiGet<ImportFormat>(`/imports/format?language=${language}&volume=${volume}`),
+    enabled,
+    // On a change of volume the description stays, with its open parts, until the new one comes.
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function downloadImportExample(
+  language: PromptLanguage,
+  volume: ImportVolume,
+  fileName: string,
+): Promise<void> {
+  return apiDownload(`/imports/example?language=${language}&volume=${volume}`, fileName);
 }
 
 export function downloadImportTemplate(language: PromptLanguage, fileName: string): Promise<void> {
