@@ -18,11 +18,13 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import replace
+from datetime import MAXYEAR, MINYEAR, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from app.core.data_format import (
     BY_KEY,
+    JSON_ABOUT,
     JSON_FORMAT,
     JSON_VERSION,
     SECTIONS,
@@ -72,7 +74,7 @@ _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 # Control characters and halves of surrogate pairs: an XLSX file cannot hold them, the
 # database and the API's answers do not take them.
-_UNSTORABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]")
+UNSTORABLE = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff]")
 _NUMBERS = {
     ValueType.INT: "number",
     ValueType.MONEY: "money",
@@ -83,10 +85,16 @@ _NUMBERS = {
 _POINTED_TO = {c.points_to for sheet in SHEETS for c in sheet.columns if c.points_to}
 # The column that links a record to the client or the case it lies in.
 _LINKS = {"clients": "client", "cases": "case"}
-_TOP_FIELDS = {"format", "version", *TOP_SECTIONS}
+_TOP_FIELDS = {"format", "version", *JSON_ABOUT, *TOP_SECTIONS}
+# A record's fields and its sections.
 _KNOWN = {
     sheet.key: {"id", *(c.name for c in sheet.fields), *SECTIONS.get(sheet.key, ())}
     for sheet in SHEETS
+}
+# In an export (backlog 1.29) also its reference fields, passed by without a word. In any
+# other file they are named: money in a case's «paid» is not loaded.
+_KNOWN_IN_EXPORT = {
+    key: known | {c.name for c in BY_KEY[key].references} for key, known in _KNOWN.items()
 }
 
 
@@ -185,6 +193,7 @@ class _Reader:
     def read(self, root: _Record) -> Workbook:
         book = self.book
         self._note_unknown("", root, _TOP_FIELDS, None)
+        book.exported_at = self._exported_at(root)
         for key in TOP_SECTIONS:
             self._section(key, "", root, (), {})
         # A case may name the consultation of a client further on.
@@ -196,6 +205,28 @@ class _Reader:
         # First: these are what the specialist enters by hand.
         book.warnings = [*self._unknown_lines(), *book.warnings]
         return book
+
+    def _exported_at(self, root: _Record) -> datetime | None:
+        """When an export was made (backlog 1.29): a moment with its offset, so a change of
+        the workspace's time zone does not move it. Its records are then snapshots, and one
+        changed in the CRM since is not loaded over. Without the offset it is naive, read in
+        the workspace's zone as «Выгружено» of an XLSX export. Unreadable, the file is no
+        export: the report says so, its records are found by their ids and fill only what
+        they have."""
+        raw = root.get("exported_at")
+        if _empty(raw):
+            return None
+        moment = None
+        if isinstance(raw, str) and "exported_at" not in root.repeated:
+            try:
+                moment = datetime.fromisoformat(raw)
+            except ValueError:
+                moment = None
+        # At the first or the last year of the calendar a moment cannot be moved to UTC.
+        if moment is None or not MINYEAR < moment.year < MAXYEAR:
+            self._warn(Issue("date", "", None, "exported_at", ()))
+            return None
+        return moment
 
     def _section(
         self, key: str, owner_key: str, owner: _Record, place: Place, links: dict[str, str]
@@ -216,7 +247,8 @@ class _Reader:
         if not isinstance(raw, _Record):
             self._skip(Issue("record", spec.key, row.number, None, place))
             return
-        self._note_unknown(spec.key, raw, _KNOWN[spec.key], row)
+        known = _KNOWN_IN_EXPORT if self.book.exported_at is not None else _KNOWN
+        self._note_unknown(spec.key, raw, known[spec.key], row)
         try:
             self._fields(spec, raw, row)
             code = self._code(spec, raw, row)
@@ -397,6 +429,6 @@ def _text(raw: Any) -> str:
         raise CellError("value")
     if len(raw) > MAX_TEXT:
         raise CellError("too_long")
-    if _UNSTORABLE.search(raw):
+    if UNSTORABLE.search(raw):
         raise CellError("characters")
     return raw

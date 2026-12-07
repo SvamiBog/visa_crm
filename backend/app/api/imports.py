@@ -46,7 +46,7 @@ from app.core import import_jobs, import_uploads
 from app.core.audit import record
 from app.core.base_currency import hold_base
 from app.core.config import get_settings
-from app.core.data_export import export, template, workspace_lists
+from app.core.data_export import FileFormat, export, template, workspace_lists
 from app.core.data_format import CREATABLE
 from app.core.data_import import MAX_CHOICES, NEW, SKIP, Progress, WorkbookImport
 from app.core.data_json import read_file
@@ -364,6 +364,8 @@ class ExportIn(BaseModel):
     two-factor login on, also a current code from the app (recovery codes do not export)."""
 
     language: Language = "ru"
+    # JSON (backlog 1.29) loads back; it is there only with IMPORT_JSON on.
+    format: FileFormat = "xlsx"
     with_passwords: bool = False
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
     code: str | None = Field(default=None, max_length=32)
@@ -772,6 +774,9 @@ async def export_data(
     password; the request is a POST, so nothing of it is in an address. The log gets one
     event with the counts, and the export with passwords one more: how many were shown."""
     assert user.tenant_id is not None
+    if body.format == "json":
+        # Before the password: with the flag off there is nothing to confirm.
+        _json_only()
     await _confirm(system, user, body)
     tenant = await session.get_one(Tenant, user.tenant_id)
     made = await export(
@@ -780,12 +785,13 @@ async def export_data(
         modules=set(await effective_modules(session, user)),
         language=body.language,
         with_passwords=body.with_passwords,
+        file_format=body.format,
     )
     record(
         session,
         AuditAction.DATA_EXPORTED,
         actor=user,
-        details={"rows": made.rows, "with_passwords": body.with_passwords},
+        details={"rows": made.rows, "with_passwords": body.with_passwords, "format": body.format},
     )
     if body.with_passwords:
         record(
@@ -802,9 +808,9 @@ async def export_data(
         kind = "export-with-passwords" if body.with_passwords else "export"
     return Response(
         made.content,
-        media_type=XLSX,
+        media_type=XLSX if body.format == "xlsx" else "application/json",
         headers={
-            "Content-Disposition": content_disposition(f"VisaCRM-{kind}-{day}.xlsx"),
+            "Content-Disposition": content_disposition(f"VisaCRM-{kind}-{day}.{body.format}"),
             # The file holds every client's data: no browser or proxy keeps a copy.
             "Cache-Control": "no-store",
         },
