@@ -17,11 +17,13 @@ With them, the vault is decrypted here, for the export the specialist confirmed.
 
 import asyncio
 import io
+import json
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any
+from decimal import Decimal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
@@ -35,6 +37,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.data_format import (
     ABOUT_EXPORTED,
     ABOUT_SHEET,
+    JSON_FORMAT,
+    JSON_VERSION,
     REFERENCE_SHEET,
     SHEETS,
     VERSION,
@@ -44,6 +48,7 @@ from app.core.data_format import (
     Sheet,
     ValueType,
 )
+from app.core.data_json import UNSTORABLE
 from app.core.data_records import Localized, Record, Records
 from app.core.money import CURRENCIES
 from app.core.vault import decrypt_for_tenant, get_tenant_key
@@ -80,6 +85,9 @@ class Lists:
     purposes: list[str] = field(default_factory=list)
     registrars: list[str] = field(default_factory=list)
     systems: list[str] = field(default_factory=list)
+
+
+FileFormat = Literal["xlsx", "json"]
 
 
 @dataclass(frozen=True)
@@ -130,6 +138,94 @@ def _values(column: Column, lists: Lists, language: str) -> tuple[str, list[str]
     if (name := _LIST_OF_TYPE.get(column.type)) is not None:
         return name, getattr(lists, name)
     return None
+
+
+def json_value(column: Column, value: Any, language: str) -> Any:
+    """A record's value as its field of the JSON file (backlog 1.29): the format's codes,
+    countries and cities by name in the language, dates as ГГГГ-ММ-ДД, sums as text with a
+    dot, never a float. None: the field is left out, and left out it changes nothing when
+    the file comes back."""
+    if value is None or value == [] or value == "":
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, Localized):
+        return getattr(value, language)
+    if isinstance(value, list):
+        return [json_value(column, item, language) for item in value]
+    if isinstance(value, Decimal):
+        return format(value, "f")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, str):
+        # Control characters pasted from Word: the card keeps them, the import refuses them.
+        return UNSTORABLE.sub("", value) or None
+    return value
+
+
+def json_file(
+    clients: Iterable[tuple[Record, ...]],
+    own: Iterable[Record],
+    *,
+    sheets: list[tuple[Sheet, tuple[Column, ...]]],
+    exported_at: datetime,
+    workspace: str,
+    base_currency: str,
+    passwords: dict[str, str] | None,
+    language: str,
+) -> bytes:
+    """The export as one JSON file of the format, version 2 (backlog 1.29): each client with
+    their records inside, each case with its own, the specialist's accounts at the top. A
+    record has the CRM's id and the fields of the modules the workspace has; a case also
+    its number, «paid» and «balance», to read. `passwords` by the account's id: None, an
+    export without them. `exported_at` is aware: its offset goes into the file."""
+    fields = {
+        sheet.key: tuple(c for c in columns if c in sheet.fields or c in sheet.references)
+        for sheet, columns in sheets
+    }
+
+    def doc(record: Record) -> dict[str, Any]:
+        values = record.values | record.links
+        out: dict[str, Any] = {"id": record.links["code"]}
+        for column in fields[record.sheet]:
+            # The consultation's own code is its id; a case names it by that. A password is
+            # written only from the vault, for an export with passwords (below).
+            if column.key == "code" or column.type == ValueType.SECRET:
+                continue
+            value = json_value(column, values.get(column.key), language)
+            if value is not None:
+                out[column.name] = value
+        secret = (passwords or {}).get(record.links["code"]) if record.sheet == "accounts" else None
+        if secret is not None:
+            out["password"] = secret
+        for child in record.children:
+            if child.sheet in fields:
+                out.setdefault(child.sheet, []).append(doc(child))
+        return out
+
+    def client(records: tuple[Record, ...]) -> dict[str, Any]:
+        card, *rest = records
+        out = doc(card)
+        for record in rest:
+            if record.sheet in fields:
+                out.setdefault(record.sheet, []).append(doc(record))
+        return out
+
+    data: dict[str, Any] = {
+        "format": JSON_FORMAT,
+        "version": JSON_VERSION,
+        "exported_at": exported_at.isoformat(timespec="milliseconds"),
+        "workspace": workspace,
+        "base_currency": base_currency,
+        "with_passwords": passwords is not None,
+        "clients": [client(records) for records in clients],
+    }
+    if "accounts" in fields:
+        data["accounts"] = [doc(record) for record in own]
+    # Without spaces and line breaks: an export at the import's limit of records, with notes
+    # of a few sentences, still fits its limit of size (with them it does not). To read it,
+    # the specialist has the Excel export.
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
 
 
 def cell_value(column: Column, value: Any, language: str) -> Any:
@@ -318,30 +414,47 @@ async def export(
     modules: set[str],
     language: str,
     with_passwords: bool,
+    file_format: FileFormat = "xlsx",
 ) -> Export:
-    """Every record of the workspace in one file of the format. The session must be the
-    owner's, in the workspace's scope: it sees every record. With passwords, the vault's
-    are decrypted into the file; the caller has had them confirmed and logs it."""
+    """Every record of the workspace in one file of the format: XLSX, or (backlog 1.29)
+    JSON. The session must be the owner's, in the workspace's scope: it sees every record.
+    With passwords, the vault's are decrypted into the file; the caller has had them
+    confirmed and logs it."""
     zone = ZoneInfo(tenant.timezone)
     # The database's clock, the one the records' updated_at are stamped by; to the
-    # millisecond a file keeps, rounded down: a record changed in that millisecond counts
-    # as changed after the export, and its old row is not loaded over it.
+    # millisecond, rounded down: a record changed in that millisecond counts as changed
+    # after the export, and its old row is not loaded over it.
     now: datetime = await session.scalar(select(func.now()))  # type: ignore[assignment]
-    local = now.astimezone(zone).replace(tzinfo=None)
-    exported_at = local.replace(microsecond=local.microsecond // 1000 * 1000)
+    moment = now.astimezone(zone)
+    moment = moment.replace(microsecond=moment.microsecond // 1000 * 1000)
     records = Records(session, base=tenant.base_currency, zone=zone, modules=modules)
     await records.load()
     rows = _rows(records)
-    passwords = 0
+    secrets: dict[str, str] = {}
     if with_passwords:
         key = await get_tenant_key(session, tenant.id)
         for row in rows.get("accounts", []):
             entry = records.vault[row["entry_id"]]
             if entry.password_encrypted is not None:
-                row["password"] = decrypt_for_tenant(
+                row["password"] = secrets[str(entry.id)] = decrypt_for_tenant(
                     key, tenant.id, entry.id, entry.password_encrypted
                 )
-                passwords += 1
+    counts = {key: len(found) for key, found in rows.items()}
+    if file_format == "json":
+        order = sorted(records.contacts.values(), key=lambda c: (c.full_name.casefold(), c.id))
+        clients = [found for c in order if (found := records.client(c.id))]
+        content = await asyncio.to_thread(
+            json_file,
+            clients,
+            records.own(),
+            sheets=sheets_of(modules),
+            exported_at=moment,
+            workspace=tenant.name,
+            base_currency=tenant.base_currency,
+            passwords=secrets if with_passwords else None,
+            language=language,
+        )
+        return Export(content, counts, len(secrets))
     lists = await workspace_lists(session, language)
     # The writing takes a while for a big workspace: not in the event loop.
     content = await asyncio.to_thread(
@@ -352,10 +465,11 @@ async def export(
         base_currency=tenant.base_currency,
         sheets=sheets_of(modules),
         rows=rows,
-        exported_at=exported_at,
+        # A cell keeps no offset: the time in the workspace's zone.
+        exported_at=moment.replace(tzinfo=None),
         with_passwords=with_passwords,
     )
-    return Export(content, {key: len(found) for key, found in rows.items()}, passwords)
+    return Export(content, counts, len(secrets))
 
 
 def _rows(records: Records) -> dict[str, list[dict[str, Any]]]:
