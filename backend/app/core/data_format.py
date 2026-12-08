@@ -166,6 +166,17 @@ class Sheet:
         return tuple(c for c in self.columns if c.kind != ColumnKind.REF and not c.links_sheets)
 
     @property
+    def references(self) -> tuple[Column, ...]:
+        """Reference columns the JSON export writes in a record (the case's number, «paid»,
+        «balance»): to read the file without sums, never loaded. The client's name and the
+        case's country beside a link are left out: the record lies inside them."""
+        return tuple(
+            c
+            for c in self.columns
+            if c.kind == ColumnKind.REF and c.key not in ("client_name", "country")
+        )
+
+    @property
     def code(self) -> Column:
         """The row's own code: the first column."""
         return self.columns[0]
@@ -526,6 +537,11 @@ SECTIONS = {
     "clients": ("notes", "consultations", "cases", "accounts"),
     "cases": ("payments", "expenses", "queue", "attempts", "bookings", "accounts"),
 }
+
+# The top of an exported JSON file, after its format and version (backlog 1.29): when it was
+# exported (a moment with its offset: the import compares records with it), the workspace, its
+# accounting currency and whether the vault's passwords are in it.
+JSON_ABOUT = ("exported_at", "workspace", "base_currency", "with_passwords")
 
 # Sheets of the export and the template only; the import passes them by.
 REFERENCE_SHEET = ("Справочник", "Reference")

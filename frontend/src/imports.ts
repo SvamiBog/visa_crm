@@ -281,10 +281,14 @@ export function downloadImportTemplate(language: PromptLanguage, fileName: strin
   return apiDownload(`/imports/template?language=${language}`, fileName);
 }
 
+/** The file of an export: JSON loads back (backlog 1.29), XLSX is the spreadsheet. */
+export type ExportFormat = "json" | "xlsx";
+
 // The export of the workspace (docs/data-format.md → «Выгрузка»), confirmed with the
 // account's password; with the vault's passwords and two-factor login on, also a code.
 export type ExportRequest = {
   language: PromptLanguage;
+  format: ExportFormat;
   with_passwords: boolean;
   password: string;
   code?: string;

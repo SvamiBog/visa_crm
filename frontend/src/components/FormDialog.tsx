@@ -406,6 +406,73 @@ export function FormDialog(props: FormDialogProps) {
     return () => document.removeEventListener("keydown", onKey);
   }, [requestClose]);
 
+  // The middle shows no scrollbar (styles.css): a shade under the head or over the foot says
+  // there is more that way. Read on a scroll, when the window changes its size and when what
+  // is in it changes (a fold opened, a row added, an error shown).
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const body = bodyRef.current;
+    if (!dialog || !body) return;
+    const mark = () => {
+      const below = body.scrollHeight - body.clientHeight - body.scrollTop;
+      // A zoomed page scrolls by fractions of a pixel: one pixel short is the end.
+      dialog.toggleAttribute("data-more-above", body.scrollTop > 1);
+      dialog.toggleAttribute("data-more-below", below > 1);
+    };
+    mark();
+    body.addEventListener("scroll", mark, { passive: true });
+    const sizes = new ResizeObserver(mark);
+    sizes.observe(body);
+    const changes = new MutationObserver(mark);
+    changes.observe(body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      characterData: true,
+    });
+    return () => {
+      body.removeEventListener("scroll", mark);
+      sizes.disconnect();
+      changes.disconnect();
+    };
+  }, []);
+
+  // Moved to by the keyboard, a field comes out from under the shade whole, its label too.
+  // The browser brings into sight only the part of a date that takes the focus (its day, say),
+  // and leaves the rest under the head. A press or a tap moves nothing: that place was chosen.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const body = bodyRef.current;
+    if (!dialog || !body) return;
+    let byKey = false;
+    let frame = 0;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Tab") byKey = true;
+    };
+    const onPointer = () => {
+      byKey = false;
+    };
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (!byKey || !(target instanceof Element)) return;
+      cancelAnimationFrame(frame);
+      // After the browser's own scroll to the focus; the middle's `scroll-padding` keeps the
+      // field clear of the shade.
+      frame = requestAnimationFrame(() =>
+        (target.closest(".field-box") ?? target).scrollIntoView({ block: "nearest" }),
+      );
+    };
+    dialog.addEventListener("keydown", onKey, true);
+    dialog.addEventListener("pointerdown", onPointer, true);
+    body.addEventListener("focusin", onFocus);
+    return () => {
+      cancelAnimationFrame(frame);
+      dialog.removeEventListener("keydown", onKey, true);
+      dialog.removeEventListener("pointerdown", onPointer, true);
+      body.removeEventListener("focusin", onFocus);
+    };
+  }, []);
+
   // A phone: the sheet stands above the on-screen keyboard and is no taller than the room
   // left, so the field in focus and the buttons can be scrolled to.
   useEffect(() => {

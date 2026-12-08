@@ -605,8 +605,10 @@ class WorkbookImport:
     # --- Running ------------------------------------------------------------------------
 
     async def run(self, book: Workbook) -> Report:
-        if book.exported_at is not None:
-            self.exported_at = book.exported_at.replace(tzinfo=self.zone).astimezone(UTC)
+        if (at := book.exported_at) is not None:
+            # A JSON export keeps its offset (backlog 1.29); a cell of XLSX keeps the time in
+            # the workspace's zone.
+            self.exported_at = (at if at.tzinfo else at.replace(tzinfo=self.zone)).astimezone(UTC)
         for issue in book.skipped:
             self.report.skip(issue)
             if issue.row is not None:
@@ -1279,10 +1281,14 @@ class WorkbookImport:
         paid = v.get("fee_paid")
         if paid is None and r.blank("fee_paid"):
             paid = False
+        turned_paid = False
         if paid is not None and consultation.fee_paid != paid:
             consultation.fee_paid = paid
+            turned_paid = paid
             changed = True
-        if consultation.fee_paid and consultation.fee_paid_on is None:
+        if turned_paid and consultation.fee_paid_on is None:
+            # Paid in this row and not dated: on the consultation's day. A paid one without
+            # a date, as the card allows, stays so: loading an export back changes nothing.
             consultation.fee_paid_on = held_on
         elif not consultation.fee_paid and consultation.fee_paid_on is not None:
             consultation.fee_paid_on = None
