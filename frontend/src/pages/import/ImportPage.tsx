@@ -27,6 +27,7 @@ import {
   useImportUpload,
   useRunningImportJobs,
   useSampleCards,
+  type ExportFormat,
   type FormatSection,
   type ImportChoices,
   type ImportFormat,
@@ -386,7 +387,7 @@ export function ImportPage() {
       />
 
       {/* Scrolled to once the blocks above have their data and stand still. */}
-      <ExportData ready={!upload.isPending && !runs.isPending} />
+      <ExportData ready={!upload.isPending && !runs.isPending} json={json} />
     </div>
   );
 }
@@ -394,27 +395,47 @@ export function ImportPage() {
 const SECRET_CODES = { invalid_current_password: "password", invalid_code: "code" };
 const SECRET_FIELDS = ["password", "code"] as const;
 
+const EXPORT_FORMATS: ExportFormat[] = ["json", "xlsx"];
+const EXPORT_FORMAT_LABEL: Record<ExportFormat, [string, string]> = {
+  json: ["import.exportJson", "import.exportJsonHint"],
+  xlsx: ["import.exportExcel", "import.exportExcelHint"],
+};
+
+/** The name a downloaded export is saved under when the server gives none. */
+const EXPORT_FILE: Record<ExportFormat, [string, string]> = {
+  json: ["import.exportFileJson", "import.exportFileJsonWithPasswords"],
+  xlsx: ["import.exportFile", "import.exportFileWithPasswords"],
+};
+
 /** The workspace in one file of the format: a copy to keep, to check the CRM against or to
- * load back (docs/data-format.md → «Выгрузка»). Confirmed with the account's password; with
- * the vault's passwords also a code from the app when two-factor login is on, and that file
- * is not for an AI. */
-function ExportData({ ready }: { ready: boolean }) {
+ * load back (docs/data-format.md → «Выгрузка»). With IMPORT_JSON on, JSON (it loads back,
+ * backlog 1.29) or Excel. Confirmed with the account's password; with the vault's passwords
+ * also a code from the app when two-factor login is on, and that file is not for an AI. */
+function ExportData({ ready, json }: { ready: boolean; json: boolean }) {
   const { t, i18n } = useTranslation();
   const me = useMe();
   const { hash } = useLocation();
   const section = useRef<HTMLElement>(null);
+  const [chosen, setChosen] = useState<ExportFormat>("json");
   const [withPasswords, setWithPasswords] = useState(false);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const twoFactorOn = me.data?.two_factor_enabled ?? false;
   const language = promptLanguage(i18n.resolvedLanguage);
+  const format: ExportFormat = json ? chosen : "xlsx";
   const exporting = useMutation({
     mutationFn: () =>
       exportWorkspace(
         withPasswords
-          ? { language, with_passwords: true, password, code: twoFactorOn ? code : undefined }
-          : { language, with_passwords: false, password },
-        t(withPasswords ? "import.exportFileWithPasswords" : "import.exportFile"),
+          ? {
+              language,
+              format,
+              with_passwords: true,
+              password,
+              code: twoFactorOn ? code : undefined,
+            }
+          : { language, format, with_passwords: false, password },
+        t(EXPORT_FILE[format][withPasswords ? 1 : 0]),
       ),
     onSuccess: () => {
       setPassword("");
@@ -438,7 +459,7 @@ function ExportData({ ready }: { ready: boolean }) {
       <h2 className="h2" id="export-title">
         {t("import.export")}
       </h2>
-      <p className="muted small">{t("import.exportHint")}</p>
+      <p className="muted small">{t(json ? "import.exportHintChoice" : "import.exportHint")}</p>
       <form
         ref={errors.form}
         className="form-card"
@@ -447,6 +468,29 @@ function ExportData({ ready }: { ready: boolean }) {
           exporting.mutate();
         }}
       >
+        {json && (
+          <fieldset className="booking-options">
+            <legend>{t("import.exportFormat")}</legend>
+            {EXPORT_FORMATS.map((f) => (
+              <label key={f} className="booking-option">
+                <input
+                  type="radio"
+                  name="export-format"
+                  value={f}
+                  checked={chosen === f}
+                  onChange={() => {
+                    setChosen(f);
+                    exporting.reset();
+                  }}
+                />
+                <span>
+                  <span className="booking-option-title">{t(EXPORT_FORMAT_LABEL[f][0])}</span>
+                  <span className="muted small">{t(EXPORT_FORMAT_LABEL[f][1])}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <label className="checkbox">
           <input
             type="checkbox"

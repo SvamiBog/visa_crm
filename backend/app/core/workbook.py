@@ -177,7 +177,8 @@ class SheetData:
 @dataclass
 class Workbook:
     sheets: dict[str, SheetData] = field(default_factory=dict)
-    # «О файле» → «Выгружено»: the file is a CRM export (a snapshot), naive local time.
+    # «О файле» → «Выгружено», or "exported_at" of a JSON export: the file is a CRM export
+    # (a snapshot). Naive: in the workspace's time zone; from JSON usually with its offset.
     exported_at: datetime | None = None
     skipped: list[Issue] = field(default_factory=list)
     warnings: list[Issue] = field(default_factory=list)

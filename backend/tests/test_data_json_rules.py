@@ -6,7 +6,7 @@ Workbook an XLSX file does, so the import is one for both."""
 import json
 import re
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -141,6 +141,64 @@ def test_an_id_of_the_crm_is_the_records_code_and_any_other_id_is_not_read():
     assert only(book, "payments")["code"] == trip
     assert only(book, "cases")["code"] != "1"
     assert (book.skipped, book.warnings) == ([], [])
+
+
+def test_an_export_says_when_it_was_made_and_of_what():
+    """Backlog 1.29: an export's rows are snapshots of their records, compared with the
+    moment it was made; its offset keeps that moment when the workspace's zone changes."""
+    book = read_json(
+        file(
+            [client()],
+            exported_at="2026-12-07T21:15:00.123+03:00",
+            workspace="Кабинет",
+            base_currency="BYN",
+            with_passwords=False,
+        )
+    )
+
+    assert book.exported_at == datetime(
+        2026, 12, 7, 21, 15, 0, 123000, tzinfo=timezone(timedelta(hours=3))
+    )
+    assert (book.skipped, book.warnings) == ([], [])
+
+
+def test_a_moment_without_its_offset_is_read_in_the_workspace_time_zone():
+    """As «Выгружено» of an XLSX export: an export whose offset was lost keeps the guard
+    against records changed in the CRM since (the import reads it in the workspace's zone)."""
+    book = read_json(file([client()], exported_at="2026-12-07T21:15:00"))
+
+    assert book.exported_at == datetime(2026, 12, 7, 21, 15)
+    assert (book.skipped, book.warnings) == ([], [])
+
+
+@pytest.mark.parametrize(
+    "moment",
+    ["07.12.2026 21:15", 5, "9999-12-31T23:59:59-23:59", "0001-01-01T00:00+23:59", "", None],
+)
+def test_a_moment_that_cannot_be_read_is_no_time_of_an_export(moment: Any):
+    """At the edge of the calendar a moment cannot be moved to UTC: it is not read either."""
+    book = read_json(file([client()], exported_at=moment))
+
+    assert book.exported_at is None
+    named = [] if moment in ("", None) else [("", "exported_at", "date", None)]
+    assert lines(book.warnings) == named
+
+
+def test_the_reference_fields_of_an_export_are_passed_by_without_a_word():
+    cases = [case(number=3, paid="100.00", balance="300.00")]
+    book = read_json(file([client(cases=cases)], exported_at="2026-12-07T21:15:00+03:00"))
+
+    assert (book.skipped, book.warnings) == ([], [])
+    assert not {"number", "paid", "balance"} & set(only(book, "cases"))
+
+
+def test_reference_fields_in_a_file_that_is_no_export_are_named():
+    """Money in a case's «paid» of a file from an AI is not loaded: the report says so."""
+    book = read_json(file([client(cases=[case(paid="100.00")])]))
+
+    assert [(i.sheet, i.column, i.reason, i.records) for i in book.warnings] == [
+        ("cases", "paid", "unknown_field", 1)
+    ]
 
 
 def test_a_repeated_id_skips_the_second_record_with_everything_inside_it():
@@ -677,11 +735,17 @@ def test_the_description_names_every_field_of_the_format_and_no_other():
 
 def test_the_examples_of_the_description_are_read_whole():
     examples = re.findall(r"```json\n(.*?)```", described(), re.S)
-    assert len(examples) == 2
+    # The shortest file, a client with a case, and an export (backlog 1.29).
+    assert len(examples) == 3
     for example in examples:
         book = read_json(example.encode())
         assert (book.skipped, book.warnings) == ([], [])
         assert book.sheets["clients"].rows
+    assert [read_json(e.encode()).exported_at is not None for e in examples] == [
+        False,
+        False,
+        True,
+    ]
 
 
 def test_a_required_field_is_never_a_yes_or_no():

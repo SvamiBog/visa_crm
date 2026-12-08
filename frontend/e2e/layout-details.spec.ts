@@ -381,9 +381,10 @@ for (const lang of ["ru", "en"] as const) {
         const section = page.locator("section").filter({
           has: page.getByRole("heading", { name: tr(lang, "import.export"), level: 2 }),
         });
-        // «С паролями» adds the warning: the box, the warning, the password, the button
+        // «С паролями» adds the warning: the format (with IMPORT_JSON on, as at the stands,
+        // backlog 1.29), the box, the warning, the password, the button
         await section.getByRole("checkbox", { name: tr(lang, "import.exportWithPasswords") }).check();
-        await expectPartsApart(section.locator("form"), 4);
+        await expectPartsApart(section.locator("form"), 5);
       });
     });
   }
