@@ -123,6 +123,8 @@ STAY_DAYS = range(1, 3661)
 BIRTH_YEARS_FROM = 1910
 STAGE_ORDER = list(CaseStage)
 FRESH = {"populate_existing": True}
+# The card's marks that a contract or a consent is not needed (backlog 1.15.20).
+PAPER_MARKS = ("contract_not_required", "consent_not_required")
 # The passport page on the card's questionnaire (app/core/questionnaire.py → Passport).
 PASSPORT = (
     "passport_number",
@@ -1107,6 +1109,7 @@ class WorkbookImport:
         self._index_telegram(contact)
         changed |= self._latin(r, contact, made)
         changed |= self._passport(r, contact, made)
+        changed |= self._marks(r, contact)
         if not made:
             self._changed(r, contact, "contacts", changed)
         if key is not None:
@@ -1146,6 +1149,25 @@ class WorkbookImport:
         for k, value in names.items():
             setattr(contact, k, value)
         return True
+
+    @staticmethod
+    def _marks(r: _Row, contact: Contact) -> bool:
+        """«Договор не требуется», «Согласие не требуется» (backlog 1.15.21): a snapshot row
+        sets a mark with «да» and takes it off with «нет» or an empty cell; a file from the AI
+        only sets one. A file without the column leaves the mark as it is."""
+        changed = False
+        for key in PAPER_MARKS:
+            value = r.values.get(key)
+            if r.snapshot:
+                if value is None and not r.blank(key):
+                    continue
+                value = bool(value)
+            elif value is not True:
+                continue
+            if getattr(contact, key) != value:
+                setattr(contact, key, value)
+                changed = True
+        return changed
 
     def _birth_date(self, r: _Row) -> date | None:
         born = r.values.get("birth_date")

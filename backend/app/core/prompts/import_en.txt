@@ -45,6 +45,7 @@ People
   - everyone with a name gets their own client and case; the family's cases get one code in the "Family" column;
   - for those without a name write a note to the main client ("applies with wife and son") and list them in the report.
 - A consent and a contract are carried over only with a date. "Consent: yes" without a date is not carried over; list it in the report.
+- "No contract needed" and "No consent needed": "yes" only if the spreadsheet says plainly that this client needs no contract or no consent. Otherwise leave them empty.
 Contacts
 - Phone — international, without spaces: +375291234567. Belarusian numbers "8 029 …", "029 …", "29 …" → +375 29 …; the same for codes 25, 33, 44. A number of another country keeps its code. A number you cannot make sense of is not carried over; list it in the report.
 - Telegram — only the nick: "@anna_iv", "anna_iv", "t.me/anna_iv" → @anna_iv. Text like "on Viber" or "no" is not Telegram. If there is a number next to it and it says Viber or WhatsApp, fill "Messenger" and "Messenger contact"; otherwise — a note.
@@ -158,7 +159,7 @@ Values:
 - several countries — separated by commas;
 - code — any text up to 64 characters, unique on its sheet.
 
-Clients: Client code* | Last name | First name | Middle name | Last name in Latin | First name in Latin | Phone | Telegram | Messenger (WhatsApp / Viber) | Messenger contact | Email | Date of birth | Lead channel | Partner | Consent signed (date) | Contract number | Contract date | Passport number | Personal number | Nationality | Sex (M / F / X) | Passport issued | Passport valid until | Issued by | Place of birth
+Clients: Client code* | Last name | First name | Middle name | Last name in Latin | First name in Latin | Phone | Telegram | Messenger (WhatsApp / Viber) | Messenger contact | Email | Date of birth | Lead channel | Partner | Consent signed (date) | Contract number | Contract date | No contract needed (yes / no) | No consent needed (yes / no) | Passport number | Personal number | Nationality | Sex (M / F / X) | Passport issued | Passport valid until | Issued by | Place of birth
 At least "Last name" or "First name" is needed.
 
 Notes: Code | Client code* | Client | Date | Text*

@@ -211,6 +211,9 @@ class Records:
                 "consent_signed_on": c.consent_signed_on,
                 "contract_number": c.contract_number,
                 "contract_signed_on": c.contract_signed_on,
+                # Only a mark says something: an unmarked card leaves the cell empty.
+                "contract_not_required": c.contract_not_required or None,
+                "consent_not_required": c.consent_not_required or None,
                 **passport,
             },
             links={"code": _code(c.id)},
