@@ -2,7 +2,8 @@
 «decisions.md → «Раздел»» in documents and code comments, and relative Markdown links with
 their anchors.
 
-A reference is found when the file exists and a line of it starts with the section: a
+A reference is found when the file exists and a line of it starts with the section (for the
+backlog, a line of the backlog or of its archive): a
 heading (with or without its number, «5. Ход пилота»), the bold title of an item, a list line
 (a decision, a line of the decisions' table of contents), a table cell or a paragraph.
 Backticks do not count. Placeholders that only show the form of a reference («Раздел», «…»,
@@ -66,9 +67,9 @@ class Reference:
 
 
 def squash(text: str) -> str:
-    """One space for any run of whitespace and no backticks, so wrapped lines and
-    «`pg_dump`» against «pg_dump» compare equal."""
-    return " ".join(text.replace("`", "").split())
+    """One space for any run of whitespace, no backticks and no bold marks, so wrapped lines,
+    «`pg_dump`» against «pg_dump» and «**0.1 Каркас.** Структура» compare equal."""
+    return " ".join(text.replace("`", "").replace("**", "").split())
 
 
 def _closing(text: str, start: int) -> int:
@@ -205,9 +206,17 @@ def resolve(target: str, source: Path) -> Path | None:
     return same_name[0] if len(same_name) == 1 else None
 
 
+# Documents whose text partly lives in another file: a done item of the backlog moves to the
+# archive and leaves a one-line stub (backlog 3.12.1).
+COMPANIONS = {DOCS / "backlog.md": (DOCS / "archive" / "backlog-done.md",)}
+
+
 @cache
 def places_in(path: Path) -> list[str]:
-    return anchors_of(path.read_text(encoding="utf-8"))
+    places = anchors_of(path.read_text(encoding="utf-8"))
+    for companion in COMPANIONS.get(path, ()):
+        places += anchors_of(companion.read_text(encoding="utf-8"))
+    return places
 
 
 def broken_references() -> list[str]:

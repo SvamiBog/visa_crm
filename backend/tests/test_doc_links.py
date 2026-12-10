@@ -83,6 +83,16 @@ def test_a_section_is_found_where_a_line_of_the_file_starts_with_it() -> None:
     assert not section_in("Проверка и загрузка", places)
 
 
+def test_a_backlog_reference_also_finds_an_item_moved_to_the_archive() -> None:
+    """The backlog keeps a stub with the title; the rest of the item is in the archive."""
+    backlog = doc_links.DOCS / "backlog.md"
+    archive_only = "0.1 Каркас репозитория. Структура уже создана"
+
+    assert archive_only not in backlog.read_text(encoding="utf-8")
+    assert section_in(archive_only, doc_links.places_in(backlog))
+    assert section_in("0.1 Каркас репозитория", anchors_of(backlog.read_text(encoding="utf-8")))
+
+
 def test_headings_get_the_anchors_github_gives_them() -> None:
     document = (
         "# Журнал решений\n\n## Деньги\n\n## Деньги\n\n## 3. Решения, которые нужно принять\n"
