@@ -1158,3 +1158,217 @@ async def test_an_employee_creates_a_card_with_its_consultation(
     client.cookies.clear()
     await as_specialist(client, make_user, "boris2@example.com")
     assert (await client.get(f"{BASE}/{contact_id}")).status_code == 404
+
+
+# --- «Договор / согласие не требуется» (backlog 1.15.20) --------------------------------
+
+
+async def paper_events(client: AsyncClient, contact_id: str) -> list[tuple[str, dict]]:
+    """The log's entries about the card's papers and its changes, oldest first."""
+    events = (await client.get("/api/audit")).json()["events"]
+    return [
+        (e["action"], e["details"])
+        for e in reversed(events)
+        if e["target_id"] == contact_id
+        and e["action"]
+        in ("contacts.paper_not_required", "contacts.paper_required", "contacts.updated")
+    ]
+
+
+async def test_not_required_marks_are_saved_and_logged(client: AsyncClient, make_user: MakeUser):
+    """Each mark goes on and off on its own; the log says which paper and nothing else, and
+    «Карточка клиента изменена» does not repeat it."""
+    await as_specialist(client, make_user)
+    contact = await create(client)
+    assert (contact["contract_not_required"], contact["consent_not_required"]) == (False, False)
+
+    marked = await client.patch(f"{BASE}/{contact['id']}", json={"contract_not_required": True})
+    assert marked.status_code == 200, marked.text
+    assert (marked.json()["contract_not_required"], marked.json()["consent_not_required"]) == (
+        True,
+        False,
+    )
+    both = await client.patch(
+        f"{BASE}/{contact['id']}", json={"consent_not_required": True, "email": "a@example.org"}
+    )
+    assert both.json()["consent_not_required"] is True
+    # The same value again changes nothing and logs nothing.
+    again = await client.patch(f"{BASE}/{contact['id']}", json={"contract_not_required": True})
+    assert again.json()["contract_not_required"] is True
+    cleared = await client.patch(f"{BASE}/{contact['id']}", json={"contract_not_required": False})
+    assert (cleared.json()["contract_not_required"], cleared.json()["consent_not_required"]) == (
+        False,
+        True,
+    )
+    card = (await client.get(f"{BASE}/{contact['id']}")).json()
+    assert (card["contact"]["contract_not_required"], card["contact"]["consent_not_required"]) == (
+        False,
+        True,
+    )
+
+    assert await paper_events(client, contact["id"]) == [
+        ("contacts.paper_not_required", {"kind": "contract"}),
+        ("contacts.updated", {"fields": "email"}),
+        ("contacts.paper_not_required", {"kind": "consent"}),
+        ("contacts.paper_required", {"kind": "contract"}),
+    ]
+
+
+async def test_a_new_card_takes_its_not_required_marks(client: AsyncClient, make_user: MakeUser):
+    await as_specialist(client, make_user)
+    contact = await create(client, contract_not_required=True)
+    assert (contact["contract_not_required"], contact["consent_not_required"]) == (True, False)
+    assert (await audit_actions(client))[:2] == [
+        "contacts.paper_not_required",
+        "contacts.created",
+    ]
+    assert await paper_events(client, contact["id"]) == [
+        ("contacts.paper_not_required", {"kind": "contract"})
+    ]
+
+
+async def test_a_null_mark_is_refused(client: AsyncClient, make_user: MakeUser):
+    await as_specialist(client, make_user)
+    contact = await create(client)
+    for field in ("contract_not_required", "consent_not_required"):
+        response = await client.patch(f"{BASE}/{contact['id']}", json={field: None})
+        assert response.status_code == 422, response.text
+    refused = await client.post(BASE, json={"first_name": "Анна", "consent_not_required": None})
+    assert refused.status_code == 422, refused.text
+
+
+async def test_an_employee_marks_a_paper_not_required(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """The employee edits the card's dates of the contract and consent, so the marks too."""
+    tenant_id = await as_specialist(client, make_user)
+    client.cookies.clear()
+    await make_user("olga@example.com", "employee", tenant_id=tenant_id)
+    async with owner_engine.begin() as conn:
+        await conn.execute(text("UPDATE users SET modules = '{clients}' WHERE role = 'employee'"))
+    await login(client, "olga@example.com")
+    contact = await create(client)
+    marked = await client.patch(f"{BASE}/{contact['id']}", json={"consent_not_required": True})
+    assert marked.status_code == 200, marked.text
+    assert marked.json()["consent_not_required"] is True
+
+    client.cookies.clear()
+    await login(client, "anna@example.com")
+    events = (await client.get("/api/audit")).json()["events"]
+    [event] = [e for e in events if e["action"] == "contacts.paper_not_required"]
+    assert (event["actor_email"], event["target_id"], event["details"]) == (
+        "olga@example.com",
+        contact["id"],
+        {"kind": "consent"},
+    )
+
+
+async def test_health_consent_is_needed_while_a_medical_case_is_in_work(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """The consent marked not required stays asked for while the client has a case of their
+    own in work for treatment: health data need explicit consent (GDPR art. 9(2)(a)). Only
+    the cases the user sees count."""
+    tenant_id = await as_specialist(client, make_user)
+
+    async def purpose(name: str, kind: str | None) -> str:
+        response = await client.post(
+            "/api/dictionaries/purposes", json={"name": name, "kind": kind}
+        )
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    medical = await purpose("Лечение", "medical")
+    tourism = await purpose("Туризм", "tourism")
+    unknown = await purpose("Прочее", None)
+
+    async def needed(contact_id: str) -> bool:
+        card = (await client.get(f"{BASE}/{contact_id}")).json()
+        return card["health_consent_needed"]
+
+    async def case_for(contact_id: str, purpose_id: str, **fields) -> dict:
+        opened = await open_case(client, contact_id, purpose_id=purpose_id, **fields)
+        assert opened.status_code == 201, opened.text
+        return opened.json()[0]
+
+    # Marked, no case: the mark stands.
+    anna = await create(client, consent_not_required=True)
+    assert await needed(anna["id"]) is False
+    # A case for treatment in work: consent is asked for.
+    await case_for(anna["id"], medical)
+    assert await needed(anna["id"]) is True
+    # A date of the consent settles it; without the date it is asked again.
+    dated = await client.patch(
+        f"{BASE}/{anna['id']}", json={"consent_signed_on": workspace_today().isoformat()}
+    )
+    assert dated.status_code == 200, dated.text
+    assert await needed(anna["id"]) is False
+    await client.patch(f"{BASE}/{anna['id']}", json={"consent_signed_on": None})
+    assert await needed(anna["id"]) is True
+    # So does a file of the consent.
+    uploaded = await upload(client, anna["id"], kind="consent", name="Согласие.pdf")
+    assert uploaded.status_code == 201, uploaded.text
+    assert await needed(anna["id"]) is False
+
+    # Not marked: the card shows the usual «не подписано», nothing more.
+    boris = await create(client, first_name="Борис")
+    await case_for(boris["id"], medical)
+    assert await needed(boris["id"]) is False
+
+    # A purpose of another kind or of none.
+    vera = await create(client, first_name="Вера", consent_not_required=True)
+    await case_for(vera["id"], tourism)
+    await case_for(vera["id"], unknown, destination="LT")
+    assert await needed(vera["id"]) is False
+
+    # The treatment case has its result.
+    gleb = await create(client, first_name="Глеб", consent_not_required=True)
+    done = await case_for(gleb["id"], medical)
+    decided = await client.patch(
+        f"/api/cases/{done['id']}",
+        json={"outcome": "refusal", "decided_on": workspace_today().isoformat()},
+    )
+    assert decided.json()["stage"] == "result", decided.text
+    assert await needed(gleb["id"]) is False
+
+    # Opened from Dina's card for her son: the case is his, not hers.
+    dina = await create(client, first_name="Дина", consent_not_required=True)
+    son = await create(client, first_name="Денис", consent_not_required=True)
+    opened = await client.post(
+        f"{BASE}/{dina['id']}/cases",
+        params={"allow_case_in_work": "true"},
+        json={
+            "destination_id": await country_id(client, "PL"),
+            "submission_country_id": await country_id(client, "BY"),
+            "purpose_id": medical,
+            "applicants": [{"contact_id": son["id"]}],
+        },
+    )
+    assert opened.status_code == 201, opened.text
+    assert await needed(dina["id"]) is False
+    assert await needed(son["id"]) is True
+
+    # An employee given only Egor's tourist case does not see his treatment case.
+    egor = await create(client, first_name="Егор", consent_not_required=True)
+    trip = await case_for(egor["id"], tourism)
+    cure = await case_for(egor["id"], medical, destination="LT")
+    assert await needed(egor["id"]) is True
+    client.cookies.clear()
+    await make_user("olga@example.com", "employee", tenant_id=tenant_id)
+
+    async def modules(names: list[str]) -> None:
+        async with owner_engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE users SET modules = :modules WHERE email = 'olga@example.com'"),
+                {"modules": names},
+            )
+
+    await modules(["clients", "cases"])
+    await give_cases(owner_engine, "olga@example.com", trip["id"])
+    await login(client, "olga@example.com")
+    assert await needed(egor["id"]) is False
+    # Given the treatment case too, but without the «cases» module: no case counts.
+    await give_cases(owner_engine, "olga@example.com", cure["id"])
+    assert await needed(egor["id"]) is True
+    await modules(["clients"])
+    assert await needed(egor["id"]) is False

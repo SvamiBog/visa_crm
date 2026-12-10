@@ -480,12 +480,18 @@ async def _contracts(
     timezone: str,
 ) -> None:
     """A client with a case in work and no contract date: counted from the latest such
-    case, opened on its day in the specialist's time zone."""
+    case, opened on its day in the specialist's time zone. A client marked «Договор не
+    требуется» (a child, a family member under another's contract) is not reminded of
+    (backlog 1.15.20)."""
     opened = func.max(cast(func.timezone(timezone, VisaCase.created_at), Date))
     query = (
         select(Contact.id, Contact.full_name, opened)
         .join(VisaCase, VisaCase.contact_id == Contact.id)
-        .where(Contact.contract_signed_on.is_(None), VisaCase.stage != CaseStage.RESULT)
+        .where(
+            Contact.contract_signed_on.is_(None),
+            Contact.contract_not_required.is_(False),
+            VisaCase.stage != CaseStage.RESULT,
+        )
         .group_by(Contact.id, Contact.full_name)
     )
     for cid, name, opened_on in await session.execute(_for_contact(query, Contact.id, contact_id)):

@@ -552,3 +552,46 @@ async def test_a_balance_in_another_currency_is_owed_in_the_base_one(
     assert [(i["contact_name"], i["amount"], i["currency"]) for i in due] == [
         ("Борис", "100.00", "BYN")
     ]
+
+
+async def test_no_contract_reminder_when_the_contract_is_not_required(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Backlog 1.15.20: a child or a family member covered by another's contract is marked
+    «Договор не требуется», and «Договор не подписан» does not come up for them — on the
+    home page or in the card. Cleared, it comes back by the usual rule."""
+    await make_user("anna@example.com")
+    await login(client, "anna@example.com")
+    codes = await countries(client)
+    mother = await contact(client, "Мама")
+    child = await contact(client, "Сын", contract_not_required=True)
+    cases = [await open_case(client, codes, person, "ES") for person in (mother, child)]
+    opened = datetime.combine(
+        workspace_today() - timedelta(days=3), time(12), tzinfo=ZoneInfo("Europe/Minsk")
+    )
+    async with owner_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE visa_cases SET created_at = :at WHERE id = ANY(CAST(:ids AS uuid[]))"),
+            {"at": opened, "ids": [c["id"] for c in cases]},
+        )
+
+    async def contract_reminders(contact_id: str | None = None) -> list[str]:
+        query = f"?contact_id={contact_id}" if contact_id else ""
+        items = (await client.get(f"/api/reminders{query}")).json()
+        return [i["contact_name"] for i in items if i["kind"] == "contract"]
+
+    assert await contract_reminders() == ["Мама"]
+    assert await contract_reminders(child["id"]) == []
+
+    cleared = await client.patch(
+        f"/api/contacts/{child['id']}", json={"contract_not_required": False}
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert sorted(await contract_reminders()) == ["Мама", "Сын"]
+    assert await contract_reminders(child["id"]) == ["Сын"]
+    # The mark for the mother: no contract reminder is left.
+    marked = await client.patch(
+        f"/api/contacts/{mother['id']}", json={"contract_not_required": True}
+    )
+    assert marked.status_code == 200, marked.text
+    assert await contract_reminders() == ["Сын"]

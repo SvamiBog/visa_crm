@@ -343,7 +343,14 @@ function ContactView({ id }: { id: string }) {
         <ContactForm
           contact={contact}
           passport={card.data.questionnaire}
-          onSaved={refresh}
+          // A date of the contract or its mark settles «Договор не подписан» in the card's
+          // «Требует внимания» at once (backlog 1.15.20).
+          onSaved={() =>
+            Promise.all([
+              refresh(),
+              queryClient.invalidateQueries({ queryKey: ["reminders"] }),
+            ])
+          }
           onClose={() => setEditing(false)}
         />
       )}
@@ -605,12 +612,17 @@ function Paperwork({ card, fileStorage }: { card: ContactCard; fileStorage: bool
       <Row label={t("contacts.consent")}>
         {c.consent_signed_on ? (
           t("contacts.signedOn", { date: formatDate(c.consent_signed_on, i18n.language) })
+        ) : hasFiles("consent") ? null : c.consent_not_required && !card.health_consent_needed ? (
+          <span className="chip st-gray">{t("contacts.notRequired")}</span>
         ) : (
-          !hasFiles("consent") && (
-            <span className="chip st-orange">{t("contacts.consentMissing")}</span>
-          )
+          <span className="chip st-orange">{t("contacts.consentMissing")}</span>
         )}
       </Row>
+      {/* Marked not required, yet a case in work is for treatment: health data need the
+          client's own consent (backlog 1.15.20). The reason is too long for the chip. */}
+      {card.health_consent_needed && (
+        <p className="muted small kv-note">{t("contacts.healthConsentNeeded")}</p>
+      )}
       {files("consent")}
       <Row label={t("contacts.contract")}>
         {c.contract_signed_on || c.contract_number ? (
@@ -620,10 +632,10 @@ function Paperwork({ card, fileStorage }: { card: ContactCard; fileStorage: bool
           ]
             .filter(Boolean)
             .join(" · ")
+        ) : hasFiles("contract") ? null : c.contract_not_required ? (
+          <span className="chip st-gray">{t("contacts.notRequired")}</span>
         ) : (
-          !hasFiles("contract") && (
-            <span className="chip st-orange">{t("contacts.contractMissing")}</span>
-          )
+          <span className="chip st-orange">{t("contacts.contractMissing")}</span>
         )}
       </Row>
       {files("contract")}

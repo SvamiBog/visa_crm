@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ApiError, apiPatch } from "../../api";
@@ -39,6 +39,18 @@ export type Fields = {
 };
 
 export type PassportFields = Record<keyof Passport, string>;
+
+/** «Согласие / договор не требуется» (backlog 1.15.20): a child needs neither paper, an
+ * adult of a family with one contract no contract of their own. Sent as they are: the API
+ * takes no null for them. */
+export type PaperMarks = Pick<Contact, "consent_not_required" | "contract_not_required">;
+
+export function initialMarks(contact?: Contact): PaperMarks {
+  return {
+    consent_not_required: contact?.consent_not_required ?? false,
+    contract_not_required: contact?.contract_not_required ?? false,
+  };
+}
 
 // The text fields that show the API's validation under them, by their path in the body.
 export const CHECKED_FIELDS = [
@@ -159,6 +171,7 @@ export function ContactForm({
   const { t } = useTranslation();
   const [fields, setFields] = useState<Fields>(() => initial(contact));
   const [document, setDocument] = useState<PassportFields>(() => initialPassport(passport));
+  const [marks, setMarks] = useState<PaperMarks>(() => initialMarks(contact));
   // The card the form was opened from: if its passport is removed meanwhile, the API does
   // not take the old values back from here (backlog A11).
   const [openedAt] = useState(contact.updated_at);
@@ -167,12 +180,14 @@ export function ContactForm({
     setFields((current) => ({ ...current, [key]: value }));
   const setPassport = (key: keyof Passport) => (value: string) =>
     setDocument((current) => ({ ...current, [key]: value }));
+  const setMark = (key: keyof PaperMarks) => (value: boolean) =>
+    setMarks((current) => ({ ...current, [key]: value }));
   const named = Boolean(fields.last_name.trim() || fields.first_name.trim());
 
   // A phone or a nick another card has is only a warning: the specialist may save anyway.
   const save = useMutation({
     mutationFn: (anyway: boolean) => {
-      const body = { ...nullable(fields), passport: nullable(document) };
+      const body = { ...nullable(fields), ...marks, passport: nullable(document) };
       const params = new URLSearchParams(anyway ? SAVE_ANYWAY : {});
       params.set("card_updated_at", openedAt);
       return apiPatch<Contact>(`/contacts/${contact.id}?${params}`, body);
@@ -237,7 +252,7 @@ export function ContactForm({
       <PassportInputs fields={fields} set={set} document={document} setPassport={setPassport} at={errors.at} />
 
       <h3 className="h3">{t("contacts.paperwork")}</h3>
-      <PaperworkInputs fields={fields} set={set} at={errors.at} />
+      <PaperworkInputs fields={fields} set={set} marks={marks} setMark={setMark} at={errors.at} />
     </FormDialog>
   );
 }
@@ -405,15 +420,76 @@ export function PassportInputs({
   );
 }
 
-/** The consent and the contract: their dates and the contract's number. */
-export function PaperworkInputs({ fields, set, at }: { fields: Fields; set: Setter<keyof Fields>; at: At }) {
+/** The consent and the contract: their dates and the contract's number, and under them
+ * the marks that the client needs none of their own (backlog 1.15.20). */
+export function PaperworkInputs({
+  fields,
+  set,
+  marks,
+  setMark,
+  at,
+}: {
+  fields: Fields;
+  set: Setter<keyof Fields>;
+  marks: PaperMarks;
+  setMark: (key: keyof PaperMarks) => (value: boolean) => void;
+  at: At;
+}) {
   const { t } = useTranslation();
   return (
+    <>
       <div className="form-grid">
         <TextField label={t("contacts.consentSignedOn")} value={fields.consent_signed_on} error={at("consent_signed_on")} onChange={set("consent_signed_on")} type="date" />
         <TextField label={t("contacts.contractNumber")} value={fields.contract_number} error={at("contract_number")} onChange={set("contract_number")} />
         <TextField label={t("contacts.contractSignedOn")} value={fields.contract_signed_on} error={at("contract_signed_on")} onChange={set("contract_signed_on")} type="date" />
       </div>
+      {/* One block, so the two marks stand one under the other without the form's gap. */}
+      <div>
+        <PaperMark
+          label={t("contacts.consentNotRequired")}
+          hint={t("contacts.consentNotRequiredHint")}
+          checked={marks.consent_not_required}
+          onChange={setMark("consent_not_required")}
+        />
+        <PaperMark
+          label={t("contacts.contractNotRequired")}
+          checked={marks.contract_not_required}
+          onChange={setMark("contract_not_required")}
+        />
+      </div>
+    </>
+  );
+}
+
+function PaperMark({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const hintId = useId();
+  return (
+    <div>
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={checked}
+          aria-describedby={hint ? hintId : undefined}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span>{label}</span>
+      </label>
+      {hint && (
+        <p id={hintId} className="muted small checkbox-hint">
+          {hint}
+        </p>
+      )}
+    </div>
   );
 }
 
