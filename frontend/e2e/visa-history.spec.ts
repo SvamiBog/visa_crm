@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, standDay, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -30,9 +30,7 @@ type Case = { id: string; number: number; contact_id: string };
 /** A day counted from today, as the API takes it. The term below is wide enough for the
  * browser's day and the workspace's to differ. */
 function day(offset: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return date.toISOString().slice(0, 10);
+  return standDay(offset);
 }
 
 async function json<T>(response: Awaited<ReturnType<Page["request"]["get"]>>): Promise<T> {

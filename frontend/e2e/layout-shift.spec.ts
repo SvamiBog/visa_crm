@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // Pages that jumped while their data came (UI audit of 2026-11-17, CLS by the Layout
 // Instability API): the form under «Справочники» was pushed down by the list, the country

@@ -11,7 +11,7 @@
 
 ## Commands
 
-- Backend, from `backend/` (Postgres from `docker compose up -d`; tests create `visacrm_test`, URL in `TEST_DATABASE_URL`): `uv run pytest`, one test: `uv run pytest tests/test_finance_rules.py -k rounded`.
+- Backend, from `backend/` (Postgres from `docker compose up -d`; tests create `visacrm_test`, URL in `TEST_DATABASE_URL`): `uv run pytest`, one test: `uv run pytest tests/test_finance_rules.py -k rounded`. The whole suite in four processes, as CI runs it: `uv run pytest -n 4` (each process copies a template database migrated once per run, `tests/support/databases.py`; a test must not depend on another test's rows or order).
 - Lint, from `backend/`: `uv run ruff check . && uv run ruff format .`.
 - Frontend, from `frontend/`: `npm run build` (type check and build).
 - CI runs `ruff check`, `pytest`, `npm run build`, the Playwright tests and dependency audits. It has no coverage threshold: cover every rule and its edge cases instead of a percentage.

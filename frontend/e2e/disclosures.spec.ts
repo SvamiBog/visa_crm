@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, standNow, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // What hides behind a button opens with it (backlog 1.17): the empty fields of a passport
@@ -171,7 +171,7 @@ for (const lang of ["ru", "en"] as const) {
       await expect(status, "«есть» without a date").toHaveText(t("package.status.no_date"));
       const date = item.getByLabel(t("package.documentDate"), { exact: true });
       // Today in UTC is never later than today in the specialist's time zone.
-      await date.fill(new Date().toISOString().slice(0, 10));
+      await date.fill(standNow().toISOString().slice(0, 10));
       await date.blur();
       await expect(status, "the date is saved when the field is left").toHaveText(
         t("package.status.ok"),

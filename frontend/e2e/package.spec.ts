@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, standDay, test, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // The case's «Документы» block (backlog 2.3) after the client's upload page went (2.16,
@@ -32,10 +32,7 @@ async function itemsOf(page: Page, caseId: string): Promise<Item[]> {
 
 /** Yesterday, as the date field takes it: a document is never dated later than today. */
 function yesterday(): string {
-  const day = new Date();
-  day.setDate(day.getDate() - 1);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return standDay(-1);
 }
 
 for (const lang of ["ru", "en"] as const) {

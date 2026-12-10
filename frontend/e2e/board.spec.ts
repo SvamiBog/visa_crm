@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // The kanban of the client index (backlog 1.5): a card dragged to another column asks

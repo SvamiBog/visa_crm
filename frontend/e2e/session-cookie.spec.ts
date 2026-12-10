@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, onStandDay, test, type Page } from "./fixtures";
 
 // The session cookie a neighbouring site cannot plant (backlog S18, security audit run-1,
 // N10). Where the site is on HTTPS, the stands included, the browser keeps the session as
@@ -77,6 +77,7 @@ test("a plain-name cookie planted next to the session changes nothing", async ({
 }) => {
   // The planted session is a real one: the employee's, signed in in another browser.
   const other = await browser.newContext({ baseURL });
+  await onStandDay(other);
   const otherPage = await other.newPage();
   await signIn(otherPage, EMPLOYEE_EMAIL);
   const [planted] = await sessionCookies(otherPage);

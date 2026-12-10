@@ -27,6 +27,7 @@ dev = [
     "httpx>=0.28",
     "ruff>=0.8",
     "pytest-asyncio>=0.25",
+    "pytest-xdist>=3.8.0",
 ]
 # Tools the CI security job runs from the lock (`uv run --frozen --only-group audit`), so
 # their versions and hashes are pinned in uv.lock. Not a default group: `uv sync` and the

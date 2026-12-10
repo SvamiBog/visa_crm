@@ -84,6 +84,12 @@ class Settings(BaseSettings):
     # day, and what is already due then waits 14 days more (owner's decision 2026-11-24,
     # docs/decisions.md). Set it to the day it is switched on, never to a day long past.
     passport_purge_from: date | None = None
+    # A fixed «today» for the local stand and CI (backlog 3.11.2, docs/staging.md): the demo
+    # data, deadlines and reminders count from this day whatever the calendar says, so the
+    # pages look the same every day, and the site keeps demo rates instead of asking the
+    # National Bank. Never in production: the server does not start with it there. The
+    # staging stand and the PR stands leave it unset and live in the real calendar.
+    stand_today: date | None = None
     # The client bot in Telegram (backlog 2.12, app/api/telegram.py): one bot for the whole
     # platform. Unset: on at the stands, off in production until the owner turns it on with
     # CLIENT_BOT=true. It works only with both keys below, which
@@ -103,6 +109,12 @@ class Settings(BaseSettings):
     @classmethod
     def _env_in_any_case(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("stand_today", mode="before")
+    @classmethod
+    def _empty_stand_date_is_none(cls, value: object) -> object:
+        # An empty variable is no stand date: the site lives in the real calendar.
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("sentry_dsn")
     @classmethod
@@ -156,6 +168,13 @@ class Settings(BaseSettings):
                 f"SECRET_KEY must be at least {MIN_SECRET_KEY_LENGTH} random characters "
                 f"outside ENV={'|'.join(DEVELOPMENT)}"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _stand_date_outside_production(self) -> Self:
+        # A fixed «today» would move every deadline, reminder and purge of the real site.
+        if self.stand_today is not None and self.env == "production":
+            raise ValueError("STAND_TODAY is for the local stand and CI, never production")
         return self
 
     @property

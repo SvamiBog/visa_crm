@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, standDay, test, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -61,7 +61,7 @@ async function openCase(
 async function consult(page: Page, contactId: string, destinations: string[] = []) {
   const response = await page.request.post(`/api/contacts/${contactId}/consultations`, {
     data: {
-      held_on: new Date().toISOString().slice(0, 10),
+      held_on: standDay(),
       decision: "yes",
       destination_ids: destinations,
     },

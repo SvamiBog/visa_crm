@@ -16,7 +16,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record
-from app.core.clock import today_in
+from app.core.clock import calendar_day_in
 from app.models import AuditAction, AuditEvent, Tenant, User, UserRole
 
 if TYPE_CHECKING:
@@ -52,8 +52,9 @@ def over_limit(seen_today: Collection[str], target: str, limit: int) -> bool:
 
 
 def day_start(timezone: str) -> datetime:
-    """The start of today in the specialist's time zone, as an aware UTC moment."""
-    midnight = datetime.combine(today_in(timezone), time.min, ZoneInfo(timezone))
+    """The start of today in the specialist's time zone, as an aware UTC moment. The real
+    today even on a stand with a fixed date: the opens it counts carry the real time."""
+    midnight = datetime.combine(calendar_day_in(timezone), time.min, ZoneInfo(timezone))
     return midnight.astimezone(UTC)
 
 

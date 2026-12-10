@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, standDay, test, type APIRequestContext, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -39,8 +39,7 @@ const PASSPORT = {
 };
 
 function daysAgo(days: number): string {
-  const day = new Date(Date.now() - days * 86_400_000);
-  return day.toISOString().slice(0, 10);
+  return standDay(-days);
 }
 
 /** A client with a passport whose refusal was decided ten days ago and entered now: the
