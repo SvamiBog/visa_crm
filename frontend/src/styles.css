@@ -229,6 +229,12 @@
      iOS sheet curve for a panel that slides up. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The page's width: 1240px, and on a screen wider in CSS px the same share of the room
+     beside the menu (232px and the page's margins, 28px each side) as on a 1920px screen
+     at 100 %. A specialist who zooms the browser out to 67 or 50 % to fit more gets a
+     page that shrinks as a whole, not a narrow column in the middle between empty bands.
+     Up to 1920px nothing changes. */
+  --page-max: max(1240px, (100vw - 288px) * 1240 / 1632);
 }
 
 /* A phone: no grey flash of the browser on a tap (each control shows its own pressed
@@ -444,18 +450,35 @@ button.chip:disabled {
    columns says so. The shades stay at the box's edges (scroll); a band of the card's
    colour at each end of the table (local) covers that end's shade once it is reached,
    so a table that fits shows none. Every table sits on a card (--c-surface) and paints
-   no cell of its own. The shades are 1px shorter at the top and bottom: the two kinds of
-   layer round to a sharp screen's pixels apart, and a hairline of shade showed above the
-   band. */
+   no cell of its own. The two kinds of layer round to the screen's pixels apart when a
+   CSS pixel is not a whole number of them (the browser zoomed to 90 or 67 %, Windows at
+   125 or 150 %), and a grey line of shade showed down both sides of every table. So the
+   shades stand about a screen pixel in from each edge (--shade-inset, more CSS px when the
+   browser is zoomed out), and 1px in from the top and bottom. The insets are measured, not
+   exact: at Windows' 125 and 150 % 1px is 1.25 and 1.5 screen pixels and shows no line.
+   A table that scrolls keeps a bare strip that wide at its shaded edge. */
 .table-wrap {
+  --shade-inset: 1px;
   overflow-x: auto;
   background:
     linear-gradient(to right, var(--c-surface) 12px, transparent) left / 40px 100% no-repeat local,
     linear-gradient(to left, var(--c-surface) 12px, transparent) right / 40px 100% no-repeat local,
-    linear-gradient(to right, var(--c-backdrop), transparent) left center / 12px
-      calc(100% - 2px) no-repeat scroll,
-    linear-gradient(to left, var(--c-backdrop), transparent) right center / 12px
-      calc(100% - 2px) no-repeat scroll;
+    linear-gradient(to right, var(--c-backdrop), transparent) left var(--shade-inset) center /
+      12px calc(100% - 2px) no-repeat scroll,
+    linear-gradient(to left, var(--c-backdrop), transparent) right var(--shade-inset) center /
+      12px calc(100% - 2px) no-repeat scroll;
+}
+
+@media (max-resolution: 0.99dppx) {
+  .table-wrap {
+    --shade-inset: 2px;
+  }
+}
+
+@media (max-resolution: 0.49dppx) {
+  .table-wrap {
+    --shade-inset: 4px;
+  }
 }
 
 .tbl {
@@ -1033,7 +1056,9 @@ button.chip:active:not(:disabled) {
    always shown, so the label is always up, as at a list. «Выбрать» is not a .btn: as tall
    as the frame, it never puts a button of a third height beside the fields. The name and
    the label stay in the first column, so the label, placed in that column, stops before
-   the button. */
+   the button. The name's frame is whole and runs 1px under «Выбрать», whose own frame
+   covers that side: Chrome left out the straight sides of a frame with round corners and
+   one side missing at 50 and 33 % zoom, and the name stood with no frame. */
 .field-box.field-file {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1048,9 +1073,9 @@ button.chip:active:not(:disabled) {
 .field-file-name {
   display: block;
   height: 54px;
+  margin-right: -1px;
   padding: 22px 12px 6px;
   border: 1px solid var(--c-field-border);
-  border-right: 0;
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
   background: var(--c-surface);
   font-weight: 400;
@@ -1730,7 +1755,7 @@ button.chip:active:not(:disabled) {
   grid-template-columns: 200px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
-  max-width: 1464px;
+  max-width: calc(var(--page-max) + 224px);
   margin: 0 auto;
 }
 
@@ -1787,7 +1812,7 @@ button.chip:active:not(:disabled) {
 }
 
 .page {
-  max-width: 1240px;
+  max-width: var(--page-max);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -3925,7 +3950,7 @@ html:has(.form-footer) {
 
 /* The cabinet's notice of an overdue CRM subscription, above the page */
 .subscription-notice {
-  max-width: 1240px;
+  max-width: var(--page-max);
   margin: 0 auto 20px;
 }
 
