@@ -188,7 +188,7 @@ export function Cases({
   }, [asked]);
 
   return (
-    <section className="card">
+    <section className="card cases-card">
       <div className="card-head">
         <h2 className="h2">{t("cases.title")}</h2>
         <button ref={addRef} type="button" className="btn btn-sm" onClick={() => onCreate()}>
