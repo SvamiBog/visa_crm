@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, standDay, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -353,7 +353,7 @@ for (const lang of ["ru", "en"] as const) {
       await expectNamed(panel, [t("queues.queuedOn")]);
 
       const queued = await page.request.post(`/api/cases/${visaCase.id}/queue`, {
-        data: { queued_on: new Date().toISOString().slice(0, 10) },
+        data: { queued_on: standDay() },
       });
       expect(queued.ok(), await queued.text()).toBe(true);
       await page.goto(cases, { waitUntil: "networkidle" });

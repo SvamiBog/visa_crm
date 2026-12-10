@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // A form that makes or changes a record opens in a window over the page (backlog 2.21.1,

@@ -49,6 +49,7 @@ cd frontend && npm install               # создаст package-lock.json — 
 npm run dev                              # UI на :5173, /api проксируется на :8000
 npm run build                            # проверка типов + сборка в frontend/dist
 DEMO_PASSWORD=… npx playwright test      # браузерные тесты форм (frontend/e2e): нужен API на :8000 со сборкой и seed-demo
+                                         # STAND_TODAY=2026-11-15 у seed-demo, сервера и тестов — одна дата и демо-курсы, как в CI (3.11.2)
 
 graphify update .                        # граф кода в graphify-out/: локально, без ИИ, ~30 с (см. «graphify» в конце)
 ```

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // What the Impeccable audit of 2026-11-17 found hard to read or to hit on a phone, held in

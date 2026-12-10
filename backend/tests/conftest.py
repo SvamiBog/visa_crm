@@ -13,6 +13,9 @@ from pathlib import Path
 # settings refuse to start without a server key (app/core/config.py).
 os.environ["ENV"] = "test"
 os.environ["SECRET_KEY"] = "test-only-server-key-not-a-secret-0123456789"
+# The tests count their own days (stopped_clock below): a stand date from the shell or
+# backend/.env (backlog 3.11.2) is overridden; empty means none.
+os.environ["STAND_TODAY"] = ""
 
 import asyncpg
 import pytest

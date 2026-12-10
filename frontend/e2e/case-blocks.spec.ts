@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, standDay, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -121,7 +121,7 @@ for (const [lang, width] of [
     const result = await page.request.patch(`/api/cases/${done.id}`, {
       data: {
         outcome: "visa",
-        decided_on: new Date().toISOString().slice(0, 10),
+        decided_on: standDay(),
         result_to_group: true,
       },
     });

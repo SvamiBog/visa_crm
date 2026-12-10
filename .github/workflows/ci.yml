@@ -178,6 +178,10 @@ jobs:
       DEMO_PASSWORD: ci-demo-password
       # Outside ENV=local|test the app does not start without a server key (backlog S19).
       SECRET_KEY: ci-only-server-key-not-a-secret-0123456789
+      # One «today» for the server, the demo data and every page of the browser tests, and
+      # demo rates instead of the National Bank: the pages look the same on any day
+      # (backlog 3.11.2, docs/staging.md).
+      STAND_TODAY: "2026-11-15"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

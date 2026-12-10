@@ -5,7 +5,8 @@ import {
   type BrowserContextOptions,
   type Locator,
   type Page,
-} from "@playwright/test";
+  onStandDay,
+} from "./fixtures";
 import { readFileSync } from "node:fs";
 import { settled } from "./window";
 
@@ -239,6 +240,7 @@ for (const lang of ["ru", "en"] as const) {
               baseURL,
               storageState: signedIn,
             });
+            await onStandDay(context);
             await context.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
             try {
               const zoomedPage = await context.newPage();
@@ -327,6 +329,7 @@ for (const lang of ["ru", "en"] as const) {
         baseURL,
         storageState: await page.context().storageState(),
       });
+      await onStandDay(context);
       await context.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
       try {
         const zoomedPage = await context.newPage();

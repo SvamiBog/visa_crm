@@ -15,7 +15,7 @@ The tests need the API serving the built frontend with demo data:
 ```bash
 (cd frontend && npm ci && npm run build)
 cd backend && uv sync                      # backend/.env from .env.example: DATABASE_URL, VAULT_MASTER_KEY
-export ENV=local DEMO_PASSWORD=…
+export ENV=local DEMO_PASSWORD=… STAND_TODAY=2026-11-15
 uv run alembic upgrade head
 uv run python -m app.cli seed-demo --specialists 1 --clients 30
 uv run uvicorn app.main:app --port 8000 &
@@ -23,6 +23,10 @@ cd ../frontend && npx playwright test
 ```
 
 The CI job `ui` in `.github/workflows/ci.yml` does the same on a throwaway database.
+
+- **The stand's date.** `STAND_TODAY` fixes «today» for the server, the demo data and every page of the tests, and gives the stand demo rates instead of the National Bank (backlog 3.11.2): the pages look the same on any day and no network is needed. Export it before `seed-demo`, `uvicorn` and `npx playwright test` alike, with the value CI uses. Without it (the staging stand, a PR stand through `E2E_BASE_URL`) everything lives in the real calendar.
+- **Every spec imports `test` and `expect` from `./fixtures`**, never from `@playwright/test` (`e2e/stand-date.spec.ts` checks it): that is where each page gets the stand's day. A context a test makes itself (`browser.newContext`) calls `onStandDay(context)`.
+- **A fresh stand before the whole suite.** After many runs the demo workspace piles up the tests' own records (`board.spec.ts` failed on stacked «Окно E2E» cards on 10.12.2026 and passed on a fresh stand): drop the database and seed again.
 
 - `npm ci` and `npx playwright install chromium` download packages and a browser (about 150 MB): ask the user before either. Without them, say the browser tests were skipped; CI runs them.
 - Another server: `E2E_BASE_URL`; another demo account: `E2E_EMAIL`.
