@@ -1,4 +1,4 @@
-"""Cards before the import (backlog 1.22, docs/data-format.md → «Карточки до загрузки»): the
+"""Cards before the import (backlog 1.22, docs/data-format.md → «Перед загрузкой»): the
 sample is the file's first clients with everything of theirs, and a card shows the format's
 columns in the interface's language, a password only as «есть»."""
 

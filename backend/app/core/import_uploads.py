@@ -1,4 +1,4 @@
-"""Files waiting to be loaded (backlog 1.22, docs/data-format.md → «Проверка и загрузка»).
+"""Files waiting to be loaded (backlog 1.22, docs/data-format.md → «Перед загрузкой»).
 
 The specialist uploads her workbook once. It waits on the server while she looks at a few
 of its cards, has the whole file checked, looks through every card and confirms it; only

@@ -1,4 +1,4 @@
-"""Cards before the import (backlog 1.22, docs/data-format.md → «Карточки до загрузки»): each
+"""Cards before the import (backlog 1.22, docs/data-format.md → «Перед загрузкой»): each
 client of the file as the CRM will have them once the file is loaded — the card, its notes,
 consultations, cases with their money, queue, applications and bookings, and accounts —
 taken from the run of the check before it rolls back. A record the file adds or changes is
