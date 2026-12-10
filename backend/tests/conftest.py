@@ -21,6 +21,7 @@ import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
+from argon2 import PasswordHasher
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import (
@@ -32,7 +33,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
-from app.core import clock, db, rates, storage, telegram, two_factor
+from app.core import clock, db, rates, security, storage, telegram, two_factor
 from app.core.config import get_settings
 from app.core.demo import BELARUS_DIRECTIONS
 from app.core.modules import DEFAULT_MODULES
@@ -51,6 +52,13 @@ from tests.support.helpers import (
     FakeTelegram,
     MakeUser,
 )
+
+# Tests hash and check a password thousands of times. At the production cost (64 MiB and a
+# quarter of a CPU-second each, app/core/security.py) that took most of the run's processor,
+# so four processes on four cores were hardly faster than one (backlog 3.11.1). The tests
+# use the same argon2 at its lowest cost; the site keeps its own.
+security._hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+security._DUMMY_HASH = security._hasher.hash("not anybody's password")
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 

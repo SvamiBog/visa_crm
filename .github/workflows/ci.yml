@@ -72,18 +72,6 @@ jobs:
       # --locked: exactly uv.lock; a lock out of step with pyproject.toml fails here.
       - run: uv sync --locked
       - run: uv run ruff check .
-      # The test databases go with the job, so Postgres need not wait for the disk: every
-      # test empties its tables (TRUNCATE), and four processes doing that queue on fsync
-      # (backlog 3.11.1). Never on a database that must survive a crash.
-      - name: Postgres without disk waits (throwaway test server)
-        env:
-          POSTGRES: ${{ job.services.postgres.id }}
-        run: |
-          for setting in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
-            docker exec "$POSTGRES" psql -U visacrm -d visacrm -qc "ALTER SYSTEM SET $setting"
-          done
-          docker exec "$POSTGRES" psql -U visacrm -d visacrm -qc "SELECT pg_reload_conf()"
-          docker exec "$POSTGRES" psql -U visacrm -d visacrm -Atc "SHOW fsync"
       # Four processes, each with a database of its own copied from a template migrated
       # once (backlog 3.11.1, tests/support/databases.py); the slowest tests in the log.
       - run: uv run pytest -n 4 --durations=15
