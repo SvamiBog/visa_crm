@@ -39,6 +39,7 @@ uv sync                                  # зависимости (создас�
 uv run alembic upgrade head              # миграции
 uv run uvicorn app.main:app --reload     # API на :8000, документация /api/docs
 uv run pytest                            # тесты (нужен Postgres: создают базу visacrm_test, адрес — TEST_DATABASE_URL)
+uv run pytest -n 4                       # то же в 4 процесса, у каждого своя база из шаблона (3.11.1); так в CI
 uv run ruff check . && uv run ruff format .
 alembic revision --autogenerate -m "..."  # новая миграция (через uv run)
 uv run python -m app.cli create-admin EMAIL  # первый админ платформы (другие команды — docs/operations.md)

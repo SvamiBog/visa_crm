@@ -36,6 +36,8 @@ from app.core.modules import DEFAULT_MODULES
 from app.core.security import hash_password
 from app.core.two_factor import seal_secret
 from app.main import create_app
+from tests.support import databases
+from tests.support.databases import TEST_DATABASE_URL
 from tests.support.helpers import (
     BOT_TOKEN,
     CLOCK,
@@ -48,9 +50,6 @@ from tests.support.helpers import (
 )
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://visacrm:visacrm@localhost:5432/visacrm_test"
-)
 
 
 # Test-only master key; real keys live in Railway variables and the local .env.
@@ -62,17 +61,6 @@ def vault_master_key() -> None:
     os.environ["VAULT_MASTER_KEY"] = TEST_VAULT_MASTER_KEY
     os.environ.pop("VAULT_MASTER_KEY_PREVIOUS", None)
     get_settings.cache_clear()
-
-
-async def _recreate_database(url: str) -> None:
-    target = make_url(url)
-    server = target.set(drivername="postgresql", database="postgres")
-    conn = await asyncpg.connect(server.render_as_string(hide_password=False))
-    try:
-        await conn.execute(f'DROP DATABASE IF EXISTS "{target.database}" WITH (FORCE)')
-        await conn.execute(f'CREATE DATABASE "{target.database}"')
-    finally:
-        await conn.close()
 
 
 @pytest.fixture(autouse=True)
@@ -170,23 +158,35 @@ def master_key(monkeypatch: pytest.MonkeyPatch):
     get_settings.cache_clear()
 
 
-@pytest.fixture(scope="session")
-def migrated_database() -> str:
-    """Fresh test database, migrated up, down and up again (catches broken downgrades)."""
-    asyncio.run(_recreate_database(TEST_DATABASE_URL))
-    os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+def _use_database(url: str) -> None:
+    os.environ["DATABASE_URL"] = url
     get_settings.cache_clear()
     db.get_engine.cache_clear()
     db.get_sessionmaker.cache_clear()
 
+
+def _build_template(url: str) -> None:
+    """Migrate an empty database up, down and up again (catches broken downgrades), check
+    that models and migrations describe the same schema, keep the reference tables."""
+    _use_database(url)
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     command.upgrade(config, "head")
     command.downgrade(config, "base")
     command.upgrade(config, "head")
     command.check(config)  # models and migrations describe the same schema
-    asyncio.run(_snapshot_reference(TEST_DATABASE_URL))
-    return TEST_DATABASE_URL
+    asyncio.run(_snapshot_reference(url))
+
+
+@pytest.fixture(scope="session")
+def migrated_database() -> str:
+    """This process's fresh test database: a copy of the run's migrated template, its own
+    under pytest-xdist (tests/support/databases.py, backlog 3.11.1)."""
+    url = databases.prepare(
+        TEST_DATABASE_URL, os.environ.get("PYTEST_XDIST_WORKER"), _build_template
+    )
+    _use_database(url)
+    return url
 
 
 # Everything a test may write in workspaces; emptied after each test.

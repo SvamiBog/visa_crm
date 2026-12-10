@@ -227,6 +227,9 @@ def test_an_unchanged_document_keeps_its_parts_byte_for_byte():
             None,  # not one of the parts filled: kept as it is
         ),
     ],
+    # Named cases: ids made of the zip bytes carry the build time and differ
+    # between the processes of `pytest -n 4`, which then refuse to start.
+    ids=["empty", "pdf", "broken-zip", "macro-type", "vba-part", "unused-dtd-part"],
 )
 def test_only_plain_word_files_are_taken(data: bytes, code: str | None):
     if code is None:
