@@ -1,11 +1,12 @@
 import {
   expect,
+  onStandDay,
   test,
   type Browser,
   type BrowserContext,
   type Locator,
   type Page,
-} from "@playwright/test";
+} from "./fixtures";
 
 // The specialist zooms the browser out to fit more on the screen (the owner saw it and asked
 // for every page to look right at 50 % or 20 %, 10.12.2026). Browser zoom is a page wider in
@@ -51,6 +52,7 @@ async function zoomed(browser: Browser, screen: Screen, percent: number): Promis
     reducedMotion: "reduce",
     storageState: signedIn,
   });
+  await onStandDay(context);
   await context.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
   return context.newPage();
 }
