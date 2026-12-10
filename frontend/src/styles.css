@@ -3928,9 +3928,21 @@ html:has(.form-footer) {
   vertical-align: top;
 }
 
-/* Labels and sums start where the heading «Финансы» does */
+/* Labels and sums start where the heading «Финансы» does. On a narrow phone the sums keep
+   their line and the labels give way: a chip and the row's «Изменить» «Удалить» break like
+   words, and a word wider than the column («договорённости» at 320px, a note with no spaces)
+   breaks inside, instead of pushing the table past the card (backlog 2.26). Where the table
+   fitted, nothing moves: the sums take their width and the labels the rest, as before. */
 .money-table td:first-child {
   padding-left: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A chip broken over lines is a rounded box, not an oval: its corners are those of a chip
+   on one line (18px line and 2px above and below), never larger */
+.money-table .chip {
+  white-space: normal;
+  border-radius: min(var(--radius-chip), 11px);
 }
 
 .money-table td:last-child {
@@ -3957,6 +3969,7 @@ html:has(.form-footer) {
 
 .finance-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-left: 8px;
 }
