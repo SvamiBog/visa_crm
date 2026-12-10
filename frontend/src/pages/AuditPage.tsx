@@ -319,8 +319,9 @@ function EventDetails({ event }: { event: AuditEvent }) {
   const { t } = useTranslation();
   const { method, reason, name, email, kind } = event.details;
   if (method) return <>{t(`audit.method.${method}`, { defaultValue: method })}</>;
-  // Consent and contract files: which paper (the file name is not logged).
-  if (kind && event.action.startsWith("contacts.document_")) return <>{t(`contacts.${kind}`)}</>;
+  // Consent and contract files and their «не требуется» marks: which paper (the file name
+  // is not logged).
+  if (kind && /^contacts\.(document|paper)_/.test(event.action)) return <>{t(`contacts.${kind}`)}</>;
   if (reason) return <>{t(`audit.reason.${reason}`, { defaultValue: reason })}</>;
   // An export with passwords: how many were written to the file, never which.
   if (event.action === "vault.passwords_exported") {

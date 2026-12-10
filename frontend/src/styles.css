@@ -317,6 +317,29 @@ b {
   border-color: var(--c-primary);
 }
 
+/* The calendar icon of a date or a month, reached by Tab past the year or by Shift+Tab, has
+   the focus inside the field: the field is no longer `:focus`, only `:focus-within`. Its
+   frame stays as on the day or the year, in the accent or red with a mistake, and the icon
+   takes the ring of the buttons in that colour instead of the browser's black or white one
+   (backlog 2.25). The icon's rule stands alone: a browser that does not know its selector
+   drops only that rule. */
+:is(input[type="date"], input[type="month"]):focus-within:not(:focus) {
+  --date-focus: var(--c-primary);
+  outline: 1px solid var(--date-focus);
+  outline-offset: 0;
+  border-color: var(--date-focus);
+}
+
+:is(input[type="date"], input[type="month"])[aria-invalid="true"]:focus-within:not(:focus) {
+  --date-focus: var(--c-red);
+}
+
+:is(input[type="date"], input[type="month"]):focus-within:not(:focus)::-webkit-calendar-picker-indicator {
+  outline: 2px solid var(--date-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 h1,
 .auth-title,
 .h3 {
@@ -1441,10 +1464,24 @@ button.chip:active:not(:disabled) {
   cursor: pointer;
 }
 
+/* No margin of the browser's own around the box (Chromium puts 3–4px, Safari its own):
+   the box stands on the left edge of the fields above it, and its label's text where a
+   hint under it can line up (backlog 1.15.20). */
 .checkbox input {
   flex: none;
   width: 20px;
   height: 20px;
+  margin: 0;
+}
+
+/* A short note under a checkbox, lined up with its label's text (the box, 20px, and the
+   gap, 10px), close under the label: a label of one line leaves air under its text, a
+   label of two lines on a phone almost none, so the note comes up only a little. First
+   for «Согласие на обработку данных не требуется» (backlog 1.15.20). Two classes, so it
+   keeps its margin in a dialog or a form card, which zero their paragraphs' margins. */
+.checkbox + .checkbox-hint {
+  margin: -4px 0 4px;
+  padding-left: 30px;
 }
 
 /* App shell: dark sidebar + content. The sidebar stays in view while the page scrolls;
@@ -2730,6 +2767,13 @@ html:has(.form-footer) {
   text-align: right;
 }
 
+/* Why the value of the row above says what it says, under it on the whole width: a
+   reason too long for a chip, which does not wrap (backlog 1.15.20). */
+.kv + .kv-note {
+  margin: 0;
+  padding-top: 8px;
+}
+
 /* The label breaks between words only: on a phone a long value («в очереди · с 17 окт.…»)
    squeezed «Лист ожидания» into «Лист / ожидани / я». Its longest word sets its least
    width; the value still breaks anywhere. */
@@ -3999,9 +4043,21 @@ html:has(.form-footer) {
   vertical-align: top;
 }
 
-/* Labels and sums start where the heading «Финансы» does */
+/* Labels and sums start where the heading «Финансы» does. On a narrow phone the sums keep
+   their line and the labels give way: a chip and the row's «Изменить» «Удалить» break like
+   words, and a word wider than the column («договорённости» at 320px, a note with no spaces)
+   breaks inside, instead of pushing the table past the card (backlog 2.26). Where the table
+   fitted, nothing moves: the sums take their width and the labels the rest, as before. */
 .money-table td:first-child {
   padding-left: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A chip broken over lines is a rounded box, not an oval: its corners are those of a chip
+   on one line (18px line and 2px above and below), never larger */
+.money-table .chip {
+  white-space: normal;
+  border-radius: min(var(--radius-chip), 11px);
 }
 
 .money-table td:last-child {
@@ -4028,6 +4084,7 @@ html:has(.form-footer) {
 
 .finance-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-left: 8px;
 }

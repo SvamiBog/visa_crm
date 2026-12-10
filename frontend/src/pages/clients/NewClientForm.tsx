@@ -25,10 +25,12 @@ import {
   PassportInputs,
   SAVE_ANYWAY,
   initial,
+  initialMarks,
   initialPassport,
   nullable,
   useTakenMessages,
   type Fields,
+  type PaperMarks,
 } from "./ContactForm";
 import { ErrorAlert } from "./ui";
 
@@ -72,6 +74,7 @@ export function NewClientForm({
   const money = useMoneySettings();
   const [fields, setFields] = useState<Fields>(() => initial());
   const [passport, setPassportFields] = useState(() => initialPassport());
+  const [marks, setMarks] = useState<PaperMarks>(() => initialMarks());
   const [answers, setAnswers] = useState<Answers>(BLANK_ANSWERS);
   // The date of today and one applicant stand by themselves: a block left at them is not
   // a consultation. Its channel is the contact's, which the API puts in.
@@ -84,6 +87,8 @@ export function NewClientForm({
     setFields((current) => ({ ...current, [key]: value }));
   const setPassport = (key: keyof Passport) => (value: string) =>
     setPassportFields((current) => ({ ...current, [key]: value }));
+  const setMark = (key: keyof PaperMarks) => (value: boolean) =>
+    setMarks((current) => ({ ...current, [key]: value }));
   // A date or a number of applicants wiped out counts as left as it was: the block stays
   // empty instead of stopping the form on a required field nobody meant to fill.
   const consulted =
@@ -96,9 +101,13 @@ export function NewClientForm({
   // «Отмена» on a form somebody typed into asks first: the form is long, and a slip of
   // the finger next to «Создать карточку» would throw a whole conversation away.
   const confirm = useConfirm();
-  const [blank] = useState(() => JSON.stringify([initial(), initialPassport(), BLANK_ANSWERS]));
+  const [blank] = useState(() =>
+    JSON.stringify([initial(), initialPassport(), BLANK_ANSWERS, initialMarks()]),
+  );
   const typed =
-    consulted || note.trim() !== "" || JSON.stringify([fields, passport, answers]) !== blank;
+    consulted ||
+    note.trim() !== "" ||
+    JSON.stringify([fields, passport, answers, marks]) !== blank;
   const cancel = async () => {
     if (
       typed &&
@@ -123,6 +132,7 @@ export function NewClientForm({
       }
       const body = {
         ...nullable(fields),
+        ...marks,
         passport: nullable(passport),
         questionnaire: answersBody(answers),
         consultation: consulted
@@ -294,7 +304,13 @@ export function NewClientForm({
             at={errors.at}
           />
           <h4 className="h3">{t("contacts.paperwork")}</h4>
-          <PaperworkInputs fields={fields} set={set} at={errors.at} />
+          <PaperworkInputs
+            fields={fields}
+            set={set}
+            marks={marks}
+            setMark={setMark}
+            at={errors.at}
+          />
         </div>
       </section>
 

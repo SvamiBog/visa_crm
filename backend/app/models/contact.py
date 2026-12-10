@@ -108,10 +108,15 @@ class Contact(Base):
     birth_date: Mapped[date | None] = mapped_column(Date)
     lead_channel_id: Mapped[uuid.UUID | None]
     partner_id: Mapped[uuid.UUID | None]
-    # Consent to personal data processing and the contract: signed with every client.
+    # Consent to personal data processing and the contract: signed with every client who
+    # needs them. A child needs neither, an adult of a family with one contract no contract
+    # of their own: the specialist marks it, and the contract reminder does not come up
+    # (backlog 1.15.20). A signed paper outweighs the mark.
     consent_signed_on: Mapped[date | None] = mapped_column(Date)
     contract_number: Mapped[str | None] = mapped_column(String(50))
     contract_signed_on: Mapped[date | None] = mapped_column(Date)
+    consent_not_required: Mapped[bool] = mapped_column(server_default=text("false"))
+    contract_not_required: Mapped[bool] = mapped_column(server_default=text("false"))
     # Consultation questionnaire answers and the passport (app/core/questionnaire.py).
     questionnaire: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     # The passport is removed a week after the decision (app/core/passport_purge.py), not
