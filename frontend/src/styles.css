@@ -391,6 +391,22 @@ h1 {
   min-width: 0;
 }
 
+/* The card's padding is the only space under its last part: a paragraph's own margin, a
+   list's or a form grid's spacing to the next part added 8–16px there, and a card came
+   out deeper at the bottom than at the top. A modal question (ConfirmDialog) may be the
+   last child in the markup; it keeps its own margins, which centre it. The new client's
+   strip of buttons (`.form-footer`) keeps its negative margin: it lies on the card's
+   bottom edge. */
+.card > :last-child:not(dialog, .form-footer) {
+  margin-bottom: 0;
+}
+
+/* A paragraph right under the card's heading stands at the heading's 12px, not at its own
+   1em (14px under «История загрузок») */
+.card > .h2 + p {
+  margin-top: 0;
+}
+
 .h2 {
   margin: 0 0 12px;
   font-family: var(--h2-font);
@@ -1816,6 +1832,13 @@ button.chip:active:not(:disabled) {
   margin: 0;
 }
 
+/* The column's gap is the only space under a heading: its own 12px margin came on top
+   of the gap, and the heading of every block of «Моя учётная запись» and «Выгрузка
+   данных» floated 28px above its text. */
+.form-card > :is(.h2, .card-head) {
+  margin-bottom: 0;
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
@@ -1846,6 +1869,21 @@ button.chip:active:not(:disabled) {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* A button wider than its row, alone on its line, breaks its label instead of running
+   off a narrow phone («Подтвердить и добавить в картотеку» is 289px, a card at 320px has
+   246). Buttons that fit keep one line and wrap to the next line whole. A label on two
+   lines keeps 8px above and below it; one line stays the button's 44px (a small one's
+   36px has no room for it and keeps its own). */
+.form-actions > .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.form-actions > .btn:not(.btn-sm) {
+  padding-block: 8px;
 }
 
 .issued {
@@ -2883,6 +2921,16 @@ html:has(.form-footer) {
   gap: 12px;
 }
 
+/* No notes yet: «Заметок пока нет» ends the card, and the empty list after it adds no
+   space under it */
+.notes:empty {
+  display: none;
+}
+
+.timeline > p {
+  margin-bottom: 0;
+}
+
 .notes > li {
   padding-left: 12px;
   border-left: 2px solid var(--c-border);
@@ -2894,8 +2942,12 @@ html:has(.form-footer) {
   overflow-wrap: anywhere;
 }
 
+/* Links under a row («Пришла дата» «Снять с очереди», «Выше» «Ниже»): a link that does
+   not fit goes to the next line whole. Squeezed in one line they broke inside, centred,
+   and on a 320px phone the last one ran past the screen's edge. */
 .note-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin-left: -8px;
 }
@@ -2960,6 +3012,18 @@ html:has(.form-footer) {
 
 .consultations > li {
   align-items: flex-start;
+}
+
+/* The cases a consultation led to are lines of its text, not rows of the list: no rule
+   and no row spacing of their own, or each consultation ended in two rules, one short
+   under its text and one across the card. */
+.opened-cases {
+  margin: 4px 0 0;
+}
+
+.opened-cases li {
+  padding: 0;
+  border-bottom: 0;
 }
 
 .hints .plain-list li {
@@ -3054,6 +3118,11 @@ html:has(.form-footer) {
   border-radius: var(--radius-sm);
 }
 
+/* At the end of the card («Контакт»), the card's padding is the space under the list */
+.card > .case-list:last-child ol {
+  margin-bottom: 0;
+}
+
 .case-list li {
   display: flex;
   flex-wrap: wrap;
@@ -3074,10 +3143,33 @@ html:has(.form-footer) {
   font-weight: 600;
 }
 
+/* A phone: the block of cases loses its own frame and each case is a card of its own. A
+   case framed inside a framed block lost 50px a side to the page, the block and the case
+   (16 + 21 + 13), and its finances had 220px of a 320px screen (debt Д-27); one frame per
+   case still keeps each case's payments apart (pilot fix 9) and leaves them 254px. A
+   client with no cases keeps the block's card round «Кейсов пока нет», like the other
+   tabs. */
 @media (max-width: 720px) {
-  .case-head,
-  .case-body {
-    padding-inline: 12px;
+  .cases-card:has(.case-panel) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .cases-card .case-panel,
+  .cases-card .case-list ol {
+    border-color: var(--c-border);
+    border-radius: var(--radius);
+    background: var(--c-surface);
+  }
+
+  .cases-card .case-head {
+    border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  }
+
+  .cases-card .case-panel.folded .case-head {
+    border-radius: calc(var(--radius) - 1px);
   }
 }
 
@@ -3157,10 +3249,12 @@ html:has(.form-footer) {
 /* A narrow case (a phone, or a two-column card on a small laptop): the five steps do not
    fit in a row, so they take two rows instead of scrolling with «Результат» cut off. The
    five need about 330px in Russian (their longest words); 400px leaves room, and keeps one
-   row in the framed case of a desktop's two-column card (about 410px, pilot fix 9). */
+   row in the framed case of a desktop's two-column card (about 410px, pilot fix 9). A
+   column is never narrower than its longest word: at 320px «Рассмотрение» ran 3–6px into
+   «Результат» beside it; now its column takes those pixels from the other two. */
 @container (width < 400px) {
   .stepper {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
     row-gap: 8px;
     overflow-x: visible;
   }
@@ -4054,6 +4148,11 @@ html:has(.form-footer) {
   border-top: 0;
 }
 
+/* The last line of a list that ends the card: the card's padding is the space under it */
+.card > .attention-list:last-child > .attention-item:last-child {
+  padding-bottom: 0;
+}
+
 .attention-main {
   min-width: 0;
   flex: 1 1 260px;
@@ -4682,14 +4781,24 @@ a.kpi:focus-visible {
   margin-bottom: 16px;
 }
 
+/* A select in a row of a table: as tall as a row's other fields and buttons (36px, a
+   finger's 44px on a touch screen) and with their inner space, not the browser's text
+   stuck to the frame */
 .import-unknown select {
-  min-height: 40px;
+  min-height: 36px;
   max-width: 100%;
+  padding: 0 10px;
   border: 1px solid var(--c-field-border);
   border-radius: var(--radius-sm);
   background: var(--c-surface);
   font: inherit;
   color: inherit;
+}
+
+@media (pointer: coarse) {
+  .import-unknown select {
+    min-height: 44px;
+  }
 }
 
 /* Карточки до загрузки (backlog 1.22): пробные и все карточки файла */
@@ -4817,6 +4926,7 @@ a.kpi:focus-visible {
 /* The column's gap is the only space between its parts: no margins on top of it, and
    no gap for a list with no trips yet. */
 .stay-block > .card-head,
+.stay-block > .h2,
 .stay-block > p {
   margin: 0;
 }

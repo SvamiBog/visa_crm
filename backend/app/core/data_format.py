@@ -271,6 +271,9 @@ SHEETS: tuple[Sheet, ...] = (
             _date("consent_signed_on", "Согласие подписано", "Consent signed"),
             _text("contract_number", "Номер договора", "Contract number", 50),
             _date("contract_signed_on", "Дата договора", "Contract date"),
+            # The card's marks (backlog 1.15.20): «да» on a marked card, else empty.
+            Column("contract_not_required", "Договор не требуется", "No contract needed", V.BOOL),
+            Column("consent_not_required", "Согласие не требуется", "No consent needed", V.BOOL),
             Column("passport_number", "Номер паспорта", "Passport number", V.DOCUMENT_NUMBER),
             Column("personal_number", "Личный номер", "Personal number", V.DOCUMENT_NUMBER),
             Column("nationality", "Гражданство", "Nationality", V.COUNTRY),

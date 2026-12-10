@@ -118,6 +118,11 @@ LINES: dict[str, tuple[Line, ...]] = {
             "contract number and date",
         ),
         _l(
+            "contract_not_required consent_not_required",
+            "клиенту не нужен свой договор, своё согласие",
+            "the client needs no contract, no consent of their own",
+        ),
+        _l(
             "passport_number personal_number",
             "номер паспорта, личный номер",
             "passport number, personal number",

@@ -59,6 +59,7 @@ People
   - everyone with a name gets their own client and case; the family's cases get one `family` label;
   - for those without a name write a note to the main client ("applies with wife and son") and list them in the report.
 - A consent and a contract are carried over only with a date. "Consent: yes" without a date is not carried over; list it in the report.
+- `contract_not_required` and `consent_not_required`: true only if the spreadsheet says plainly that this client needs no contract or no consent. Otherwise leave these fields out.
 Contacts
 - Phone (`phone`) — international, without spaces: +375291234567. Belarusian numbers "8 029 …", "029 …", "29 …" → +375 29 …; the same for codes 25, 33, 44. A number of another country keeps its code. A number you cannot make sense of is not carried over; list it in the report.
 - Telegram (`telegram`) — only the nick: "@anna_iv", "anna_iv", "t.me/anna_iv" → @anna_iv. Text like "on Viber" or "no" is not Telegram. If there is a number next to it and it says Viber or WhatsApp, fill `messenger` and `messenger_contact`; otherwise — a note.
