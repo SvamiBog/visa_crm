@@ -13,11 +13,15 @@ from pathlib import Path
 # settings refuse to start without a server key (app/core/config.py).
 os.environ["ENV"] = "test"
 os.environ["SECRET_KEY"] = "test-only-server-key-not-a-secret-0123456789"
+# The tests count their own days (stopped_clock below): a stand date from the shell or
+# backend/.env (backlog 3.11.2) is overridden; empty means none.
+os.environ["STAND_TODAY"] = ""
 
 import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
+from argon2 import PasswordHasher
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import (
@@ -29,13 +33,15 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.pool import NullPool
 
-from app.core import clock, db, rates, storage, telegram, two_factor
+from app.core import clock, db, rates, security, storage, telegram, two_factor
 from app.core.config import get_settings
 from app.core.demo import BELARUS_DIRECTIONS
 from app.core.modules import DEFAULT_MODULES
 from app.core.security import hash_password
 from app.core.two_factor import seal_secret
 from app.main import create_app
+from tests.support import databases
+from tests.support.databases import TEST_DATABASE_URL
 from tests.support.helpers import (
     BOT_TOKEN,
     CLOCK,
@@ -47,10 +53,14 @@ from tests.support.helpers import (
     MakeUser,
 )
 
+# Tests hash and check a password thousands of times. At the production cost (64 MiB and a
+# quarter of a CPU-second each, app/core/security.py) that took most of the run's processor,
+# so four processes on four cores were hardly faster than one (backlog 3.11.1). The tests
+# use the same argon2 at its lowest cost; the site keeps its own.
+security._hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+security._DUMMY_HASH = security._hasher.hash("not anybody's password")
+
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://visacrm:visacrm@localhost:5432/visacrm_test"
-)
 
 
 # Test-only master key; real keys live in Railway variables and the local .env.
@@ -62,17 +72,6 @@ def vault_master_key() -> None:
     os.environ["VAULT_MASTER_KEY"] = TEST_VAULT_MASTER_KEY
     os.environ.pop("VAULT_MASTER_KEY_PREVIOUS", None)
     get_settings.cache_clear()
-
-
-async def _recreate_database(url: str) -> None:
-    target = make_url(url)
-    server = target.set(drivername="postgresql", database="postgres")
-    conn = await asyncpg.connect(server.render_as_string(hide_password=False))
-    try:
-        await conn.execute(f'DROP DATABASE IF EXISTS "{target.database}" WITH (FORCE)')
-        await conn.execute(f'CREATE DATABASE "{target.database}"')
-    finally:
-        await conn.close()
 
 
 @pytest.fixture(autouse=True)
@@ -170,23 +169,35 @@ def master_key(monkeypatch: pytest.MonkeyPatch):
     get_settings.cache_clear()
 
 
-@pytest.fixture(scope="session")
-def migrated_database() -> str:
-    """Fresh test database, migrated up, down and up again (catches broken downgrades)."""
-    asyncio.run(_recreate_database(TEST_DATABASE_URL))
-    os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+def _use_database(url: str) -> None:
+    os.environ["DATABASE_URL"] = url
     get_settings.cache_clear()
     db.get_engine.cache_clear()
     db.get_sessionmaker.cache_clear()
 
+
+def _build_template(url: str) -> None:
+    """Migrate an empty database up, down and up again (catches broken downgrades), check
+    that models and migrations describe the same schema, keep the reference tables."""
+    _use_database(url)
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     command.upgrade(config, "head")
     command.downgrade(config, "base")
     command.upgrade(config, "head")
     command.check(config)  # models and migrations describe the same schema
-    asyncio.run(_snapshot_reference(TEST_DATABASE_URL))
-    return TEST_DATABASE_URL
+    asyncio.run(_snapshot_reference(url))
+
+
+@pytest.fixture(scope="session")
+def migrated_database() -> str:
+    """This process's fresh test database: a copy of the run's migrated template, its own
+    under pytest-xdist (tests/support/databases.py, backlog 3.11.1)."""
+    url = databases.prepare(
+        TEST_DATABASE_URL, os.environ.get("PYTEST_XDIST_WORKER"), _build_template
+    )
+    _use_database(url)
+    return url
 
 
 # Everything a test may write in workspaces; emptied after each test.

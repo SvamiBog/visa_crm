@@ -25,6 +25,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
 from app.core.clock import DEFAULT_TIMEZONE, today_in
+from app.core.config import get_settings
 from app.core.db import get_sessionmaker, scope_to_system
 from app.core.finance import converted
 from app.core.money import CURRENCIES
@@ -95,7 +96,12 @@ async def refresh(today: date) -> list[str]:
 
 
 async def keep_fresh() -> None:
-    """Keep the site's rates up to date while the web process runs."""
+    """Keep the site's rates up to date while the web process runs. A stand with a fixed
+    date (STAND_TODAY) keeps the demo rates `seed-demo` gave it and never asks the bank: the
+    same numbers every day, and no network needed (backlog 3.11.2)."""
+    if get_settings().stand_today is not None:
+        logger.info("The stand's date is fixed: no National Bank rates, the demo ones stay")
+        return
     while True:
         try:
             missing = await refresh(today_in(DEFAULT_TIMEZONE))

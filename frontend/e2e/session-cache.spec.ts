@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // Whoever signs in next in a browser tab sees nothing the last account had there: not its

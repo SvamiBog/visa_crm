@@ -5,7 +5,7 @@ import {
   type Locator,
   type Page,
   type Request,
-} from "@playwright/test";
+} from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm, settled } from "./window";
 

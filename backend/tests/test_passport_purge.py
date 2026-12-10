@@ -136,6 +136,23 @@ async def test_two_days_before_the_removal_the_client_is_listed_with_what_goes(
     assert item["contact_name"] == soon["full_name"]
 
 
+async def test_on_a_stand_with_a_past_date_a_result_entered_now_counts_from_its_today(
+    client: AsyncClient, make_user: MakeUser, environment: Callable[..., None]
+):
+    # The database stamps the real time of entering; on a stand whose «today» is weeks
+    # behind (STAND_TODAY, backlog 3.11.2) that moment is the stand's today, not a later day.
+    stand = workspace_today() - timedelta(days=40)
+    environment(STAND_TODAY=stand.isoformat())
+    await make_user("anna@example.com")
+    await login(client, "anna@example.com")
+    person = await client_with_passport(client)
+    await decide(client, await open_case(client, person), (stand - timedelta(days=6)).isoformat())
+
+    found = await reminders(client)
+    due_on = (stand + timedelta(days=2)).isoformat()
+    assert [(r["contact_id"], r["due_on"]) for r in found] == [(person["id"], due_on)]
+
+
 async def test_a_case_in_work_keeps_the_passport(client: AsyncClient, make_user: MakeUser):
     await make_user("anna@example.com")
     await login(client, "anna@example.com")

@@ -190,6 +190,7 @@ async def seed_demo(specialists: int, clients: int) -> str:
                 totp_secret=settings.demo_totp_secret,
                 specialists=specialists,
                 clients=clients,
+                today=settings.stand_today,
             ),
         )
         await session.commit()

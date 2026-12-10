@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // Backlog 2.20: a row of «Цели визы» fits a phone's screen. Each row was wider than a

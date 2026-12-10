@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // Heavy actions ask in the site's own window, not the browser's (decisions.md →

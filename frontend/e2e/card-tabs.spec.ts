@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, standDay, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // The client's card by tabs (backlog 1.15.17, the specialist's remark of 28.11.2026: «the
@@ -77,7 +77,7 @@ async function clientWithTwoCases(page: Page, stamp: string) {
     applicants: [{ contact_id: id }],
   });
   const result = await page.request.patch(`/api/cases/${done.id}`, {
-    data: { outcome: "visa", decided_on: new Date().toISOString().slice(0, 10) },
+    data: { outcome: "visa", decided_on: standDay() },
   });
   expect(result.ok(), await result.text()).toBe(true);
   return { id, name: `Вкладкин ${stamp}`, inWork, wife, done, spain, poland };
@@ -253,7 +253,7 @@ for (const [lang, width] of [
       const daughter = await newContact(page, "Вкладкина", `Дочь${stamp}`);
       const consulted = await page.request.post(`/api/contacts/${daughter}/consultations`, {
         data: {
-          held_on: new Date().toISOString().slice(0, 10),
+          held_on: standDay(),
           decision: "yes",
           destination_ids: [poland.id],
         },
