@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 // The fonts of every theme come from the site itself (src/fonts.css, docs/decisions.md
 // «Свои шрифты»): the page asks no other domain for anything, so a specialist's IP

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, standNow, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -263,7 +263,7 @@ for (const lang of ["ru", "en"] as const) {
           .getByRole("combobox", { name: t("stay.country"), exact: true })
           .selectOption({ index: 1 });
         const entry = form.getByLabel(t("stay.entry"), { exact: true });
-        const far = new Date();
+        const far = standNow();
         far.setFullYear(far.getFullYear() + 3);
         await entry.fill(far.toISOString().slice(0, 10));
         await form.getByRole("button", { name: t("common.save"), exact: true }).click();

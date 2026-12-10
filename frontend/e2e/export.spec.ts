@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // «Выгрузка данных» on the import page (backlog 1.21, docs/data-format.md → «Выгрузка»):

@@ -72,7 +72,9 @@ jobs:
       # --locked: exactly uv.lock; a lock out of step with pyproject.toml fails here.
       - run: uv sync --locked
       - run: uv run ruff check .
-      - run: uv run pytest
+      # Four processes, each with a database of its own copied from a template migrated
+      # once (backlog 3.11.1, tests/support/databases.py); the slowest tests in the log.
+      - run: uv run pytest -n 4 --durations=15
 
   frontend:
     runs-on: ubuntu-latest
@@ -176,6 +178,10 @@ jobs:
       DEMO_PASSWORD: ci-demo-password
       # Outside ENV=local|test the app does not start without a server key (backlog S19).
       SECRET_KEY: ci-only-server-key-not-a-secret-0123456789
+      # One «today» for the server, the demo data and every page of the browser tests, and
+      # demo rates instead of the National Bank: the pages look the same on any day
+      # (backlog 3.11.2, docs/staging.md).
+      STAND_TODAY: "2026-11-15"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

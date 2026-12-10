@@ -187,6 +187,7 @@ async def dues(
     if not contacts:
         return []
     zone = ZoneInfo(timezone)
+    today = today_in(timezone)
     switched_on_from = get_settings().passport_purge_from
     decisions: dict[uuid.UUID, list[Decision]] = defaultdict(list)
     in_work: set[uuid.UUID] = set()
@@ -194,7 +195,9 @@ async def dues(
         if case.stage != CaseStage.RESULT:
             in_work.add(case.contact_id)
         entered = case.decision_entered_at
-        entered_on = entered.astimezone(zone).date() if entered else None
+        # Never after today: the database stamps the real time, and a stand with a fixed
+        # date in the past (STAND_TODAY, backlog 3.11.2) is behind it.
+        entered_on = min(entered.astimezone(zone).date(), today) if entered else None
         if case.outcome is not None and (case.decided_on or entered_on):
             decisions[case.contact_id].append(Decision(case.decided_on, entered_on))
     found = []

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, standDay, test, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 import { openForm } from "./window";
 
@@ -34,10 +34,7 @@ async function caseOf(page: Page, id: string): Promise<Case> {
 
 /** A day this many days from now, as the date field takes it. */
 function inDays(days: number): string {
-  const day = new Date();
-  day.setDate(day.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+  return standDay(days);
 }
 
 for (const [lang, width] of [

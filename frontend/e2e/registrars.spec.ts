@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // The specialist deletes a registrar she no longer works with: one no case names and no

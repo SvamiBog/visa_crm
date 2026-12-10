@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // Backlog 2.22: on a phone the buttons of a table row stand in one line. They wrapped in

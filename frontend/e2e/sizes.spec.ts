@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // One kind of control in one size, weights on the scale (backlog 2.15, the ui-audit of

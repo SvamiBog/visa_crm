@@ -53,6 +53,7 @@ from app.models import (
     Decision,
     EmailOwner,
     EmployeeCase,
+    ExchangeRate,
     LeadChannel,
     Messenger,
     OwnChecklistItem,
@@ -304,6 +305,9 @@ class DemoSettings:
     totp_secret: str = ""
     specialists: int = 5
     clients: int = 300
+    # The stand's fixed day (STAND_TODAY, backlog 3.11.2): the data count from it and the
+    # stand gets demo rates. None: the real calendar.
+    today: date | None = None
 
 
 # The core CRM and the stage 2 modules built so far, so the stand shows them.
@@ -493,6 +497,10 @@ async def seed(session: AsyncSession, settings: DemoSettings) -> dict[str, int]:
     if made_up:
         settings = replace(settings, password=generate_temporary_password(RANDOM_PASSWORD_LENGTH))
     now = datetime.now(UTC)
+    if settings.today is not None:
+        # The stand's fixed day at the real time of day: the data count from that day.
+        now = datetime.combine(settings.today, now.timetz())
+        _stand_rates(session, settings.today)
     countries = {c.code: c for c in await session.scalars(select(Country))}
     await _shared_checklist(session, countries["PL"])
 
@@ -954,7 +962,25 @@ def _appointment(
 
 
 # Fixed demo rates (BYN for one unit): seeding does not call the National Bank.
-DEMO_RATES = {"BYN": Decimal("1"), "EUR": Decimal("3.40"), "USD": Decimal("3.10")}
+DEMO_RATES = {
+    "BYN": Decimal("1"),
+    "EUR": Decimal("3.40"),
+    "USD": Decimal("3.10"),
+    "PLN": Decimal("0.80"),
+}
+# A stand with a fixed date keeps these rates for so many days up to its day (backlog 3.11.2).
+STAND_RATE_DAYS = 60
+
+
+def _stand_rates(session: AsyncSession, today: date) -> None:
+    """The site's rates on a stand with a fixed date: it never asks the bank (rates.py), so
+    the case finances, the import and the browser tests see the same rate every day."""
+    session.add_all(
+        ExchangeRate(currency=currency, on_date=today - timedelta(days=back), rate=rate)
+        for currency, rate in DEMO_RATES.items()
+        if currency != "BYN"
+        for back in range(STAND_RATE_DAYS)
+    )
 
 
 def _finance(

@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
 // The spacing of the cards, which the design audit of 10.12.2026 measured on every main
