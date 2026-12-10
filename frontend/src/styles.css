@@ -1425,10 +1425,24 @@ button.chip:active:not(:disabled) {
   cursor: pointer;
 }
 
+/* No margin of the browser's own around the box (Chromium puts 3–4px, Safari its own):
+   the box stands on the left edge of the fields above it, and its label's text where a
+   hint under it can line up (backlog 1.15.20). */
 .checkbox input {
   flex: none;
   width: 20px;
   height: 20px;
+  margin: 0;
+}
+
+/* A short note under a checkbox, lined up with its label's text (the box, 20px, and the
+   gap, 10px), close under the label: a label of one line leaves air under its text, a
+   label of two lines on a phone almost none, so the note comes up only a little. First
+   for «Согласие на обработку данных не требуется» (backlog 1.15.20). Two classes, so it
+   keeps its margin in a dialog or a form card, which zero their paragraphs' margins. */
+.checkbox + .checkbox-hint {
+  margin: -4px 0 4px;
+  padding-left: 30px;
 }
 
 /* App shell: dark sidebar + content. The sidebar stays in view while the page scrolls;
@@ -2690,6 +2704,13 @@ html:has(.form-footer) {
 
 .kv > span:last-child {
   text-align: right;
+}
+
+/* Why the value of the row above says what it says, under it on the whole width: a
+   reason too long for a chip, which does not wrap (backlog 1.15.20). */
+.kv + .kv-note {
+  margin: 0;
+  padding-top: 8px;
 }
 
 /* The label breaks between words only: on a phone a long value («в очереди · с 17 окт.…»)

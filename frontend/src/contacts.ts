@@ -32,6 +32,9 @@ export type Contact = {
   consent_signed_on: string | null;
   contract_number: string | null;
   contract_signed_on: string | null;
+  /** «Согласие / договор не требуется» (backlog 1.15.20). */
+  consent_not_required: boolean;
+  contract_not_required: boolean;
   created_at: string;
   updated_at: string;
 };
@@ -310,6 +313,9 @@ export type ContactCard = {
   cases: VisaCase[] | null;
   /** Newest first. */
   documents: ContactDocument[];
+  /** The consent is marked not required, yet a case of the client's own in work is for
+   * treatment: the card asks for consent to health data (backend app/core/paperwork.py). */
+  health_consent_needed: boolean;
   /** The specialist may delete any card, with all the client's history. */
   can_delete: boolean;
 };

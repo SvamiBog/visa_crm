@@ -49,7 +49,7 @@ from app.api.consultations import (
 )
 from app.api.deps import CurrentUser, TenantSession, effective_modules, require_module
 from app.api.documents import DocumentOut, documents_of
-from app.core import passport_purge, storage
+from app.core import paperwork, passport_purge, storage
 from app.core.audit import record
 from app.core.data_values import TELEGRAM_NICK, telegram_nick
 from app.core.days import Day
@@ -82,15 +82,18 @@ from app.models import (
     ContactNote,
     ContactTemplate,
     Decision,
+    DocumentKind,
     LeadChannel,
     Messenger,
     Partner,
+    PurposeKind,
     Trip,
     User,
     UserRole,
     VaultEntry,
     VisaCase,
     VisaOutcome,
+    VisaPurpose,
 )
 
 logger = logging.getLogger(__name__)
@@ -127,6 +130,9 @@ class ContactFields(BaseModel):
     consent_signed_on: Day | None = None
     contract_number: Annotated[str, Field(max_length=50)] | None = None
     contract_signed_on: Day | None = None
+    # «Согласие / договор не требуется» (backlog 1.15.20): never null, false to clear.
+    consent_not_required: bool = False
+    contract_not_required: bool = False
     # Kept with the questionnaire; on a change, only the fields sent are changed.
     passport: PassportIn | None = None
 
@@ -205,6 +211,8 @@ class ContactOut(BaseModel):
     consent_signed_on: date | None
     contract_number: str | None
     contract_signed_on: date | None
+    consent_not_required: bool
+    contract_not_required: bool
     created_at: datetime
     updated_at: datetime
 
@@ -313,6 +321,9 @@ class ContactCard(BaseModel):
     cases: list[CaseOut] | None
     # Files of the consent and the contract, newest first.
     documents: list[DocumentOut]
+    # The consent is marked not required, yet a case of the client's own in work is for
+    # treatment: the card asks for consent to health data (app/core/paperwork.py).
+    health_consent_needed: bool
     # The specialist may delete a card without client history: a duplicate.
     can_delete: bool
 
@@ -331,6 +342,30 @@ def _audit(
     record(
         session, action, actor=user, target_type="contact", target_id=contact_id, details=details
     )
+
+
+# The marks «Согласие / договор не требуется» (backlog 1.15.20) and the paper each is of.
+PAPER_MARKS = {
+    "consent_not_required": DocumentKind.CONSENT,
+    "contract_not_required": DocumentKind.CONTRACT,
+}
+
+
+def _audit_paper_marks(
+    session: AsyncSession,
+    user: CurrentUser,
+    contact_id: uuid.UUID,
+    marks: dict[str, bool],
+) -> None:
+    """Each mark set or cleared is its own log line naming the paper, so the log tells who
+    waived a contract or consent and when; «Карточка клиента изменена» does not repeat it."""
+    for field, required_not in marks.items():
+        action = (
+            AuditAction.CONTACT_PAPER_NOT_REQUIRED
+            if required_not
+            else AuditAction.CONTACT_PAPER_REQUIRED
+        )
+        _audit(session, action, user, contact_id, {"kind": PAPER_MARKS[field].value})
 
 
 async def _contact(session: AsyncSession, contact_id: uuid.UUID) -> Contact:
@@ -430,6 +465,43 @@ def _note_out(note: ContactNote, author_email: str | None) -> NoteOut:
     )
 
 
+async def _medical_case_in_work(session: AsyncSession, contact_id: uuid.UUID) -> bool:
+    """A case of the client's own, not at «Результат», whose purpose is of the medical
+    kind. RLS keeps to the cases the user sees: an employee's given ones."""
+    found = await session.scalar(
+        select(
+            exists().where(
+                VisaCase.contact_id == contact_id,
+                VisaCase.stage != CaseStage.RESULT,
+                VisaPurpose.id == VisaCase.purpose_id,
+                VisaPurpose.kind == PurposeKind.MEDICAL,
+            )
+        )
+    )
+    return bool(found)
+
+
+async def _health_consent_needed(
+    session: AsyncSession, contact: Contact, documents: list[DocumentOut], with_cases: bool
+) -> bool:
+    consent_signed = contact.consent_signed_on is not None or any(
+        d.kind == DocumentKind.CONSENT for d in documents
+    )
+    # The cases are looked at only where they could change the answer, and only with the
+    # «cases» module: without it no case counts.
+    medical = (
+        with_cases
+        and contact.consent_not_required
+        and not consent_signed
+        and await _medical_case_in_work(session, contact.id)
+    )
+    return paperwork.health_consent_needed(
+        consent_not_required=contact.consent_not_required,
+        consent_signed=consent_signed,
+        medical_case_in_work=medical,
+    )
+
+
 async def _card(session: AsyncSession, user: CurrentUser, contact: Contact) -> ContactCard:
     with_cases = "cases" in await effective_modules(session, user)
     consultations = await consultations_of(session, contact.id)
@@ -438,6 +510,7 @@ async def _card(session: AsyncSession, user: CurrentUser, contact: Contact) -> C
         # the case's (audit L3).
         for consultation in consultations:
             consultation.cases = []
+    documents = await documents_of(session, contact.id)
     return ContactCard(
         contact=ContactOut.model_validate(contact),
         notes=await _notes(session, contact.id),
@@ -446,7 +519,8 @@ async def _card(session: AsyncSession, user: CurrentUser, contact: Contact) -> C
         visa_history=await visa_history_of(session, contact, with_cases=with_cases),
         hints=await hints_for(session, contact),
         cases=await cases_of(session, contact.id) if with_cases else None,
-        documents=await documents_of(session, contact.id),
+        documents=documents,
+        health_consent_needed=await _health_consent_needed(session, contact, documents, with_cases),
         can_delete=user.role == UserRole.SPECIALIST,
     )
 
@@ -680,6 +754,7 @@ async def create_contact(
         await _check_refs(session, fields)
         raise
     _audit(session, AuditAction.CONTACT_CREATED, user, contact.id)
+    _audit_paper_marks(session, user, contact.id, {f: True for f in PAPER_MARKS if fields[f]})
     # The same log lines the steps on the card would write. Nothing here opens the card
     # for an employee's daily limit: `watch` commits, which would split the transaction;
     # the first open of the card counts instead.
@@ -756,6 +831,8 @@ async def update_contact(
     ):
         return conflict
     changed = [f for f, v in changes.items() if getattr(contact, f) != v]
+    marks = {f: changes[f] for f in changed if f in PAPER_MARKS}
+    changed = [f for f in changed if f not in PAPER_MARKS]
     for field, value in changes.items():
         setattr(contact, field, value)
     if body.passport is not None:
@@ -768,6 +845,7 @@ async def update_contact(
         _audit(
             session, AuditAction.CONTACT_UPDATED, user, contact.id, {"fields": ",".join(changed)}
         )
+    _audit_paper_marks(session, user, contact.id, marks)
     await session.commit()
     await session.refresh(contact)
     return ContactOut.model_validate(contact)

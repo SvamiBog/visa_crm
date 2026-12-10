@@ -67,6 +67,10 @@ class AuditAction(StrEnum):
     CONTACT_DOCUMENT_ADDED = "contacts.document_added"
     CONTACT_DOCUMENT_OPENED = "contacts.document_opened"
     CONTACT_DOCUMENT_DELETED = "contacts.document_deleted"
+    # «Договор / согласие не требуется» marked or cleared (backlog 1.15.20): details carry
+    # the paper's kind only.
+    CONTACT_PAPER_NOT_REQUIRED = "contacts.paper_not_required"
+    CONTACT_PAPER_REQUIRED = "contacts.paper_required"
     CONTACT_TEMPLATE_ADDED = "contacts.template_added"
     CONTACT_TEMPLATE_OPENED = "contacts.template_opened"
     CONTACT_TEMPLATE_REMOVED = "contacts.template_removed"
