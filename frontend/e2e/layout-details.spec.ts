@@ -163,6 +163,85 @@ test("a registrar's block hints stand off the fields under them", async ({ page 
   }
 });
 
+// After Shift+Tab into a date, or Tab past its year, the focus is on the date's calendar
+// icon, inside the field: the field lost its `:focus` and its frame went grey, and the
+// browser drew its own ring round the icon, black, white or orange by the theme (design
+// review of 2.24, backlog 2.25). The frame keeps the accent it has on the day, month or
+// year, and the icon gets the site's ring in the accent. Nothing is saved.
+test("a date's calendar icon reached by the keyboard is ringed in the accent", async ({
+  page,
+}) => {
+  await page.goto(`/app/clients/${await caseClient(page.request)}`);
+  await page
+    .locator(".page-header")
+    .getByRole("button", { name: t("reference.edit"), exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: t("contacts.editTitle") });
+  await settled(dialog);
+  const date = dialog.getByLabel(t("contacts.birthDate"), { exact: true });
+  // On the icon the field is the page's active element, but no longer `:focus`.
+  const onIcon = () => date.evaluate((d) => d === document.activeElement && !d.matches(":focus"));
+  const frame = () =>
+    date.evaluate((d) => {
+      const style = getComputedStyle(d);
+      return { border: style.borderTopColor, outline: `${style.outlineStyle} ${style.outlineColor}` };
+    });
+
+  const reader = await shotReader(page);
+  try {
+    await inEachTheme(page, async (theme) => {
+      // The year, the date's last part before its icon: the frame in the accent, no ring.
+      await date.focus();
+      for (let step = 0; step < 2; step++) await page.keyboard.press("Tab");
+      expect(await onIcon(), `${theme}: the year has the focus`).toBe(false);
+      const onYear = await frame();
+      const year = (await date.screenshot()).toString("base64");
+
+      await page.keyboard.press("Tab");
+      expect(await onIcon(), `${theme}: the icon has the focus`).toBe(true);
+      expect(await frame(), `${theme}: the frame as on the year`).toEqual(onYear);
+      const icon = (await date.screenshot()).toString("base64");
+
+      // What the focus added round the icon, at the field's right end inside its border:
+      // the accent, or the accent blended into what was under it at the ring's edges.
+      const accent = onYear.border.match(/\d+/g)!.slice(0, 3).map(Number);
+      const ring = await reader.evaluate(
+        async ([a, b, accent]) => {
+          const { readShot } = window as unknown as ShotReader;
+          const [before, after] = [await readShot(a), await readShot(b)];
+          let pixels = 0;
+          let foreign = 0;
+          let worst = "";
+          for (let y = 3; y < after.height - 3; y++) {
+            for (let x = after.width - 56; x < after.width - 3; x++) {
+              const i = (y * after.width + x) * 4;
+              const was = [0, 1, 2].map((c) => before.data[i + c]);
+              const now = [0, 1, 2].map((c) => after.data[i + c]);
+              if (Math.max(...now.map((v, c) => Math.abs(v - was[c]))) <= 24) continue;
+              pixels++;
+              // The nearest point to `now` on the line from what was there to the accent.
+              const span = accent.map((v, c) => v - was[c]);
+              const length = span.reduce((sum, v) => sum + v * v, 0) || 1;
+              const share = Math.min(
+                1,
+                Math.max(0, span.reduce((sum, v, c) => sum + v * (now[c] - was[c]), 0) / length),
+              );
+              const off = Math.max(...now.map((v, c) => Math.abs(v - (was[c] + share * span[c]))));
+              if (off > 40 && foreign++ === 0) worst = `${x},${y}: rgb(${now.join(", ")})`;
+            }
+          }
+          return { pixels, foreign, worst };
+        },
+        [year, icon, accent] as const,
+      );
+      expect(ring.pixels, `${theme}: a ring round the icon`).toBeGreaterThan(20);
+      expect(ring.foreign, `${theme}: only the accent in the ring, ${ring.worst}`).toBe(0);
+    });
+  } finally {
+    await reader.close();
+  }
+});
+
 test.describe("on a sharp screen", () => {
   // Wide enough for the tables to fit whatever the demo's dates: they move with the day,
   // and at 1280px the queue table came out a pixel wider than its card on 07.12.2026.

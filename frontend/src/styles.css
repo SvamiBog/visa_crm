@@ -317,6 +317,29 @@ b {
   border-color: var(--c-primary);
 }
 
+/* The calendar icon of a date or a month, reached by Tab past the year or by Shift+Tab, has
+   the focus inside the field: the field is no longer `:focus`, only `:focus-within`. Its
+   frame stays as on the day or the year, in the accent or red with a mistake, and the icon
+   takes the ring of the buttons in that colour instead of the browser's black or white one
+   (backlog 2.25). The icon's rule stands alone: a browser that does not know its selector
+   drops only that rule. */
+:is(input[type="date"], input[type="month"]):focus-within:not(:focus) {
+  --date-focus: var(--c-primary);
+  outline: 1px solid var(--date-focus);
+  outline-offset: 0;
+  border-color: var(--date-focus);
+}
+
+:is(input[type="date"], input[type="month"])[aria-invalid="true"]:focus-within:not(:focus) {
+  --date-focus: var(--c-red);
+}
+
+:is(input[type="date"], input[type="month"]):focus-within:not(:focus)::-webkit-calendar-picker-indicator {
+  outline: 2px solid var(--date-focus);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 h1,
 .auth-title,
 .h3 {
