@@ -206,9 +206,13 @@ def resolve(target: str, source: Path) -> Path | None:
     return same_name[0] if len(same_name) == 1 else None
 
 
-# Documents whose text partly lives in another file: a done item of the backlog moves to the
-# archive and leaves a one-line stub (backlog 3.12.1).
-COMPANIONS = {DOCS / "backlog.md": (DOCS / "archive" / "backlog-done.md",)}
+# Documents whose text partly lives in other files: a done item of the backlog moves to the
+# archive and leaves a one-line stub (backlog 3.12.1); the decisions are in topic files and
+# decisions.md is their table of contents (backlog 3.12.2).
+COMPANIONS = {
+    DOCS / "backlog.md": (DOCS / "archive" / "backlog-done.md",),
+    DOCS / "decisions.md": tuple(sorted((DOCS / "decisions").glob("*.md"))),
+}
 
 
 @cache
@@ -254,3 +258,52 @@ def broken_links() -> list[str]:
             elif anchor and linked.suffix == ".md" and anchor not in _slugs_in(linked):
                 problems.append(f"{source}: ({target}): no such heading")
     return problems
+
+
+_TOC_FILE = re.compile(r"\]\((?P<file>decisions/[A-Za-z0-9_-]+\.md)\)")
+_TOC_DATE = re.compile(r" · [0-9.-]+$")
+
+
+def _decisions(text: str) -> list[str]:
+    """The decisions of a topic file: its top-level list lines."""
+    return [squash(line[2:]) for line in text.splitlines() if line.startswith("- ")]
+
+
+def toc_mismatches(toc: str, topics: dict[str, str]) -> list[str]:
+    """Where the table of contents (decisions.md) and the topic files disagree. Each section of
+    the contents links one topic file; a line «- <название> · <дата>» names a decision of that
+    file by the start of its text («…» marks a cut); every decision has such a line."""
+    problems, linked = [], set()
+    for chunk in re.split(r"^## ", toc, flags=re.MULTILINE)[1:]:
+        heading, _, body = chunk.partition("\n")
+        files_here = {match.group("file") for match in _TOC_FILE.finditer(body)}
+        if len(files_here) != 1:
+            problems.append(f"«{heading}»: links {len(files_here)} topic files, not one")
+            continue
+        (name,) = files_here
+        linked.add(name)
+        if name not in topics:
+            problems.append(f"«{heading}»: {name} does not exist")
+            continue
+        decisions = _decisions(topics[name])
+        titles = [
+            squash(_TOC_DATE.sub("", line[2:])).removesuffix("…")
+            for line in body.splitlines()
+            if line.startswith("- ")
+        ]
+        for title in titles:
+            if not any(decision.startswith(title) for decision in decisions):
+                problems.append(f"«{heading}»: «{title}» is not the start of a decision in {name}")
+        for decision in decisions:
+            if not any(decision.startswith(title) for title in titles):
+                problems.append(f"{name}: «{decision[:80]}» has no line in decisions.md")
+    problems += [f"{name}: no section of decisions.md links it" for name in topics.keys() - linked]
+    return problems
+
+
+def decisions_mismatches() -> list[str]:
+    topics = {
+        f"decisions/{path.name}": path.read_text(encoding="utf-8")
+        for path in sorted((DOCS / "decisions").glob("*.md"))
+    }
+    return toc_mismatches((DOCS / "decisions.md").read_text(encoding="utf-8"), topics)

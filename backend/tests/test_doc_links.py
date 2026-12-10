@@ -4,7 +4,13 @@ Markdown link finds its file and heading. The rules of reading them are proved o
 first, then the whole repository is checked."""
 
 from tests.support import doc_links
-from tests.support.doc_links import Reference, anchors_of, find_references, section_in
+from tests.support.doc_links import (
+    Reference,
+    anchors_of,
+    find_references,
+    section_in,
+    toc_mismatches,
+)
 
 
 def test_a_reference_wrapped_in_a_code_comment_reads_as_one() -> None:
@@ -93,6 +99,41 @@ def test_a_backlog_reference_also_finds_an_item_moved_to_the_archive() -> None:
     assert section_in("0.1 Каркас репозитория", anchors_of(backlog.read_text(encoding="utf-8")))
 
 
+TOPIC = """# Деньги
+
+Раздел журнала решений.
+
+- Курс (2026-10-28): последний курс Нацбанка на сайте.
+  - вложенная строка — часть решения
+- ~~Курс на дату платежа~~ (отменено 2026-10-28): …
+"""
+
+
+def test_the_table_of_contents_names_every_decision_by_its_start() -> None:
+    toc = (
+        "## Деньги\n\n[decisions/money.md](decisions/money.md)\n\n"
+        "- Курс · 2026-10-28\n- ~~Курс на дату пла…\n"
+    )
+
+    assert toc_mismatches(toc, {"decisions/money.md": TOPIC}) == []
+
+
+def test_a_decision_without_a_line_or_a_line_without_a_decision_is_reported() -> None:
+    toc = (
+        "## Деньги\n\n[decisions/money.md](decisions/money.md)\n\n"
+        "- Налог · 2026-10-15\n- ~~Курс на дату платежа~~ · 2026-10-28\n"
+    )
+
+    problems = toc_mismatches(toc, {"decisions/money.md": TOPIC, "decisions/gdpr.md": TOPIC})
+
+    assert problems == [
+        "«Деньги»: «Налог» is not the start of a decision in decisions/money.md",
+        "decisions/money.md: «Курс (2026-10-28): последний курс Нацбанка на сайте.» has no line"
+        " in decisions.md",
+        "decisions/gdpr.md: no section of decisions.md links it",
+    ]
+
+
 def test_headings_get_the_anchors_github_gives_them() -> None:
     document = (
         "# Журнал решений\n\n## Деньги\n\n## Деньги\n\n## 3. Решения, которые нужно принять\n"
@@ -110,6 +151,12 @@ def test_every_reference_between_documents_finds_its_section() -> None:
     broken = doc_links.broken_references()
 
     assert broken == [], "\n".join(broken)
+
+
+def test_the_table_of_contents_and_the_topic_files_of_the_decisions_agree() -> None:
+    mismatches = doc_links.decisions_mismatches()
+
+    assert mismatches == [], "\n".join(mismatches)
 
 
 def test_every_relative_link_finds_its_file_and_heading() -> None:

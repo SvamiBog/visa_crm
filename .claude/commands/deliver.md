@@ -19,7 +19,7 @@ Read the item in `docs/backlog.md` as it is in `origin/main` (and the brief, if 
 - what the specialist gets, in her words;
 - «Готово, когда …» with criteria a test or a look at production can prove;
 - the areas it touches (database, API, screens, texts, security) — or they are plain from the item;
-- no open question in `docs/open-questions.md` it depends on, no conflict with `docs/decisions.md`;
+- no open question in `docs/open-questions.md` it depends on, no conflict with `docs/decisions.md` (the table of contents: find the decision there, read it in its topic file `docs/decisions/<topic>.md`);
 - its dependencies merged.
 
 Not ready → stop. Say what is missing and that it goes back to the discussion session (`/handoff` there). Do not invent the answer.

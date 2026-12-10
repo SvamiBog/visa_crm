@@ -28,7 +28,7 @@ In a worktree of this session from `origin/main` (branch `claude/plan-<topic>`):
 
 - `docs/backlog.md` — the ready items under their stage, in order;
 - `docs/roadmap.md` — the stage's epics or summary line if they change;
-- `docs/decisions.md` — each decision taken in the discussion, with the date and «решение владельца»;
+- the decisions log — each decision taken in the discussion, with the date and «решение владельца», at the top of its section in the topic file `docs/decisions/<topic>.md`, plus its line «- <название> · <дата>» at the top of the same section in `docs/decisions.md` (the table of contents; the title is the decision's first words, word for word);
 - `docs/open-questions.md` — each question left open;
 - the roadmap page (ArtifactData, collection `items`; read before writing): a ready item gets status `todo` («Не начато») with the note «Готово к разработке, <дата>»; an item waiting for an answer — `waiting`; an idea not yet cut into items — `idea` («Предложение»).
 
