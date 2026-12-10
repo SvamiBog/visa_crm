@@ -1,0 +1,1010 @@
+<!doctype html>
+<!-- Mockup of EP-24a «Аналитика платформы: пульс кабинетов и подписка» (3.9.1–3.9.3, предв.):
+     the admin's home page. Static HTML on the app's own stylesheet; every workspace, name,
+     date and figure here is made up for the mockup («сегодня» is 10.12.2026). The page would
+     be a new frontend/src/pages/admin/OverviewPage.tsx at /admin; the cabinets' table
+     repeats the tables of SpecialistsPage.tsx and SubscriptionsPage.tsx, the figures repeat
+     the home page's `.kpis` (pages/cabinet/HomePage.tsx), the months repeat the bars of
+     AnalyticsPage.tsx, the payments to wait for repeat «Требует внимания» (Attention.tsx). -->
+<html lang="ru" data-ui-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: главная админки, пульс кабинетов и подписка (EP-24a)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* NEW: goes to styles.css — «Кабинеты» of the admin's overview (EP-24.1). A table on a wide
+   screen, its cells top-aligned, as a chip with a muted line under it is two lines high. On
+   a phone (under 720px) each workspace is a block of its own instead of a table scrolled
+   sideways, as the client index does (`.clients-table`): the name on the whole width, the
+   subscription and the week's work side by side, then clients, cases and files, then the
+   last sign-in and the employees; a figure has its label above it (`.template-codes`). */
+.pulse-table td {
+  vertical-align: top;
+}
+
+.pulse-table .chip + .small {
+  margin-top: 4px;
+}
+
+@media (max-width: 720px) {
+  .pulse-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .pulse-table,
+  .pulse-table tbody {
+    display: block;
+  }
+
+  .pulse-table tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .pulse-table tr:first-child {
+    padding-top: 0;
+  }
+
+  .pulse-table tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .pulse-table td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pulse-table .cell-cabinet {
+    grid-area: 1 / 1 / 2 / 7;
+  }
+
+  .pulse-table .cell-plan {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+
+  .pulse-table .cell-work {
+    grid-area: 2 / 4 / 3 / 7;
+  }
+
+  .pulse-table .cell-clients {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+
+  .pulse-table .cell-cases {
+    grid-area: 3 / 3 / 4 / 5;
+  }
+
+  .pulse-table .cell-files {
+    grid-area: 3 / 5 / 4 / 7;
+  }
+
+  .pulse-table .cell-login {
+    grid-area: 4 / 1 / 5 / 4;
+  }
+
+  .pulse-table .cell-staff {
+    grid-area: 4 / 4 / 5 / 7;
+  }
+
+  /* Under its label the last sign-in is a value like the others, not a muted note. */
+  .pulse-table .cell-login {
+    color: var(--c-text);
+  }
+
+  .pulse-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+}
+
+/* NEW: goes to styles.css — «Путь новых визовиков» (EP-24.2): a block per new workspace, its
+   name and where it stands, then the eight steps with the day each was done. The line over a
+   step says its state: done green, the step she has stood on over 3 days orange, the rest
+   grey. The words under the step say it too («1 дек.», «ждём 5 дн.», «нет»), so the colour
+   is never the only sign.
+   Eight steps a row on a desktop, four on a tablet, two on a phone. */
+.journey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.journey {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--c-row);
+}
+
+.journey:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.journey-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.journey-head .h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.journey-steps {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 4px solid var(--c-border-strong);
+  overflow-wrap: break-word;
+}
+
+.journey-steps li.done {
+  border-top-color: var(--c-green);
+}
+
+/* The step she is on and not late with keeps the grey line (in the warm theme the accent
+   and the orange are one rust colour); its «ждём 2 дн.» is in the text's colour. */
+.journey-steps li.now .journey-date {
+  color: var(--c-text);
+}
+
+.journey-steps li.stuck {
+  border-top-color: var(--c-orange);
+}
+
+.journey-date {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.journey-steps li.stuck .journey-date {
+  color: var(--c-orange);
+  font-weight: 600;
+}
+
+@media (max-width: 1000px) {
+  .journey-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .journey-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* NEW: goes to styles.css — «Новых визовиков пока нет» above the folded list: 12px to the
+   line over it, not the paragraph's own 14px. */
+.journey-empty {
+  margin: 0 0 12px;
+}
+
+/* NEW: goes to styles.css — the workspaces that have done every step, folded under the new
+   ones: a line over them, and the folded list ends the card without a line under its last
+   row. */
+.journey-done {
+  padding-top: 8px;
+  border-top: 1px solid var(--c-row);
+}
+
+.journey-done > .h3 {
+  margin: 0;
+}
+
+.journey-done .plain-list {
+  margin: 0;
+}
+
+.journey-done .plain-list li {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.journey-done .plain-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+</style>
+<style>
+/* MOCKUP ONLY, not for styles.css: state captions. */
+html {
+  /* The mockup has no .shell; `.content` reads the tab bar's height from it. */
+  --tabbar-h: 0px;
+}
+
+.mock-state {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--c-border-strong);
+}
+
+.mock-state > .mock-caption {
+  margin: 0;
+  color: var(--c-muted);
+}
+
+.mock-state > p.muted,
+.mock-state > ul.muted {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.mock-state > ul.muted {
+  padding-left: 20px;
+}
+</style>
+</head>
+<body>
+<main class="content">
+<div class="page">
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="О макете">
+  <h2 class="h2 mock-caption">Макет EP-24a: главная админки «Обзор»: пульс кабинетов, путь новых визовиков, деньги подписки</h2>
+  <p class="muted">Одна страница, которая листается сверху вниз и на телефоне. Сверху итоги по кабинетам, под ними таблица «Кабинеты» (на телефоне каждый кабинет становится блоком, без прокрутки вбок). Дальше «Путь новых визовиков»: восемь шагов с датами, а шаг, на котором визовик стоит больше 3 дней, подсвечен оранжевым. Внизу деньги подписки: итоги в EUR, «Ждём оплату» (просроченные и пробные периоды, которые кончаются в ближайшие 14 дней) и «Поступления по месяцам». Страница только показывает: главной кнопки на ней нет, оплаты отмечаются, как сейчас, в «Подписках».</p>
+  <p class="muted">Меню админки: «Обзор» становится первым пунктом и открывается по /admin, «Визовики» переезжают на свой адрес. Блок «Оплаты подписки» со страницы «Визовики» заменяет «Ждём оплату» на обзоре. Без флага PLATFORM_ANALYTICS пункта «Обзор» нет, и /admin, как сейчас, открывает «Визовиков».</p>
+  <p class="muted">Данных клиентов на странице нет: ни имён, ни почты сотрудников, ни IP. Визовик назван так, как его кабинет называется на странице «Визовики». Числа клиентов и кейсов меньше пяти показаны как «&lt;5».</p>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 1">
+  <h2 class="h2 mock-caption">Состояние 1: заполнено. Четыре кабинета: «Визы Ирины Демо» работает и платит, «Шенген-Ромашка» пятый день стоит на шаге «Направления», у «Визы Лесная · Брест» пробный период кончается через 6 дней, «Визы на Советской» просрочили оплату</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Обзор</h1><!-- key: overview.title -->
+      <div class="muted">Как работают кабинеты визовиков и что пришло за подписку · четверг, 10 декабря</div><!-- key: overview.subtitle -->
+    </div>
+  </header>
+
+  <div class="kpis">
+    <a class="kpi" href="#">
+      <span class="kpi-label">Подключено кабинетов</span><!-- key: overview.kpi.connected -->
+      <span class="kpi-value">4</span>
+      <span class="kpi-note">новых за 30 дней: 2</span><!-- key: overview.kpi.newIn30 -->
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Работают на неделе</span><!-- key: overview.kpi.working -->
+      <span class="kpi-value">2 <small>из 4</small></span><!-- key: overview.kpi.ofTotal -->
+      <span class="kpi-note">два и больше рабочих дня из 7</span><!-- key: overview.kpi.workingNote -->
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">В пробном периоде</span><!-- key: overview.kpi.trial -->
+      <span class="kpi-value">2</span>
+      <span class="kpi-note">у 1 кончается за 14 дней</span><!-- key: overview.kpi.trialEnding -->
+    </div>
+    <a class="kpi" href="#">
+      <span class="kpi-label">Платят</span><!-- key: overview.kpi.paying -->
+      <span class="kpi-value">1</span>
+      <span class="kpi-note">и 1 с просрочкой</span><!-- key: overview.kpi.overdueCount -->
+    </a>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Кабинеты</h2><!-- key: overview.cabinets -->
+      <a class="small" href="#">Все визовики</a><!-- key: overview.allSpecialists -->
+    </div>
+    <p class="muted small">«Работает» — два и больше рабочих дня из последних семи, а рабочий день — тот, когда в кабинете что-то создали или изменили. Числа меньше пяти показаны как «&lt;5». Обновляется раз в сутки, ночью.</p><!-- key: overview.cabinetsHint -->
+    <div class="table-wrap">
+      <table class="tbl pulse-table">
+        <thead>
+          <tr>
+            <th>Кабинет</th><!-- key: overview.col.cabinet -->
+            <th>Подписка</th><!-- key: overview.col.plan -->
+            <th>Работа</th><!-- key: overview.col.work -->
+            <th>Последний вход</th><!-- key: admin.colLastLogin (есть) -->
+            <th class="money-cell">Клиенты</th><!-- key: overview.col.clients -->
+            <th class="money-cell">Кейсы</th><!-- key: overview.col.cases -->
+            <th class="money-cell">Сотрудники</th><!-- key: overview.col.staff -->
+            <th class="money-cell">Файлы</th><!-- key: overview.col.files -->
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cell-cabinet">
+              <div>Визы Ирины Демо</div>
+              <div class="muted small">с 14 авг. 2026</div><!-- key: overview.since -->
+            </td>
+            <td class="cell-plan">
+              <span class="chip st-green">Оплачено</span><!-- key: subscription.status.paid (есть) -->
+              <div class="muted small">«Старт» · до 5 янв.</div><!-- key: overview.paidUntil -->
+            </td>
+            <td class="cell-work">
+              <span class="chip st-green">Работает</span><!-- key: overview.working -->
+              <div class="muted small">6 из 7 дн. · 24 из 28</div><!-- key: overview.workDays -->
+            </td>
+            <td class="muted cell-login" data-label="Последний вход">сегодня, 9:12</td><!-- key: overview.today -->
+            <td class="money-cell cell-clients" data-label="Клиенты">214<div class="muted small">+18 за 30 дн.</div></td><!-- key: overview.newIn30 -->
+            <td class="money-cell cell-cases" data-label="Кейсы">167<div class="muted small">+11 за 30 дн.</div></td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">1</td>
+            <td class="money-cell cell-files" data-label="Файлы">1,4 ГБ</td>
+          </tr>
+          <tr>
+            <td class="cell-cabinet">
+              <div>Шенген-Ромашка</div>
+              <div class="muted small">с 1 дек. 2026</div>
+            </td>
+            <td class="cell-plan">
+              <span class="chip st-blue">Пробный период</span><!-- key: subscription.status.trial (есть) -->
+              <div class="muted small">«Старт» · до 31 дек.</div><!-- key: overview.trialUntil -->
+            </td>
+            <td class="cell-work">
+              <span class="chip st-gray">Тихая неделя</span><!-- key: overview.quiet -->
+              <div class="muted small">1 из 7 дн. · 3 из 28</div>
+            </td>
+            <td class="muted cell-login" data-label="Последний вход">7 дек., 21:05</td>
+            <td class="money-cell cell-clients" data-label="Клиенты">&lt;5<div class="muted small">+&lt;5 за 30 дн.</div></td><!-- key: overview.fewer -->
+            <td class="money-cell cell-cases" data-label="Кейсы">0</td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">0</td>
+            <td class="money-cell cell-files" data-label="Файлы">0 МБ</td>
+          </tr>
+          <tr>
+            <td class="cell-cabinet">
+              <div>Визы Лесная · Брест</div>
+              <div class="muted small">с 26 нояб. 2026</div>
+            </td>
+            <td class="cell-plan">
+              <span class="chip st-orange">Скоро оплата</span><!-- key: subscription.status.due_soon (есть) -->
+              <div class="muted small">пробный до 16 дек.</div><!-- key: overview.trialEnds -->
+            </td>
+            <td class="cell-work">
+              <span class="chip st-green">Работает</span>
+              <div class="muted small">3 из 7 дн. · 9 из 28</div>
+            </td>
+            <td class="muted cell-login" data-label="Последний вход">вчера, 18:40</td><!-- key: overview.yesterday -->
+            <td class="money-cell cell-clients" data-label="Клиенты">41<div class="muted small">+41 за 30 дн.</div></td>
+            <td class="money-cell cell-cases" data-label="Кейсы">7<div class="muted small">+7 за 30 дн.</div></td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">0</td>
+            <td class="money-cell cell-files" data-label="Файлы">38 МБ</td>
+          </tr>
+          <tr>
+            <td class="cell-cabinet">
+              <div>Визы на Советской, Гомель</div>
+              <div class="muted small">с 29 июля 2026</div>
+            </td>
+            <td class="cell-plan">
+              <span class="chip st-red">Просрочено на 12 дн.</span><!-- key: subscription.status.overdue (есть) -->
+              <div class="muted small">«Старт» · ждём с 28 нояб.</div><!-- key: overview.dueSince -->
+            </td>
+            <td class="cell-work">
+              <span class="chip st-gray">Тихая неделя</span>
+              <div class="muted small">0 из 7 дн. · 4 из 28</div>
+            </td>
+            <td class="muted cell-login" data-label="Последний вход">1 дек., 10:30</td>
+            <td class="money-cell cell-clients" data-label="Клиенты">87<div class="muted small">+&lt;5 за 30 дн.</div></td>
+            <td class="money-cell cell-cases" data-label="Кейсы">64<div class="muted small">+6 за 30 дн.</div></td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">2</td>
+            <td class="money-cell cell-files" data-label="Файлы">610 МБ</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">Путь новых визовиков</h2><!-- key: overview.journey -->
+    <p class="muted small">Шаги отмечаются сами по тому, что визовик сделал в кабинете. Шаг, на котором он стоит больше 3 дней, подсвечен.</p><!-- key: overview.journeyHint -->
+    <ul class="journey-list">
+      <li class="journey">
+        <div class="journey-head">
+          <h3 class="h3">Шенген-Ромашка</h3>
+          <span class="chip st-orange">Стоит 5 дн.</span><!-- key: overview.stuckDays -->
+          <span class="muted small">подключён 1 дек. · сделано 3 шага из 8</span><!-- key: overview.stepsDone -->
+        </div>
+        <ol class="journey-steps">
+          <li class="done"><span>Кабинет создан</span><span class="journey-date">1 дек.</span></li><!-- key: overview.step.created -->
+          <li class="done"><span>Пароль задан</span><span class="journey-date">1 дек.</span></li><!-- key: overview.step.password -->
+          <li class="done"><span>Валюта, налог, пояс</span><span class="journey-date">5 дек.</span></li><!-- key: overview.step.settings -->
+          <li class="stuck" aria-current="step"><span>Направления</span><span class="journey-date">ждём 5 дн.</span></li><!-- key: overview.step.directions; overview.waitingDays -->
+          <li><span>Импорт или 10 клиентов</span><span class="journey-date">нет</span></li><!-- key: overview.step.clients; overview.notYet -->
+          <li><span>Первый кейс</span><span class="journey-date">нет</span></li><!-- key: overview.step.firstCase -->
+          <li><span>Первый платёж клиента</span><span class="journey-date">нет</span></li><!-- key: overview.step.firstPayment -->
+          <li><span>Вторая неделя работы</span><span class="journey-date">нет</span></li><!-- key: overview.step.secondWeek -->
+        </ol>
+      </li>
+      <li class="journey">
+        <div class="journey-head">
+          <h3 class="h3">Визы Лесная · Брест</h3>
+          <span class="muted small">подключён 26 нояб. · сделано 7 шагов из 8</span>
+        </div>
+        <ol class="journey-steps">
+          <li class="done"><span>Кабинет создан</span><span class="journey-date">26 нояб.</span></li>
+          <li class="done"><span>Пароль задан</span><span class="journey-date">26 нояб.</span></li>
+          <li class="done"><span>Валюта, налог, пояс</span><span class="journey-date">27 нояб.</span></li>
+          <li class="done"><span>Направления</span><span class="journey-date">27 нояб.</span></li>
+          <li class="done"><span>Импорт или 10 клиентов</span><span class="journey-date">28 нояб.</span></li>
+          <li class="done"><span>Первый кейс</span><span class="journey-date">8 дек.</span></li>
+          <li class="now" aria-current="step"><span>Первый платёж клиента</span><span class="journey-date">ждём 2 дн.</span></li>
+          <li class="done"><span>Вторая неделя работы</span><span class="journey-date">4 дек.</span></li>
+        </ol>
+      </li>
+    </ul>
+    <div class="journey-done">
+      <h3 class="h3"><button class="disclosure-title" type="button" aria-expanded="false" aria-controls="s1-done">Прошли весь путь: 2</button></h3><!-- key: overview.journeyDone -->
+      <ul class="plain-list" id="s1-done" hidden>
+        <li><span>Визы на Советской, Гомель</span><span class="muted small">за 12 дней, к 10 авг.</span></li>
+        <li><span>Визы Ирины Демо</span><span class="muted small">за 23 дня, к 6 сент.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="kpis">
+    <a class="kpi" href="#">
+      <span class="kpi-label">Пришло за подписку в декабре</span><!-- key: overview.kpi.received -->
+      <span class="kpi-value">26 <small>EUR</small></span>
+      <span class="kpi-note">1 оплата, по 10 декабря</span><!-- key: overview.kpi.receivedNote -->
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Ждём до конца декабря</span><!-- key: overview.kpi.expected -->
+      <span class="kpi-value">50 <small>EUR</small></span>
+      <span class="kpi-note">2 оплаты: 16 и 31 дек.</span><!-- key: overview.kpi.expectedNote -->
+    </div>
+    <a class="kpi" href="#">
+      <span class="kpi-label">Просрочено</span><!-- key: overview.kpi.overdue -->
+      <span class="kpi-value">25 <small>EUR</small></span>
+      <span class="kpi-note">1 визовик, с 28 нояб.</span><!-- key: overview.kpi.overdueNote -->
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Оплатили после пробного</span><!-- key: overview.kpi.converted -->
+      <span class="kpi-value">2 <small>из 2</small></span>
+      <span class="kpi-note">ещё 2 в пробном периоде</span><!-- key: overview.kpi.convertedNote -->
+    </div>
+  </div>
+
+  <div class="home-grid">
+    <div class="column">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="h2">Ждём оплату</h2><!-- key: overview.due -->
+          <a class="small" href="#">Все подписки</a><!-- key: subscription.allSubscriptions (есть) -->
+        </div>
+        <p class="muted small">Просроченные оплаты и пробные периоды, которые кончаются в ближайшие 14 дней. Заблокированных здесь нет.</p><!-- key: overview.dueHint -->
+        <ul class="attention-list">
+          <li class="attention-item">
+            <div class="attention-main">
+              <div>Визы на Советской, Гомель</div>
+              <div class="muted small">«Старт» · оплата 28 нояб. · 25 EUR</div><!-- key: overview.dueLine -->
+            </div>
+            <div class="attention-side">
+              <span class="chip st-red">Просрочено на 12 дн.</span>
+              <a class="btn btn-sm" href="#">Открыть</a><!-- key: subscription.open (есть) -->
+            </div>
+          </li>
+          <li class="attention-item">
+            <div class="attention-main">
+              <div>Визы Лесная · Брест</div>
+              <div class="muted small">«Старт» · конец пробного периода 16 дек. · 25 EUR</div><!-- key: overview.trialEndLine -->
+            </div>
+            <div class="attention-side">
+              <span class="chip st-orange">Скоро оплата</span>
+              <a class="btn btn-sm" href="#">Открыть</a>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <div class="column">
+      <section class="card">
+        <h2 class="h2">Поступления по месяцам</h2><!-- key: overview.months -->
+        <p class="muted small">В евро. Оплата в другой валюте пересчитана по курсу на день оплаты.</p><!-- key: overview.monthsHint -->
+        <div class="table-wrap">
+          <table class="tbl analytics-table">
+            <thead>
+              <tr>
+                <th>Месяц</th><!-- key: analytics.col.month (есть) -->
+                <th class="bar-col">Пришло, EUR</th><!-- key: overview.col.received -->
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>авг.</td>
+                <td class="bar-col"><span class="cell-bar"><span class="bar" title="авг.: 25,00" aria-hidden="true"><span class="bar-fill tone-a" style="width: 50%"></span></span><span class="cell-num">25,00</span></span></td>
+              </tr>
+              <tr>
+                <td>сент.</td>
+                <td class="bar-col"><span class="cell-bar"><span class="bar" title="сент.: 25,00" aria-hidden="true"><span class="bar-fill tone-a" style="width: 50%"></span></span><span class="cell-num">25,00</span></span></td>
+              </tr>
+              <tr>
+                <td>окт.</td>
+                <td class="bar-col"><span class="cell-bar"><span class="bar" title="окт.: 50,00" aria-hidden="true"><span class="bar-fill tone-a" style="width: 100%"></span></span><span class="cell-num">50,00</span></span></td>
+              </tr>
+              <tr>
+                <td>нояб.</td>
+                <td class="bar-col"><span class="cell-bar"><span class="bar" title="нояб.: 25,74" aria-hidden="true"><span class="bar-fill tone-a" style="width: 51.5%"></span></span><span class="cell-num">25,74</span></span></td>
+              </tr>
+              <tr>
+                <td>дек. <span class="muted small">по 10-е</span></td><!-- key: overview.monthSoFar -->
+                <td class="bar-col"><span class="cell-bar"><span class="bar" title="дек.: 25,71" aria-hidden="true"><span class="bar-fill tone-a" style="width: 51.4%"></span></span><span class="cell-num">25,71</span></span></td>
+              </tr>
+            </tbody>
+            <tfoot>
+              <tr class="money-total">
+                <td>Всего</td><!-- key: overview.total -->
+                <td class="money-cell">151,45</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 2">
+  <h2 class="h2 mock-caption">Состояние 2: пусто. Кроме первого визовика кабинетов нет, подписки у неё нет, оплат ещё не было. «Прошли весь путь» раскрыт</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Обзор</h1>
+      <div class="muted">Как работают кабинеты визовиков и что пришло за подписку · четверг, 10 декабря</div>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <a class="kpi" href="#">
+      <span class="kpi-label">Подключено кабинетов</span>
+      <span class="kpi-value">1</span>
+      <span class="kpi-note">новых за 30 дней: 0</span>
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Работают на неделе</span>
+      <span class="kpi-value">1 <small>из 1</small></span>
+      <span class="kpi-note">два и больше рабочих дня из 7</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">В пробном периоде</span>
+      <span class="kpi-value">0</span>
+    </div>
+    <a class="kpi" href="#">
+      <span class="kpi-label">Платят</span>
+      <span class="kpi-value">0</span>
+    </a>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Кабинеты</h2>
+      <a class="small" href="#">Все визовики</a>
+    </div>
+    <p class="muted small">«Работает» — два и больше рабочих дня из последних семи, а рабочий день — тот, когда в кабинете что-то создали или изменили. Числа меньше пяти показаны как «&lt;5». Обновляется раз в сутки, ночью.</p>
+    <div class="table-wrap">
+      <table class="tbl pulse-table">
+        <thead>
+          <tr>
+            <th>Кабинет</th>
+            <th>Подписка</th>
+            <th>Работа</th>
+            <th>Последний вход</th>
+            <th class="money-cell">Клиенты</th>
+            <th class="money-cell">Кейсы</th>
+            <th class="money-cell">Сотрудники</th>
+            <th class="money-cell">Файлы</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cell-cabinet">
+              <div>Визы Ирины Демо</div>
+              <div class="muted small">с 14 авг. 2026</div>
+            </td>
+            <td class="cell-plan">
+              <span class="chip st-gray">Нет подписки</span><!-- key: subscription.status.none (есть) -->
+            </td>
+            <td class="cell-work">
+              <span class="chip st-green">Работает</span>
+              <div class="muted small">5 из 7 дн. · 21 из 28</div>
+            </td>
+            <td class="muted cell-login" data-label="Последний вход">сегодня, 9:12</td>
+            <td class="money-cell cell-clients" data-label="Клиенты">214<div class="muted small">+18 за 30 дн.</div></td>
+            <td class="money-cell cell-cases" data-label="Кейсы">167<div class="muted small">+11 за 30 дн.</div></td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">1</td>
+            <td class="money-cell cell-files" data-label="Файлы">1,4 ГБ</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">Путь новых визовиков</h2>
+    <p class="muted journey-empty">Новых визовиков пока нет. Когда вы создадите кабинет на странице «Визовики», здесь появится его путь.</p><!-- key: overview.journeyEmpty -->
+    <div class="journey-done">
+      <h3 class="h3"><button class="disclosure-title" type="button" aria-expanded="true" aria-controls="s2-done">Прошли весь путь: 1</button></h3>
+      <ul class="plain-list" id="s2-done">
+        <li><span>Визы Ирины Демо</span><span class="muted small">за 23 дня, к 6 сент.</span></li><!-- key: overview.journeyTook -->
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">Поступления по месяцам</h2>
+    <p class="muted">Оплат подписки пока не было. Назначьте визовику тариф и отмечайте оплаты в «Подписках», и здесь появятся суммы по месяцам.</p><!-- key: overview.noPayments -->
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 3">
+  <h2 class="h2 mock-caption">Состояние 3: первые сутки после включения PLATFORM_ANALYTICS. Суточные счётчики ещё не посчитаны: рабочие дни, клиенты и кейсы появятся завтра. Подписка, вход, сотрудники, файлы и шаги пути (кроме «Второй недели работы») берутся из того, что уже есть, и видны сразу. Деньги подписки — как в состоянии 1</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Обзор</h1>
+      <div class="muted">Как работают кабинеты визовиков и что пришло за подписку · четверг, 10 декабря</div>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <a class="kpi" href="#">
+      <span class="kpi-label">Подключено кабинетов</span>
+      <span class="kpi-value">4</span>
+      <span class="kpi-note">новых за 30 дней: 2</span>
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Работают на неделе</span>
+      <span class="kpi-value">—</span>
+      <span class="kpi-note">появится завтра</span><!-- key: overview.kpi.tomorrow -->
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">В пробном периоде</span>
+      <span class="kpi-value">2</span>
+      <span class="kpi-note">у 1 кончается за 14 дней</span>
+    </div>
+    <a class="kpi" href="#">
+      <span class="kpi-label">Платят</span>
+      <span class="kpi-value">1</span>
+      <span class="kpi-note">и 1 с просрочкой</span>
+    </a>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Кабинеты</h2>
+      <a class="small" href="#">Все визовики</a>
+    </div>
+    <p class="muted small">Рабочие дни, клиентов и кейсы мы считаем раз в сутки, ночью. Первые числа появятся завтра, 11 декабря.</p><!-- key: overview.notCountedYet -->
+    <div class="table-wrap">
+      <table class="tbl pulse-table">
+        <thead>
+          <tr>
+            <th>Кабинет</th>
+            <th>Подписка</th>
+            <th>Работа</th>
+            <th>Последний вход</th>
+            <th class="money-cell">Клиенты</th>
+            <th class="money-cell">Кейсы</th>
+            <th class="money-cell">Сотрудники</th>
+            <th class="money-cell">Файлы</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cell-cabinet"><div>Визы Ирины Демо</div><div class="muted small">с 14 авг. 2026</div></td>
+            <td class="cell-plan"><span class="chip st-green">Оплачено</span><div class="muted small">«Старт» · до 5 янв.</div></td>
+            <td class="cell-work muted" data-label="Работа">—</td>
+            <td class="muted cell-login" data-label="Последний вход">сегодня, 9:12</td>
+            <td class="money-cell cell-clients muted" data-label="Клиенты">—</td>
+            <td class="money-cell cell-cases muted" data-label="Кейсы">—</td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">1</td>
+            <td class="money-cell cell-files" data-label="Файлы">1,4 ГБ</td>
+          </tr>
+          <tr>
+            <td class="cell-cabinet"><div>Шенген-Ромашка</div><div class="muted small">с 1 дек. 2026</div></td>
+            <td class="cell-plan"><span class="chip st-blue">Пробный период</span><div class="muted small">«Старт» · до 31 дек.</div></td>
+            <td class="cell-work muted" data-label="Работа">—</td>
+            <td class="muted cell-login" data-label="Последний вход">7 дек., 21:05</td>
+            <td class="money-cell cell-clients muted" data-label="Клиенты">—</td>
+            <td class="money-cell cell-cases muted" data-label="Кейсы">—</td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">0</td>
+            <td class="money-cell cell-files" data-label="Файлы">0 МБ</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted small">И ещё 2 кабинета, как в состоянии 1.</p><!-- mockup only -->
+  </section>
+
+  <section class="card">
+    <h2 class="h2">Путь новых визовиков</h2>
+    <p class="muted small">Шаги отмечаются сами по тому, что визовик сделал в кабинете. Шаг, на котором он стоит больше 3 дней, подсвечен.</p>
+    <ul class="journey-list">
+      <li class="journey">
+        <div class="journey-head">
+          <h3 class="h3">Шенген-Ромашка</h3>
+          <span class="chip st-orange">Стоит 5 дн.</span>
+          <span class="muted small">подключён 1 дек. · сделано 3 шага из 8</span>
+        </div>
+        <ol class="journey-steps">
+          <li class="done"><span>Кабинет создан</span><span class="journey-date">1 дек.</span></li>
+          <li class="done"><span>Пароль задан</span><span class="journey-date">1 дек.</span></li>
+          <li class="done"><span>Валюта, налог, пояс</span><span class="journey-date">5 дек.</span></li>
+          <li class="stuck" aria-current="step"><span>Направления</span><span class="journey-date">ждём 5 дн.</span></li>
+          <li><span>Импорт или 10 клиентов</span><span class="journey-date">нет</span></li>
+          <li><span>Первый кейс</span><span class="journey-date">нет</span></li>
+          <li><span>Первый платёж клиента</span><span class="journey-date">нет</span></li>
+          <li><span>Вторая неделя работы</span><span class="journey-date">завтра</span></li><!-- key: overview.stepTomorrow -->
+        </ol>
+      </li>
+    </ul>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 4">
+  <h2 class="h2 mock-caption">Состояние 4: ошибка загрузки. Страница не пришла: только заголовок и текст ошибки (ErrorAlert, тексты errors.* есть)</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Обзор</h1>
+      <div class="muted">Как работают кабинеты визовиков и что пришло за подписку</div>
+    </div>
+  </header>
+  <div class="alert alert-error" role="alert">Что-то пошло не так. Попробуйте ещё раз.</div><!-- key: errors.unknown (есть); без связи — errors.network -->
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 5">
+  <h2 class="h2 mock-caption">Состояние 5: длинные названия. Заблокированный кабинет с длинным названием в «Кабинетах» и новый визовик с длинным названием на пути</h2>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Кабинеты</h2>
+      <a class="small" href="#">Все визовики</a>
+    </div>
+    <div class="table-wrap">
+      <table class="tbl pulse-table">
+        <thead>
+          <tr>
+            <th>Кабинет</th>
+            <th>Подписка</th>
+            <th>Работа</th>
+            <th>Последний вход</th>
+            <th class="money-cell">Клиенты</th>
+            <th class="money-cell">Кейсы</th>
+            <th class="money-cell">Сотрудники</th>
+            <th class="money-cell">Файлы</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cell-cabinet">
+              <div>Визовый центр «Дорога в Европу» — визы под ключ, Минск и Молодечно</div>
+              <div class="muted small">с 3 сент. 2026</div>
+            </td>
+            <td class="cell-plan">
+              <span class="chip st-red">Заблокирован</span><!-- key: admin.statusBlocked (есть) -->
+              <div class="muted small">«Старт» · ждём с 3 нояб.</div>
+            </td>
+            <td class="cell-work">
+              <span class="chip st-gray">Тихая неделя</span>
+              <div class="muted small">0 из 7 дн. · 0 из 28</div>
+            </td>
+            <td class="muted cell-login" data-label="Последний вход">9 нояб., 14:02</td>
+            <td class="money-cell cell-clients" data-label="Клиенты">1 208<div class="muted small">+0 за 30 дн.</div></td>
+            <td class="money-cell cell-cases" data-label="Кейсы">986<div class="muted small">+0 за 30 дн.</div></td>
+            <td class="money-cell cell-staff" data-label="Сотрудники">12</td>
+            <td class="money-cell cell-files" data-label="Файлы">9,6 ГБ</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">Путь новых визовиков</h2>
+    <ul class="journey-list">
+      <li class="journey">
+        <div class="journey-head">
+          <h3 class="h3">ИП Кузнецова-Добровольская — визы, страховки, переводы документов</h3>
+          <span class="chip st-orange">Стоит 4 дн.</span>
+          <span class="muted small">подключён 2 дек. · сделано 4 шага из 8</span>
+        </div>
+        <ol class="journey-steps">
+          <li class="done"><span>Кабинет создан</span><span class="journey-date">2 дек.</span></li>
+          <li class="done"><span>Пароль задан</span><span class="journey-date">3 дек.</span></li>
+          <li class="done"><span>Валюта, налог, пояс</span><span class="journey-date">3 дек.</span></li>
+          <li class="done"><span>Направления</span><span class="journey-date">6 дек.</span></li>
+          <li class="stuck" aria-current="step"><span>Импорт или 10 клиентов</span><span class="journey-date">ждём 4 дн.</span></li>
+          <li><span>Первый кейс</span><span class="journey-date">нет</span></li>
+          <li><span>Первый платёж клиента</span><span class="journey-date">нет</span></li>
+          <li><span>Вторая неделя работы</span><span class="journey-date">нет</span></li>
+        </ol>
+      </li>
+    </ul>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Состояние 6" lang="en">
+  <h2 class="h2 mock-caption">State 6: in English (the labels are longer). Figures, one workspace, its path and the money</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Overview</h1>
+      <div class="muted">How the specialists' workspaces are doing and what the subscription brought in · Thursday, 10 December</div>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <a class="kpi" href="#">
+      <span class="kpi-label">Workspaces connected</span>
+      <span class="kpi-value">4</span>
+      <span class="kpi-note">new in 30 days: 2</span>
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Working this week</span>
+      <span class="kpi-value">2 <small>of 4</small></span>
+      <span class="kpi-note">two or more work days out of 7</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-label">On a trial</span>
+      <span class="kpi-value">2</span>
+      <span class="kpi-note">1 ends within 14 days</span>
+    </div>
+    <a class="kpi" href="#">
+      <span class="kpi-label">Paying</span>
+      <span class="kpi-value">1</span>
+      <span class="kpi-note">and 1 overdue</span>
+    </a>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Workspaces</h2>
+      <a class="small" href="#">All specialists</a>
+    </div>
+    <p class="muted small">“Working” means two or more work days out of the last seven; a work day is one when something was created or changed in the workspace. Numbers under five are shown as “&lt;5”. Updated once a day, at night.</p>
+    <div class="table-wrap">
+      <table class="tbl pulse-table">
+        <thead>
+          <tr>
+            <th>Workspace</th>
+            <th>Subscription</th>
+            <th>Work</th>
+            <th>Last sign-in</th>
+            <th class="money-cell">Clients</th>
+            <th class="money-cell">Cases</th>
+            <th class="money-cell">Employees</th>
+            <th class="money-cell">Files</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cell-cabinet"><div>Shengen-Romashka</div><div class="muted small">since 1 Dec 2026</div></td>
+            <td class="cell-plan"><span class="chip st-blue">Trial</span><div class="muted small">“Start” · until 31 Dec</div></td>
+            <td class="cell-work"><span class="chip st-gray">Quiet week</span><div class="muted small">1 of 7 days · 3 of 28</div></td>
+            <td class="muted cell-login" data-label="Last sign-in">7 Dec, 21:05</td>
+            <td class="money-cell cell-clients" data-label="Clients">&lt;5<div class="muted small">+&lt;5 in 30 days</div></td>
+            <td class="money-cell cell-cases" data-label="Cases">0</td>
+            <td class="money-cell cell-staff" data-label="Employees">0</td>
+            <td class="money-cell cell-files" data-label="Files">0 MB</td>
+          </tr>
+          <tr>
+            <td class="cell-cabinet"><div>Vizy na Sovetskoy, Gomel</div><div class="muted small">since 29 Jul 2026</div></td>
+            <td class="cell-plan"><span class="chip st-red">12 d overdue</span><div class="muted small">“Start” · due since 28 Nov</div></td>
+            <td class="cell-work"><span class="chip st-gray">Quiet week</span><div class="muted small">0 of 7 days · 4 of 28</div></td>
+            <td class="muted cell-login" data-label="Last sign-in">1 Dec, 10:30</td>
+            <td class="money-cell cell-clients" data-label="Clients">87<div class="muted small">+&lt;5 in 30 days</div></td>
+            <td class="money-cell cell-cases" data-label="Cases">64<div class="muted small">+6 in 30 days</div></td>
+            <td class="money-cell cell-staff" data-label="Employees">2</td>
+            <td class="money-cell cell-files" data-label="Files">610 MB</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">New specialists' path</h2>
+    <p class="muted small">Steps are marked by what the specialist has done in the workspace. A step she has stood on for over 3 days is highlighted.</p>
+    <ul class="journey-list">
+      <li class="journey">
+        <div class="journey-head">
+          <h3 class="h3">Shengen-Romashka</h3>
+          <span class="chip st-orange">Stuck for 5 days</span>
+          <span class="muted small">connected 1 Dec · 3 of 8 steps done</span>
+        </div>
+        <ol class="journey-steps">
+          <li class="done"><span>Workspace created</span><span class="journey-date">1 Dec</span></li>
+          <li class="done"><span>Password set</span><span class="journey-date">1 Dec</span></li>
+          <li class="done"><span>Currency, tax, time zone</span><span class="journey-date">5 Dec</span></li>
+          <li class="stuck" aria-current="step"><span>Directions</span><span class="journey-date">waiting 5 days</span></li>
+          <li><span>Import or 10 clients</span><span class="journey-date">not yet</span></li>
+          <li><span>First case</span><span class="journey-date">not yet</span></li>
+          <li><span>First client payment</span><span class="journey-date">not yet</span></li>
+          <li><span>Second week of work</span><span class="journey-date">not yet</span></li>
+        </ol>
+      </li>
+    </ul>
+    <div class="journey-done">
+      <h3 class="h3"><button class="disclosure-title" type="button" aria-expanded="false" aria-controls="s6-done">Completed the path: 2</button></h3>
+      <ul class="plain-list" id="s6-done" hidden>
+        <li><span>Vizy na Sovetskoy, Gomel</span><span class="muted small">in 12 days, by 10 Aug</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="kpis">
+    <a class="kpi" href="#">
+      <span class="kpi-label">Subscription received in December</span>
+      <span class="kpi-value">26 <small>EUR</small></span>
+      <span class="kpi-note">1 payment, up to 10 December</span>
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Expected by the end of December</span>
+      <span class="kpi-value">50 <small>EUR</small></span>
+      <span class="kpi-note">2 payments: 16 and 31 Dec</span>
+    </div>
+    <a class="kpi" href="#">
+      <span class="kpi-label">Overdue</span>
+      <span class="kpi-value">25 <small>EUR</small></span>
+      <span class="kpi-note">1 specialist, since 28 Nov</span>
+    </a>
+    <div class="kpi">
+      <span class="kpi-label">Paid after the trial</span>
+      <span class="kpi-value">2 <small>of 2</small></span>
+      <span class="kpi-note">2 more on a trial</span>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 class="h2">Waiting for payment</h2>
+      <a class="small" href="#">All subscriptions</a>
+    </div>
+    <p class="muted small">Overdue payments and trials that end within the next 14 days. Blocked specialists are not listed.</p>
+    <ul class="attention-list">
+      <li class="attention-item">
+        <div class="attention-main">
+          <div>Vizy Lesnaya · Brest</div>
+          <div class="muted small">“Start” · trial ends 16 Dec · 25 EUR</div>
+        </div>
+        <div class="attention-side">
+          <span class="chip st-orange">Payment soon</span>
+          <a class="btn btn-sm" href="#">Open</a>
+        </div>
+      </li>
+    </ul>
+  </section>
+</section>
+
+</div>
+</main>
+</body>
+</html>
