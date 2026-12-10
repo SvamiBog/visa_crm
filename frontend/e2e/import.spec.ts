@@ -22,7 +22,9 @@ const FORMAT_LINE: Record<Lang, RegExp> = {
 };
 // The first invented client of the example with a card of her own.
 const EXAMPLE_CLIENT: Record<Lang, string> = { ru: "Образцова Анна", en: "Example Anna" };
-const WIDTHS = [1280, 390];
+// 320px: the narrowest phone, where a long main button («Подтвердить и добавить в картотеку»)
+// ran 6px past the screen before it could break its label (design audit of 10.12.2026).
+const WIDTHS = [1280, 390, 320];
 
 // An invented client, and what a first file gets wrong: a field the format has not (its name is
 // one long word, and the phone's page must not grow with it), a payment without a date, a phone
@@ -131,6 +133,28 @@ for (const lang of ["ru", "en"] as const) {
         await page.getByRole("button", { name: t("import.sampleRight"), exact: true }).click();
         await expect(page.getByRole("heading", { name: t("import.stepCheck") })).toBeVisible();
         await expect(page.getByRole("heading", { name: t("import.cardsTitle") })).toBeVisible();
+        // A value the workspace's lists have not (the example's registrar) is chosen in a select
+        // as tall as a row's buttons, its text off the frame like in the other fields.
+        const choice = page.locator(".import-unknown select").first();
+        await expect(choice).toBeVisible();
+        const look = await choice.evaluate((select) => ({
+          height: select.getBoundingClientRect().height,
+          inset: parseFloat(getComputedStyle(select).paddingLeft),
+        }));
+        expect(look.height, "the select of a missing value").toBe(36);
+        expect(look.inset, "the select's text off its frame").toBeGreaterThanOrEqual(8);
+        // The main button keeps its label off its edges, also when the label takes two lines
+        // on a narrow phone.
+        const confirm = page.getByRole("button", { name: t("import.confirm"), exact: true });
+        const edges = await confirm.evaluate((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button);
+          const text = range.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          return { above: text.top - box.top, below: box.bottom - text.bottom };
+        });
+        expect(edges.above, "the main button's label to its top edge").toBeGreaterThanOrEqual(8);
+        expect(edges.below, "the main button's label to its bottom edge").toBeGreaterThanOrEqual(8);
         // Before the import is confirmed: the currency the file's prices are read in.
         const { base_currency: base } = (await (
           await page.request.get("/api/workspace")
