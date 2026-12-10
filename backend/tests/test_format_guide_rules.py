@@ -188,6 +188,23 @@ def test_data_format_md_describes_the_same_fields_in_version_2():
         assert sorted(names) == sorted(fields_of(section)), section
 
 
+def test_data_format_md_says_about_each_field_what_the_import_page_says():
+    """Д-19 (backlog 3.12.4): the version 2 tables of data-format.md drifted from the page's
+    «Описание полей»; now each row says the same words, «дополнительно» marked in italics."""
+    docs = (DOCS / "data-format.md").read_text("utf-8")
+    version_2 = docs.split("## Версия 2", 1)[1].split("\n# ", 1)[0]
+    tables = dict(re.findall(r"^### .+? — `(\w+)`.*?\n\n((?:\|.*\n)+)", version_2, re.M))
+    extra = "_дополнительно:_ "
+    for section in guide("all", "ru"):
+        rows = {}
+        for row in tables[section.name].splitlines()[2:]:
+            name, what, how = (cell.strip() for cell in row.strip().strip("|").split("|"))
+            rows[tuple(re.findall(r"`(\w+)`", name))] = (what, how)
+        for line in section.lines:
+            said = ((extra if line.extra else "") + line.what, line.how)
+            assert rows[line.fields] == said, (section.name, line.fields)
+
+
 def test_the_russian_json_prompt_is_the_one_in_the_docs():
     docs = (DOCS / "import-prompt.md").read_text("utf-8")
     json = docs.split("## Промт для файла JSON", 1)[1]
