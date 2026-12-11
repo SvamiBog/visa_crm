@@ -1,9 +1,9 @@
 """Checks and imports of a workbook that run in the background (backlog 1.21, 1.22,
-docs/data-format.md → «Проверка и загрузка»). A request held open while a whole history
-loads was cut by the hosting's proxy (Railway closes a request that sends nothing for five
-minutes) and by phones going to sleep, and the page said «нет связи с сервером». So the
-request only starts the run; the page asks how far it is. A run is the sample cards of a
-file, its check or its import.
+docs/data-format.md → «Пробные карточки, проверка и загрузка»). A request held open while
+a whole history loads was cut by the hosting's proxy (Railway closes a request that sends
+nothing for five minutes) and by phones going to sleep, and the page said «нет связи с
+сервером». So the request only starts the run; the page asks how far it is. A run is the
+sample cards of a file, its check or its import.
 
 The runs live in the memory of the one web process (one service, one replica, see
 docs/deploy.md): a restart loses them, and the import, one transaction, rolls back whole.

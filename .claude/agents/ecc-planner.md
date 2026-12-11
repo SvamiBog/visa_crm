@@ -109,7 +109,7 @@ Create detailed steps with:
 4. **Maintain Patterns**: Follow existing project conventions
 5. **Enable Testing**: Structure changes to be easily testable
 6. **Think Incrementally**: Each step should be verifiable
-7. **Document Decisions**: Explain why, not just what; a product decision goes to `docs/decisions.md`
+7. **Document Decisions**: Explain why, not just what; a product decision goes to its topic file in `docs/decisions/` with a line in the table of contents `docs/decisions.md`
 
 ## Worked Example: A New Per-Specialist Record
 

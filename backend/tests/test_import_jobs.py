@@ -1,8 +1,9 @@
-"""The import runs in the background (backlog 1.21, docs/data-format.md → «Проверка и
-загрузка»): the request only starts it, the page asks how far it is. A request held open
-for minutes is cut by the hosting's proxy or by a phone going to sleep, and the specialist
-saw «нет связи с сервером». The import asks the National Bank nothing: a payment without a
-rate of its own takes the site's latest rate (app/core/rates.py)."""
+"""The import runs in the background (backlog 1.21, docs/data-format.md → «Пробные
+карточки, проверка и загрузка»): the request only starts it, the page asks how far it is.
+A request held open for minutes is cut by the hosting's proxy or by a phone going to
+sleep, and the specialist saw «нет связи с сервером». The import asks the National Bank
+nothing: a payment without a rate of its own takes the site's latest rate
+(app/core/rates.py)."""
 
 import asyncio
 import logging

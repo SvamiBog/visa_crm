@@ -19,7 +19,7 @@ A summary of the discussion: what the specialist (or her employee, or the admin)
 If `graphify-out/graph.json` exists, ask the graph first (`graphify query "<question>"`, `graphify section "<heading>"` for a section of a doc), then read only the lines it points to.
 
 - `docs/PRD.md` and `docs/clients-module.md`: does the idea fit the module and the roles; does it change a rule there (money formulas, deadlines, reminders, access)?
-- `docs/decisions.md`: does it contradict or override an earlier decision? Name the decision (its title and date). An override is the owner's call, made explicitly and recorded as a new decision.
+- `docs/decisions.md` (the table of contents; each decision is in its topic file `docs/decisions/<topic>.md`): does it contradict or override an earlier decision? Name the decision (its title and date). An override is the owner's call, made explicitly and recorded as a new decision.
 - `docs/open-questions.md`: does it depend on a question still open? Then the item is not ready; the question goes to the owner.
 - `docs/roadmap.md`: which stage it belongs to, its dependencies, the gate; is part of it already done or planned under another number?
 - **The code**: what already exists (`graphify explain`, `grep` in `backend/app/core`, `backend/app/api`, `frontend/src/pages`). Never plan to build what is there.
@@ -82,5 +82,5 @@ In Russian:
 - После мержа X.Y: X.W (миграция)
 
 ## Записать в документы
-- decisions.md: <черновик записи> · roadmap.md: <строка> · open-questions.md: <вопрос>
+- decisions/<тема>.md: <черновик записи> и строка оглавления decisions.md · roadmap.md: <строка> · open-questions.md: <вопрос>
 ```

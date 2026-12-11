@@ -74,7 +74,7 @@ A point only a licensed lawyer can settle does not fail the branch if the featur
 - <что должен подтвердить польский юрист (radca prawny) до включения в production и почему>
 
 ## В документы
-- decisions.md: <черновик записи> · open-questions.md: <вопрос владельцу или визовику>
+- decisions/<тема>.md: <черновик записи> и строка оглавления decisions.md · open-questions.md: <вопрос владельцу или визовику>
 ```
 
 End with one line: this is a legal analysis to support the owner's decision, not advice from a licensed lawyer.

@@ -1,4 +1,4 @@
-"""Карточки до загрузки (backlog 1.22, docs/data-format.md → «Проверка и загрузка»): the
+"""Карточки до загрузки (backlog 1.22, docs/data-format.md → «Перед загрузкой»): the
 specialist uploads her file once and it waits on the server — nothing goes into the CRM. She
 sees a few sample cards, has the whole file checked, looks through every card — what is new,
 what changes — and only then confirms the import. A password is never shown, another
