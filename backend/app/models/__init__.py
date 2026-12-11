@@ -1,4 +1,5 @@
 # Import every model module here so Alembic autogenerate sees all tables.
+from app.models.activity import WorkspaceActivityDay
 from app.models.audit import AuditAction, AuditEvent
 from app.models.booking import Booking, BookingKind, BookingStatus
 from app.models.checklist import ChecklistItem, OwnChecklistItem
@@ -133,4 +134,5 @@ __all__ = [
     "VisaOutcome",
     "VisaPurpose",
     "WaitingListEntry",
+    "WorkspaceActivityDay",
 ]

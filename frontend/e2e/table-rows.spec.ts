@@ -176,7 +176,7 @@ for (const lang of ["ru", "en"] as const) {
       page,
     }) => {
       await logIn(page, ADMIN_EMAIL);
-      await page.goto("/admin");
+      await page.goto("/admin/specialists");
       const specialists = tableWith(page, t("admin.colLastLogin"));
       await expect(specialists.locator("tbody tr .actions button").first()).toBeVisible();
       expect(await specialists.locator("tbody tr").first().locator(".actions button").count()).toBeGreaterThan(1);

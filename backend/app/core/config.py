@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     # The case's page «Для анкеты» (backlog 2.4.1, app/api/application_form.py). Unset: on at
     # the stands, off in production until the owner turns it on with FORM_AUTOFILL=true.
     form_autofill: bool | None = None
+    # The admin's overview with the workspaces' pulse, the new specialists' path and the
+    # subscription money (backlog 3.9, EP-24a). Unset: on at the stands, off in production
+    # until the owner turns it on with PLATFORM_ANALYTICS=true.
+    platform_analytics: bool | None = None
 
     @field_validator("env", mode="before")
     @classmethod
@@ -200,6 +204,12 @@ class Settings(BaseSettings):
     @property
     def form_autofill_enabled(self) -> bool:
         return self.env != "production" if self.form_autofill is None else self.form_autofill
+
+    @property
+    def platform_analytics_enabled(self) -> bool:
+        if self.platform_analytics is None:
+            return self.env != "production"
+        return self.platform_analytics
 
     @property
     def cookie_secure(self) -> bool:

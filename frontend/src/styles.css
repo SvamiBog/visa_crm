@@ -4258,6 +4258,115 @@ a.kpi:focus-visible {
   display: block;
 }
 
+/* «Кабинеты» of the admin's overview (backlog 3.9.1, docs/prototype/admin-home.html). A table
+   on a wide screen, its cells top-aligned, as a chip with a muted line under it is two lines
+   high. On a phone (under 720px) each workspace is a block of its own instead of a table
+   scrolled sideways, as the client index does (`.clients-table`): the name on the whole width, the
+   subscription and the week's work side by side, then clients, cases and files, then the
+   last sign-in and the employees; a figure has its label above it (`.template-codes`). */
+.pulse-table td {
+  vertical-align: top;
+}
+
+.pulse-table .chip + .small {
+  margin-top: 4px;
+}
+
+/* With the menu beside it the table is narrow: «24 из 28» and «сегодня, 9:12» stay whole,
+   only the workspace's name wraps. */
+@media (min-width: 721px) {
+  .pulse-table .cell-work .small,
+  .pulse-table .cell-login {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .pulse-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .pulse-table,
+  .pulse-table tbody {
+    display: block;
+  }
+
+  .pulse-table tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .pulse-table tr:first-child {
+    padding-top: 0;
+  }
+
+  .pulse-table tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .pulse-table td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pulse-table .cell-cabinet {
+    grid-area: 1 / 1 / 2 / 7;
+  }
+
+  .pulse-table .cell-plan {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+
+  .pulse-table .cell-work {
+    grid-area: 2 / 4 / 3 / 7;
+  }
+
+  .pulse-table .cell-clients {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+
+  .pulse-table .cell-cases {
+    grid-area: 3 / 3 / 4 / 5;
+  }
+
+  .pulse-table .cell-files {
+    grid-area: 3 / 5 / 4 / 7;
+  }
+
+  .pulse-table .cell-login {
+    grid-area: 4 / 1 / 5 / 4;
+  }
+
+  .pulse-table .cell-staff {
+    grid-area: 4 / 4 / 5 / 7;
+  }
+
+  /* Under its label the last sign-in is a value like the others, not a muted note. */
+  .pulse-table .cell-login {
+    color: var(--c-text);
+  }
+
+  .pulse-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+}
+
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);

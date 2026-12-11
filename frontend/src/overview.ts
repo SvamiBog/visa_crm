@@ -1,0 +1,68 @@
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "./api";
+import type { SubscriptionStatus } from "./subscriptions";
+
+// The admin's overview (backlog 3.9, EP-24a): the workspaces' pulse, the new specialists'
+// path and the subscription money, behind the PLATFORM_ANALYTICS flag. No client's data:
+// 1–4 clients or cases come as "<5".
+
+/** A count of clients or cases: 1–4 is "<5". */
+export type Counted = number | "<5";
+
+export type WorkspacePulse = {
+  tenant_id: string;
+  name: string;
+  created_on: string;
+  is_active: boolean;
+  subscription: {
+    status: SubscriptionStatus;
+    next_due_on: string | null;
+    overdue_days: number;
+    tariff: string | null;
+    trial_until: string | null;
+  };
+  last_login_at: string | null;
+  work_days_7: number;
+  work_days_28: number;
+  working: boolean;
+  clients: Counted;
+  clients_new: Counted;
+  cases: Counted;
+  cases_new: Counted;
+  employees: number;
+  file_bytes: number;
+};
+
+export type Pulse = {
+  /** The first day the counters have: work days before it were not counted. */
+  counting_since: string;
+  totals: {
+    connected: number;
+    new_in_30: number;
+    working: number;
+    trial: number;
+    trial_ending: number;
+    paying: number;
+    overdue: number;
+  };
+  workspaces: WorkspacePulse[];
+};
+
+export const OVERVIEW_KEY = ["admin", "overview"] as const;
+
+/** Whether the overview is on (PLATFORM_ANALYTICS): the admin's menu and home ask it. */
+export function useAdminFeatures(enabled = true) {
+  return useQuery({
+    queryKey: ["admin", "features"],
+    queryFn: () => apiGet<{ platform_analytics: boolean }>("/admin/features"),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
+export function usePulse() {
+  return useQuery({
+    queryKey: [...OVERVIEW_KEY, "workspaces"],
+    queryFn: () => apiGet<Pulse>("/admin/overview/workspaces"),
+  });
+}
