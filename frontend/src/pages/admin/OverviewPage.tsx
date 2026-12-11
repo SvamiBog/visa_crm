@@ -1,8 +1,16 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { Kpi } from "../../components/Kpi";
+import { useDisclosure } from "../../components/Disclosure";
 import { SubscriptionChip } from "../../components/Subscription";
-import { usePulse, type Counted, type WorkspacePulse } from "../../overview";
+import {
+  useOnboarding,
+  usePulse,
+  type Counted,
+  type Journey,
+  type Onboarding,
+  type WorkspacePulse,
+} from "../../overview";
 import { ErrorAlert } from "../clients/ui";
 
 // The admin's overview (backlog 3.9, EP-24a; mockup docs/prototype/admin-home.html): the
@@ -59,6 +67,7 @@ export function OverviewPage() {
           />
         </>
       )}
+      <Journeys />
     </div>
   );
 }
@@ -264,5 +273,125 @@ function FileSize({ bytes }: { bytes: number }) {
         maximumFractionDigits: digits,
       }).format(value)}
     </>
+  );
+}
+
+/** Days from one day (YYYY-MM-DD) to another. */
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** «Путь новых визовиков» (backlog 3.9.2): eight steps of each new workspace with the day
+ * each was done; the step she has waited on for over 3 days is orange. Below, folded, the
+ * workspaces that have done every step. */
+function Journeys() {
+  const { t } = useTranslation();
+  const onboarding = useOnboarding();
+  return (
+    <section className="card">
+      <h2 className="h2">{t("overview.journey")}</h2>
+      {onboarding.isPending && <p className="muted">{t("common.loading")}</p>}
+      {onboarding.isError && <ErrorAlert error={onboarding.error} />}
+      {onboarding.data && (
+        <>
+          {onboarding.data.new.length > 0 ? (
+            <>
+              <p className="muted small">{t("overview.journeyHint")}</p>
+              <ul className="journey-list">
+                {onboarding.data.new.map((w) => (
+                  <JourneyItem key={w.tenant_id} w={w} />
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="muted journey-empty">{t("overview.journeyEmpty")}</p>
+          )}
+          {onboarding.data.finished.length > 0 && (
+            // Open when there is nobody new to show above it.
+            <Finished
+              finished={onboarding.data.finished}
+              open={onboarding.data.new.length === 0}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function JourneyItem({ w }: { w: Journey }) {
+  const { t } = useTranslation();
+  const day = useDay();
+  const done = w.steps.filter((s) => s.done).length;
+  return (
+    <li className="journey">
+      <div className="journey-head">
+        <h3 className="h3">{w.name}</h3>
+        {w.stuck && (
+          <span className="chip st-orange">
+            {t("overview.stuckDays", { count: w.waiting_days ?? 0 })}
+          </span>
+        )}
+        <span className="muted small">
+          {t("overview.journeyMeta", {
+            date: day(w.created_on, SHORT),
+            steps: t("overview.stepsDone", { count: done }),
+          })}
+        </span>
+      </div>
+      <ol className="journey-steps">
+        {w.steps.map((step, index) => {
+          const current = index + 1 === w.current;
+          let state: string | undefined;
+          let note: string;
+          if (step.done) {
+            state = "done";
+            note = step.on ? day(step.on, SHORT) : t("overview.stepDone");
+          } else if (current) {
+            state = w.stuck ? "stuck" : "now";
+            note = w.waiting_days
+              ? t("overview.waitingDays", { count: w.waiting_days })
+              : t("overview.waiting");
+          } else {
+            note = t("overview.notYet");
+          }
+          return (
+            <li key={step.key} className={state} aria-current={current ? "step" : undefined}>
+              <span>{t(`overview.step.${step.key}`)}</span>
+              <span className="journey-date">{note}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </li>
+  );
+}
+
+function Finished({ finished, open }: { finished: Onboarding["finished"]; open: boolean }) {
+  const { t } = useTranslation();
+  const day = useDay();
+  const list = useDisclosure(open);
+  const year = String(new Date().getFullYear());
+  return (
+    <div className="journey-done">
+      <h3 className="h3">
+        <button className="disclosure-title" {...list.button}>
+          {t("overview.journeyDone", { count: finished.length })}
+        </button>
+      </h3>
+      <ul className="plain-list" {...list.panel}>
+        {finished.map((f) => (
+          <li key={f.tenant_id}>
+            <span>{f.name}</span>
+            <span className="muted small">
+              {t("overview.journeyTook", {
+                count: daysBetween(f.created_on, f.finished_on),
+                date: day(f.finished_on, f.finished_on.startsWith(year) ? SHORT : WITH_YEAR),
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

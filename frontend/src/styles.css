@@ -4367,6 +4367,129 @@ a.kpi:focus-visible {
   }
 }
 
+/* «Путь новых визовиков» (backlog 3.9.2): a block per new workspace, its name and where it
+   stands, then the eight steps with the day each was done. The line over a step says its
+   state: done green, the step she has stood on over 3 days orange, the rest grey. The words
+   under the step say it too («1 дек.», «ждём 5 дн.», «нет»), so the colour is never the
+   only sign. Eight steps a row on a desktop, four on a tablet, two on a phone. */
+.journey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.journey {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--c-row);
+}
+
+.journey:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.journey-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.journey-head .h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.journey-steps {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 4px solid var(--c-border-strong);
+  overflow-wrap: break-word;
+}
+
+.journey-steps li.done {
+  border-top-color: var(--c-green);
+}
+
+/* The step she is on and not late with keeps the grey line (in the warm theme the accent
+   and the orange are one rust colour); its «ждём 2 дн.» is in the text's colour. */
+.journey-steps li.now .journey-date {
+  color: var(--c-text);
+}
+
+.journey-steps li.stuck {
+  border-top-color: var(--c-orange);
+}
+
+.journey-date {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.journey-steps li.stuck .journey-date {
+  color: var(--c-orange);
+  font-weight: 600;
+}
+
+@media (max-width: 1000px) {
+  .journey-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .journey-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* «Новых визовиков пока нет» above the folded list: 12px to the line over it, not the
+   paragraph's own 14px. */
+.journey-empty {
+  margin: 0 0 12px;
+}
+
+/* The workspaces that have done every step, folded under the new ones: a line over them,
+   and the folded list ends the card without a line under its last row. */
+.journey-done {
+  padding-top: 8px;
+  border-top: 1px solid var(--c-row);
+}
+
+.journey-done > .h3 {
+  margin: 0;
+}
+
+.journey-done .plain-list {
+  margin: 0;
+}
+
+.journey-done .plain-list li {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.journey-done .plain-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);

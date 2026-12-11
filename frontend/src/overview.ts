@@ -66,3 +66,39 @@ export function usePulse() {
     queryFn: () => apiGet<Pulse>("/admin/overview/workspaces"),
   });
 }
+
+/** The eight steps of a new specialist's path, in their order (backlog 3.9.2). */
+export type StepKey =
+  | "created"
+  | "password"
+  | "settings"
+  | "directions"
+  | "clients"
+  | "first_case"
+  | "first_payment"
+  | "second_week";
+
+export type Journey = {
+  tenant_id: string;
+  name: string;
+  created_on: string;
+  /** `on` is null for a step done before the counters began. */
+  steps: { key: StepKey; done: boolean; on: string | null }[];
+  /** The number of the first step not done, 1–8. */
+  current: number | null;
+  /** Days from the last day a step was done. */
+  waiting_days: number | null;
+  stuck: boolean;
+};
+
+export type Onboarding = {
+  new: Journey[];
+  finished: { tenant_id: string; name: string; created_on: string; finished_on: string }[];
+};
+
+export function useOnboarding() {
+  return useQuery({
+    queryKey: [...OVERVIEW_KEY, "onboarding"],
+    queryFn: () => apiGet<Onboarding>("/admin/overview/onboarding"),
+  });
+}

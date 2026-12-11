@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "./fixtures";
 import { readFileSync } from "node:fs";
 
-// The admin's overview (backlog 3.9.1, EP-24a; mockup docs/prototype/admin-home.html): with
+// The admin's overview (backlog 3.9, EP-24a; mockup docs/prototype/admin-home.html): with
 // PLATFORM_ANALYTICS on (every stand) the admin's area opens at «Обзор» on /admin, the
 // workspaces' table lists the demo workspace, «Все визовики» lead to /admin/specialists, and
-// on a phone the table turns into blocks that fit the screen. Both languages.
+// on a phone the table turns into blocks that fit the screen (3.9.1). «Путь новых визовиков»
+// shows the demo workspace's eight steps and folds the ones that finished (3.9.2). Both
+// languages.
 
 type Lang = "ru" | "en";
 
@@ -147,5 +149,141 @@ for (const lang of ["ru", "en"] as const) {
     });
     await page.goto("/admin");
     await expect(page.locator("table.pulse-table .cell-login").first()).toContainText("2025");
+  });
+}
+
+// --- 3.9.2 The path of new specialists ---------------------------------------------------
+
+const STEP_KEYS = [
+  "created",
+  "password",
+  "settings",
+  "directions",
+  "clients",
+  "first_case",
+  "first_payment",
+  "second_week",
+] as const;
+
+for (const lang of ["ru", "en"] as const) {
+  const t = (key: string) => {
+    const value = LOCALES[lang][key] ?? LOCALES[lang][`${key}_other`];
+    if (value === undefined) throw new Error(`No ${key} in ${lang}.json`);
+    return value;
+  };
+  const path = (page: Page) =>
+    page.locator("section.card").filter({
+      has: page.getByRole("heading", { name: t("overview.journey"), exact: true }),
+    });
+
+  test(`the demo workspace walks its path in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await logIn(page, lang);
+    const name = await demoWorkspace(page);
+    await page.goto("/admin");
+    // Created on this stand today, so new, and its second week is still ahead.
+    const journey = path(page).locator("li.journey").filter({
+      has: page.getByRole("heading", { name, exact: true }),
+    });
+    await expect(journey).toHaveCount(1);
+    const steps = journey.locator("ol.journey-steps > li");
+    await expect(steps).toHaveText(STEP_KEYS.map((key) => new RegExp(`^${t(`overview.step.${key}`)}`)));
+    await expect(steps.first()).toHaveClass("done");
+    // One step is the one she is on, and it is not done.
+    const current = journey.locator('li[aria-current="step"]');
+    await expect(current).toHaveCount(1);
+    await expect(current).not.toHaveClass("done");
+    await expect(steps.last()).toContainText(t("overview.notYet"));
+  });
+
+  for (const size of WIDTHS) {
+    test(`the finished workspaces fold under the new ones in ${lang} at ${size.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await logIn(page, lang);
+      // A made-up answer: one workspace stuck on its directions, two that finished.
+      await page.route("**/api/admin/overview/onboarding", (route) =>
+        route.fulfill({
+          json: {
+            new: [
+              {
+                tenant_id: "00000000-0000-4000-8000-000000000001",
+                name: "Шенген-Ромашка",
+                created_on: "2026-12-01",
+                steps: STEP_KEYS.map((key, index) => ({
+                  key,
+                  done: index < 3,
+                  on: index < 3 ? "2026-12-0" + (index + 1) : null,
+                })),
+                current: 4,
+                waiting_days: 5,
+                stuck: true,
+              },
+            ],
+            finished: [
+              {
+                tenant_id: "00000000-0000-4000-8000-000000000002",
+                name: "Визы на Советской",
+                created_on: "2026-07-29",
+                finished_on: "2026-08-10",
+              },
+              {
+                tenant_id: "00000000-0000-4000-8000-000000000003",
+                name: "Визы Ирины",
+                created_on: "2026-08-14",
+                finished_on: "2026-09-06",
+              },
+            ],
+          },
+        }),
+      );
+      await page.goto("/admin");
+      const card = path(page);
+      const stuck = card.locator("li.journey");
+      await expect(stuck.locator(".chip.st-orange")).toBeVisible();
+      await expect(stuck.locator("li.stuck")).toContainText(t(`overview.step.directions`));
+      await expect(stuck.locator("li.done")).toHaveCount(3);
+
+      const fold = card.getByRole("button", {
+        name: t("overview.journeyDone").replace("{{count}}", "2"),
+        exact: true,
+      });
+      await expect(fold).toHaveAttribute("aria-expanded", "false");
+      await expect(card.getByText("Визы на Советской")).toBeHidden();
+      await fold.click();
+      await expect(fold).toHaveAttribute("aria-expanded", "true");
+      await expect(card.getByText("Визы на Советской")).toBeVisible();
+      await expect(card.getByText("Визы Ирины")).toBeVisible();
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, "the page does not scroll sideways").toBeLessThanOrEqual(0);
+    });
+  }
+
+  test(`with nobody new the finished list is open in ${lang}`, async ({ page }) => {
+    await logIn(page, lang);
+    await page.route("**/api/admin/overview/onboarding", (route) =>
+      route.fulfill({
+        json: {
+          new: [],
+          finished: [
+            {
+              tenant_id: "00000000-0000-4000-8000-000000000003",
+              name: "Визы Ирины",
+              created_on: "2026-08-14",
+              finished_on: "2026-09-06",
+            },
+          ],
+        },
+      }),
+    );
+    await page.goto("/admin");
+    const card = path(page);
+    await expect(card.getByText(t("overview.journeyEmpty"), { exact: true })).toBeVisible();
+    await expect(card.getByRole("button", { expanded: true })).toBeVisible();
+    await expect(card.getByText("Визы Ирины")).toBeVisible();
   });
 }
