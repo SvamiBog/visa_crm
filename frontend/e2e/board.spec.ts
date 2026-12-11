@@ -260,10 +260,11 @@ for (const [which, lang] of (["ru", "en"] as const).entries()) {
     test("the search finds a card by the words of the name in any order", async ({ page }) => {
       // Backlog A2: «Имя Фамилия», as a messenger shows a name, finds the card kept
       // surname first, as the list's search does.
+      // A case of its own: a family at one stage is one card under its first member.
       const named = (await board(page)).cases.find(
-        (c) => c.stage !== "result" && c.full_name.split(" ").length >= 2,
+        (c) => c.stage !== "result" && !c.group_id && c.full_name.split(" ").length >= 2,
       );
-      expect(named, "the demo has no case in work with a name of two words").toBeTruthy();
+      expect(named, "the demo has no single case in work with a name of two words").toBeTruthy();
       const [surname, given] = named!.full_name.split(" ");
       expect(given, "the demo's names read the same both ways").not.toBe(surname);
 

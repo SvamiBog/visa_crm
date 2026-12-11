@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { ApiError, apiPatch } from "../../api";
@@ -152,17 +152,53 @@ export function nullable(fields: Record<string, string>) {
   return body;
 }
 
+/** A field the window can open at: «Заполнить» of the page «Для анкеты» (backlog 2.4.1). */
+export type FocusField =
+  | "last_name_latin"
+  | "first_name_latin"
+  | "birth_date"
+  | "birth_place"
+  | "nationality"
+  | "sex"
+  | "personal_number"
+  | "passport_number"
+  | "passport_issued_on"
+  | "passport_expires_on"
+  | "email"
+  | "phone";
+
+const FOCUS_LABELS: Record<FocusField, string> = {
+  last_name_latin: "contacts.lastNameLatin",
+  first_name_latin: "contacts.firstNameLatin",
+  birth_date: "contacts.birthDate",
+  birth_place: "contacts.birthPlace",
+  nationality: "contacts.nationality",
+  sex: "contacts.sex",
+  personal_number: "contacts.personalNumber",
+  passport_number: "contacts.passportNumber",
+  passport_issued_on: "contacts.passportIssuedOn",
+  passport_expires_on: "contacts.passportExpiresOn",
+  email: "auth.email",
+  phone: "contacts.phone",
+};
+
 /** Changes to a client's details with the passport, in a window over the card (backlog
  * 2.21.1); a new client has a page of its own (NewClientForm). */
 export function ContactForm({
   contact,
   passport,
+  focus,
+  returnFocus,
   onSaved,
   onClose,
 }: {
   contact: Contact;
   // The card's questionnaire: the passport is kept there.
   passport?: Passport;
+  /** Open at this field instead of the first one. */
+  focus?: FocusField;
+  /** Where the focus goes when the button that opened the window is gone after saving. */
+  returnFocus?: () => HTMLElement | null;
   /** Reads the card anew; the window closes when it has come. */
   onSaved: () => Promise<unknown>;
   /** The window has closed: saved or not. */
@@ -223,6 +259,20 @@ export function ContactForm({
     () => save.mutate(true),
     save.isPending,
   );
+  // Once, after the window put the focus on its first field: the field asked for, found by its
+  // label. On a touch screen it is only brought into view, as the window keeps the
+  // keyboard in until a field is touched.
+  useEffect(() => {
+    if (!focus) return;
+    const label = t(FOCUS_LABELS[focus]);
+    const found = Array.from(errors.form.current?.querySelectorAll("label") ?? []).find(
+      (l) => l.textContent === label,
+    );
+    const control = found ? window.document.getElementById(found.htmlFor) : null;
+    if (!control) return;
+    if (window.matchMedia("(pointer: coarse)").matches) control.scrollIntoView({ block: "center" });
+    else control.focus();
+  }, []);
   return (
     <FormDialog
       wide
@@ -232,6 +282,7 @@ export function ContactForm({
       error={errors.general ? <ErrorAlert error={errors.general} /> : null}
       busy={save.isPending}
       done={save.isSuccess}
+      returnFocus={returnFocus}
       onClose={onClose}
       actions={
         <button type="submit" className="btn btn-p" disabled={save.isPending || !named}>

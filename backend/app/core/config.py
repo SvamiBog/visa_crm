@@ -104,6 +104,9 @@ class Settings(BaseSettings):
     # «Импорт таблиц» takes a JSON file of the VisaCRM format, version 2 (backlog 1.27). Unset:
     # on at the stands, off in production until the owner turns it on with IMPORT_JSON=true.
     import_json: bool | None = None
+    # The case's page «Для анкеты» (backlog 2.4.1, app/api/application_form.py). Unset: on at
+    # the stands, off in production until the owner turns it on with FORM_AUTOFILL=true.
+    form_autofill: bool | None = None
 
     @field_validator("env", mode="before")
     @classmethod
@@ -193,6 +196,10 @@ class Settings(BaseSettings):
     @property
     def import_json_enabled(self) -> bool:
         return self.env != "production" if self.import_json is None else self.import_json
+
+    @property
+    def form_autofill_enabled(self) -> bool:
+        return self.env != "production" if self.form_autofill is None else self.form_autofill
 
     @property
     def cookie_secure(self) -> bool:

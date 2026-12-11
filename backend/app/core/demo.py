@@ -317,6 +317,7 @@ DEMO_MODULES = (
     "passport_mrz",
     "package_check",
     "stay_calculator",
+    "form_autofill",
 )
 
 # A demo checklist for Poland: the shared items (only while the admin has none there)

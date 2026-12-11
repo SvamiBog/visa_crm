@@ -1,0 +1,248 @@
+"""The case's page «Для анкеты» (backlog 2.4.1, decisions.md → «Страница «Для анкеты» по
+макету»): the 32 fields of the Schengen visa application form (Annex I to the Visa Code,
+2020 form) in their order, each with what the CRM already keeps for it.
+
+A row is one of three kinds. A kept row is counted in «Заполнено N из M»: it is filled
+when every part of it is, and an empty part can be entered in the CRM («Заполнить»). The
+fields 28 (earlier Schengen visas) and 30 (hotels) are lists: «no visas» and «no hotels»
+are answers too, so they are never empty and not counted. The rest the CRM does not keep.
+
+Pure: the API passes in the client's card, the case, the visa history and the hotels.
+Nothing is copied to or logged by the server; the values go only to the page."""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date
+from typing import Literal
+
+from app.core.questionnaire import Passport
+from app.core.visa_history import HistoryVisa
+from app.models import BookingKind, BookingStatus, PurposeKind
+
+FIELDS = 32
+# The fields the CRM keeps and counts, and the two lists (28, 30) it shows but does not.
+KEPT = (1, 3, 4, 5, 7, 8, 11, 13, 14, 15, 16, 19, 23, 25)
+LISTS = (28, 30)
+FORM_SEXES = ("F", "M")
+"""Field 8 of the form: female or male; the card's «не указан» (X) is not one."""
+
+RowKind = Literal["kept", "list", "not_kept"]
+ValueKind = Literal["text", "date", "country", "sex", "purpose", "visa", "hotel"]
+# Where an empty value is entered: a field of the client's form, or the case.
+Fill = Literal[
+    "last_name_latin",
+    "first_name_latin",
+    "birth_date",
+    "birth_place",
+    "nationality",
+    "sex",
+    "personal_number",
+    "passport_number",
+    "passport_issued_on",
+    "passport_expires_on",
+    "email",
+    "phone",
+    "case",
+]
+Part = Literal["email", "phone"]
+# What part of a kept field the CRM does not keep, said under its value.
+Note = Literal["nationality", "address", "otherDestinations", "visaNumber", "inviting"]
+
+
+@dataclass(frozen=True)
+class Applicant:
+    """The client's card: the Latin name, the date of birth, the contacts, the passport."""
+
+    last_name_latin: str | None
+    first_name_latin: str | None
+    birth_date: date | None
+    email: str | None
+    phone: str | None
+    passport: Passport
+
+
+@dataclass(frozen=True)
+class FormCase:
+    """The case: its country (ISO code) and the specialist's purpose with its kind."""
+
+    destination: str
+    purpose_name: str | None
+    purpose_kind: PurposeKind | None
+    # The visa this case got is not an earlier one (field 28).
+    case_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class FormBooking:
+    """A booking of the case, or of another case of its group with that case's number and
+    applicant."""
+
+    kind: BookingKind
+    status: BookingStatus
+    place: str
+    starts_on: date | None
+    ends_on: date | None
+    case_id: uuid.UUID | None = None
+    case_number: int | None = None
+    full_name: str | None = None
+
+
+@dataclass(frozen=True)
+class FormValue:
+    """One value of a row, as shown and copied. `value` is None when it is empty: then
+    `fill` says where to enter it. `detail` is shown grey and never copied: the passport's
+    authority under field 16, the purpose's kind beside field 23."""
+
+    kind: ValueKind
+    value: str | date | None
+    fill: Fill | None = None
+    part: Part | None = None
+    detail: str | None = None
+    # A visa's term (28) or a hotel's dates (30): shown, not copied.
+    starts_on: date | None = None
+    ends_on: date | None = None
+    # A hotel of another case of the group (30).
+    case_id: uuid.UUID | None = None
+    case_number: int | None = None
+    full_name: str | None = None
+
+
+@dataclass(frozen=True)
+class FormRow:
+    num: int
+    kind: RowKind
+    values: tuple[FormValue, ...] = ()
+    notes: tuple[Note, ...] = ()
+
+    @property
+    def filled(self) -> bool:
+        """A kept row with every part filled."""
+        return self.kind == "kept" and all(v.value is not None for v in self.values)
+
+
+@dataclass(frozen=True)
+class SchengenForm:
+    rows: tuple[FormRow, ...]
+
+    @property
+    def filled(self) -> int:
+        """«Заполнено N из M»: N."""
+        return sum(row.filled for row in self.rows)
+
+    @property
+    def kept(self) -> int:
+        """«Заполнено N из M»: M, the fields the CRM keeps."""
+        return sum(row.kind == "kept" for row in self.rows)
+
+
+def schengen_form(
+    applicant: Applicant,
+    case: FormCase,
+    *,
+    visas: Sequence[HistoryVisa],
+    bookings: Sequence[FormBooking],
+    group_bookings: Sequence[FormBooking] = (),
+) -> SchengenForm:
+    """The 32 rows of the form for this applicant and case."""
+    p = applicant.passport
+    kept: dict[int, FormRow] = {
+        1: _kept(1, _value("text", applicant.last_name_latin, "last_name_latin")),
+        3: _kept(3, _value("text", applicant.first_name_latin, "first_name_latin")),
+        4: _kept(4, _value("date", applicant.birth_date, "birth_date")),
+        5: _kept(5, _value("text", p.birth_place, "birth_place")),
+        7: _kept(7, _value("country", p.nationality, "nationality"), notes=("nationality",)),
+        # The form knows only male and female: «не указан» (X) is a row to fill.
+        8: _kept(8, _value("sex", p.sex if p.sex in FORM_SEXES else None, "sex")),
+        11: _kept(11, _value("text", p.personal_number, "personal_number")),
+        13: _kept(13, _value("text", p.passport_number, "passport_number")),
+        14: _kept(14, _value("date", p.passport_issued_on, "passport_issued_on")),
+        15: _kept(15, _value("date", p.passport_expires_on, "passport_expires_on")),
+        # The country that issued the passport: a passport is issued by the country of the
+        # citizenship. The authority written in it is shown under it, not copied.
+        16: _kept(
+            16,
+            _value("country", p.nationality, "nationality", detail=p.passport_issued_by),
+        ),
+        19: _kept(
+            19,
+            _value("text", applicant.email, "email", part="email"),
+            _value("text", applicant.phone, "phone", part="phone"),
+            notes=("address",),
+        ),
+        23: _kept(
+            23,
+            _value(
+                "purpose",
+                case.purpose_name,
+                "case",
+                detail=case.purpose_kind.value if case.purpose_kind else None,
+            ),
+        ),
+        25: _kept(25, _value("country", case.destination, "case"), notes=("otherDestinations",)),
+        28: FormRow(28, "list", _schengen_visas(visas, case.case_id), notes=("visaNumber",)),
+        30: FormRow(30, "list", _hotels(bookings) or _hotels(group_bookings), notes=("inviting",)),
+    }
+    return SchengenForm(
+        tuple(kept.get(num) or FormRow(num, "not_kept") for num in range(1, FIELDS + 1))
+    )
+
+
+def _kept(num: int, *values: FormValue, notes: tuple[Note, ...] = ()) -> FormRow:
+    return FormRow(num, "kept", values, notes)
+
+
+def _value(
+    kind: ValueKind,
+    value: str | date | None,
+    fill: Fill,
+    *,
+    part: Part | None = None,
+    detail: str | None = None,
+) -> FormValue:
+    """A value, with where to enter it while it is empty."""
+    return FormValue(
+        kind=kind,
+        value=value,
+        fill=fill if value is None else None,
+        part=part,
+        detail=detail,
+    )
+
+
+def _schengen_visas(
+    visas: Sequence[HistoryVisa], case_id: uuid.UUID | None
+) -> tuple[FormValue, ...]:
+    """The Schengen visas of the history, the latest first; one with no term last. The visa
+    this very case got is not an earlier one."""
+    schengen = [
+        v for v in visas if v.kind == "schengen" and (case_id is None or v.case_id != case_id)
+    ]
+    schengen.sort(key=lambda v: v.valid_from or v.valid_to or date.min, reverse=True)
+    return tuple(
+        FormValue(kind="visa", value=v.country, starts_on=v.valid_from, ends_on=v.valid_to)
+        for v in schengen
+    )
+
+
+def is_listed_hotel(kind: BookingKind, status: BookingStatus) -> bool:
+    """A booking field 30 lists: a hotel that is not cancelled."""
+    return kind == BookingKind.HOTEL and status != BookingStatus.CANCELLED
+
+
+def _hotels(bookings: Sequence[FormBooking]) -> tuple[FormValue, ...]:
+    """The hotels that are not cancelled, by their first night; one with no dates last."""
+    hotels = [b for b in bookings if is_listed_hotel(b.kind, b.status)]
+    hotels.sort(key=lambda b: (b.starts_on is None, b.starts_on or date.min, b.case_number or 0))
+    return tuple(
+        FormValue(
+            kind="hotel",
+            value=b.place,
+            starts_on=b.starts_on,
+            ends_on=b.ends_on,
+            case_id=b.case_id,
+            case_number=b.case_number,
+            full_name=b.full_name,
+        )
+        for b in hotels
+    )

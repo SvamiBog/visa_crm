@@ -1,0 +1,1084 @@
+<!doctype html>
+<!-- Mockup of backlog 2.4.1 «Страница „Для анкеты“ из данных, которые уже есть» with the
+     states of 2.4.2 «Адрес, работа и даты поездки» and the line «Хранятся до …» of 2.4.3
+     (decisions «Данные для анкет»). Static HTML on the app's own stylesheet; the family,
+     passport numbers, phones, addresses, schools and hotels here are made up.
+     Field names: EN — Regulation (EC) 810/2009, Annex I as replaced by Regulation (EU)
+     2019/1155 (EUR-Lex, CELEX 32019R1155), each up to its first colon; RU — to be checked
+     against the Russian text of the form the consulates print. -->
+<html lang="ru" data-ui-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: страница «Для анкеты» (2.4.1, 2.4.2)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* NEW: goes to styles.css — the page «Для анкеты» (backlog 2.4.1 and 2.4.2, decisions
+   «Данные для анкет», mockup docs/prototype/cases-application-form.html). The 32 fields
+   of the Schengen form in its order: the number, the field's name, the CRM's values, each
+   with «Копировать». The specialist keeps the page beside the consulate's site, often in
+   half of a laptop's screen (640px), so the list keeps three columns down to 480px of its
+   own width; narrower, the values go under the name. */
+
+/* The applicant's other cases of the submission group, under the page's title: each link
+   opens that person's page. A link is 28px high for a finger. */
+.visa-form-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 16px;
+  margin-top: 4px;
+}
+
+.visa-form-group > span {
+  color: var(--c-muted);
+}
+
+.visa-form-group > a {
+  padding-block: 4px;
+  font-weight: 500;
+}
+
+/* Under the card's heading: one line on how the rows are counted. */
+.visa-form > .card-head + p {
+  margin: -4px 0 8px;
+}
+
+.visa-form-list {
+  container: visa-form / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visa-form-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.visa-form-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The number and the name stand level with the first value's text, beside its 36px
+   button. */
+.visa-form-num,
+.visa-form-name {
+  padding-block: 8px;
+}
+
+.visa-form-num {
+  color: var(--c-muted);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.visa-form-name {
+  overflow-wrap: break-word;
+}
+
+/* A field the CRM does not keep: a quiet row, no highlight and no button. */
+.visa-form-row.is-off {
+  color: var(--c-muted);
+}
+
+.visa-form-note-off {
+  margin: 0;
+  padding-block: 8px;
+}
+
+.visa-form-values {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* One value and its button: the button stays at the right edge, the value wraps. */
+.visa-form-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.visa-form-value > .btn {
+  flex: none;
+}
+
+.visa-form-text {
+  min-width: 0;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* The part's name over its value («E-mail», «Город») and what goes with a record but is
+   not copied (a booking's dates, a visa's term). */
+.visa-form-part,
+.visa-form-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+/* Empty, and the CRM can keep it: highlighted, «Заполнить» beside it. The band starts
+   8px before the value and ends with its button, which stays in the column of the
+   others. */
+.visa-form-value.is-empty {
+  margin-left: -8px;
+  padding-left: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--c-orange-bg);
+}
+
+.visa-form-value.is-empty > .visa-form-text {
+  color: var(--c-orange);
+}
+
+/* «Шенгенских виз в истории нет», «Броней отелей в кейсе нет»: an answer, not a gap. */
+.visa-form-none {
+  color: var(--c-muted);
+}
+
+/* What of a field the CRM does not keep («Номер визы CRM не хранит.»). */
+.visa-form-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+/* «Изменить» of the address, the work and the dates, under their values. */
+.visa-form-values > .link-button {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
+/* «Скопировано» for 2 seconds after a press; the page's status line says it to a screen
+   reader. */
+.visa-form-value > .btn[data-copied] {
+  border-color: color-mix(in srgb, var(--c-green) 45%, var(--c-btn-border));
+  color: var(--c-green);
+}
+
+/* The line «Хранятся до …» over «Удалить адрес и работу». */
+.visa-form-kept {
+  margin: 0 0 4px;
+}
+
+@container visa-form (width < 480px) {
+  .visa-form-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  /* The value goes under the name: the number and the name end their row together, so
+     the gap under a name of one line is the gap under a name of three. */
+  .visa-form-num,
+  .visa-form-name {
+    padding-bottom: 0;
+  }
+
+  .visa-form-values {
+    grid-column: 1 / -1;
+  }
+
+  /* A quiet row stays short: «в CRM не хранится» close under its name. */
+  .visa-form-row.is-off .visa-form-values {
+    grid-column: 2;
+  }
+
+  .visa-form-note-off {
+    padding-block: 0 4px;
+    font-size: 12px;
+  }
+}
+</style>
+<style>
+/* MOCKUP ONLY, not for styles.css: the mockup's own page, captions and screens. */
+html {
+  /* The mockup has no .shell; `.content` reads the tab bar's height from it. */
+  --tabbar-h: 0px;
+}
+
+/* The menu's place at 1280px, so the page is as wide as in the app (992px). */
+.mk-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.mk-shell > .mk-side {
+  flex: 0 0 232px;
+  background: var(--c-nav);
+}
+
+@media (max-width: 720px) {
+  .mk-shell > .mk-side {
+    display: none;
+  }
+}
+
+.mk-head p {
+  margin: 4px 0 0;
+  max-width: 80ch;
+}
+
+.mk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 0;
+  background: var(--c-bg);
+}
+
+.mk-bar .btn[aria-pressed="true"] {
+  border-color: var(--c-primary);
+  background: var(--c-primary-soft);
+}
+
+.mk-state {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-bottom: 40px;
+  border-bottom: 1px dashed var(--c-border-strong);
+}
+
+.mk-state > .h2,
+.mk-state > p {
+  margin: 0;
+}
+
+.mk-state > .h2 {
+  color: var(--c-muted);
+}
+
+/* `.page` centres itself with auto margins, which in a flex column also stops it from
+   stretching: the app's page is as wide as the content area. */
+.mk-state > .page,
+.mk-under-page {
+  width: 100%;
+}
+
+/* An excerpt of a page: the rows above and below are as in the full state. */
+.mk-cut {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-muted);
+  text-align: center;
+}
+
+/* The value selected by the page when the browser gives no clipboard (a selection does
+   not survive a screenshot, so it is drawn). */
+.mk-selected {
+  background: var(--c-primary-soft);
+  box-shadow: 0 0 0 2px var(--c-primary-soft);
+}
+
+.mk-focus {
+  outline: 1px solid var(--c-primary);
+  border-color: var(--c-primary) !important;
+}
+
+/* A screen with a window open over the page: 720px high on a desktop, a phone's 844. */
+.mk-screen {
+  position: relative;
+  height: 720px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius);
+  background: var(--c-bg);
+}
+
+.mk-under {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.mk-under-page {
+  padding: 24px 28px;
+}
+
+.mk-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--c-backdrop);
+}
+
+.mk-screen > .form-dialog,
+.mk-screen > .confirm {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: auto;
+  max-height: calc(100% - 32px);
+}
+
+.mk-screen > .confirm {
+  height: max-content;
+}
+
+/* At 1280px the wide window is 992px, the content area of the app; the frame here is that
+   area, so the window keeps the viewport's 16px from its edges. */
+.mk-screen > .form-dialog-wide {
+  width: calc(100% - 32px);
+}
+
+/* A question needs less of the screen than a form. */
+.mk-screen-short {
+  height: 520px;
+}
+
+@media (max-width: 720px) {
+  .mk-screen {
+    height: 844px;
+    margin-inline: -16px;
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .mk-under-page {
+    padding: 16px;
+  }
+
+  .mk-screen > .form-dialog {
+    width: 100%;
+    margin: auto 0 0;
+    max-height: calc(100% - 48px);
+  }
+
+  .mk-screen.mk-screen-short {
+    height: 600px;
+  }
+}
+</style>
+</head>
+<body>
+<div class="mk-shell">
+<div class="mk-side" aria-hidden="true"></div>
+<main class="content">
+<div class="page">
+
+  <header class="mk-head">
+    <p><strong>Макет 2.4.1 и 2.4.2: страница «Для анкеты»</strong></p>
+    <p class="muted">Страница кейса с 32 полями шенгенской анкеты (Приложение I к Визовому кодексу, форма 2020 года) по порядку: номер, название, значение из CRM и «Копировать». Пустое, что CRM может хранить, подсвечено и с «Заполнить»; то, чего CRM не хранит, — тихая строка. Состояния 1–7 — задача 2.4.1 (из того, что уже есть), 8–15 — 2.4.2 (адрес, работа, даты поездки, «Хранятся до …» из 2.4.3). Семья Демидович, номера паспортов, телефоны, адреса и гостиницы выдуманы.</p>
+  </header>
+  <div class="mk-bar" role="toolbar" aria-label="Тема макета">
+    <span class="muted">Тема:</span>
+    <button class="btn btn-sm" type="button" data-theme="blue" aria-pressed="true">Синяя</button>
+    <button class="btn btn-sm" type="button" data-theme="dark" aria-pressed="false">Тёмная</button>
+    <button class="btn btn-sm" type="button" data-theme="warm" aria-pressed="false">Тёплая</button>
+    <button class="btn btn-sm" type="button" data-theme="minimal" aria-pressed="false">Минимал</button>
+  </div>
+
+  <section class="mk-state" aria-labelledby="st1">
+    <h2 class="h2" id="st1">1. Блок кейса в карточке: новая ссылка «Для анкеты»</h2>
+    <p class="muted">Вкладка «Кейсы» карточки Демидович Алины. «Для анкеты» — первая в ряду кнопок кейса, обычная ссылка (<code>&lt;a class="btn btn-sm"&gt;</code>): визовик открывает её в новой вкладке или окне рядом с сайтом консульства. В адресе только номера: <code>/app/cases/&lt;id кейса&gt;/form</code>. У свёрнутого кейса кнопок нет, как сейчас. Нет ссылки, если у кабинета нет модуля «Данные для анкет», у сотрудника он не выдан или выключен флаг <code>FORM_AUTOFILL</code>.</p>
+    <section class="card cases-card" aria-labelledby="st1-cases">
+      <div class="card-head">
+        <h2 class="h2" id="st1-cases">Кейсы</h2>
+        <button type="button" class="btn btn-sm">+ Новый кейс</button>
+      </div>
+      <div class="cases">
+        <article class="case-panel">
+          <div class="case-head">
+            <div class="case-name">
+              <h3 class="h3 case-title">№14 · Испания · Туризм</h3>
+              <span class="chip st-blue">Сбор документов</span>
+            </div>
+            <div class="head-actions">
+              <a class="btn btn-sm" href="#">Для анкеты</a><!-- key: cases.applicationForm (new) -->
+              <button type="button" class="btn btn-sm">Изменить</button>
+              <button type="button" class="btn btn-sm btn-danger">Удалить кейс</button>
+            </div>
+          </div>
+          <div class="case-body">
+            <ol class="stepper" aria-label="Этап">
+              <li class="done"><button type="button">Ожидание записи</button></li>
+              <li class="current"><button type="button" aria-current="step" disabled>Сбор документов</button></li>
+              <li><button type="button">Подача</button></li>
+              <li><button type="button">Рассмотрение</button></li>
+              <li><button type="button">Результат</button></li>
+            </ol>
+            <div class="kv"><span class="muted">Цель визы</span><span>Туризм</span></div>
+            <div class="kv"><span class="muted">Где подаётся</span><span>Минск, Беларусь</span></div>
+            <div class="kv"><span class="muted">Дата подачи</span><span>9 янв. 2027 г.</span></div>
+            <div class="kv"><span class="muted">Опросник для анкеты</span><span>получен 20 дек. 2026 г.</span></div>
+            <div class="case-group">
+              <div class="kv"><span class="muted">Группа подачи</span><span><a href="#">Демидович Павел</a><span class="muted"> №15</span>, <a href="#">Демидович Ева</a><span class="muted"> №16</span></span></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st2">
+    <h2 class="h2" id="st2">2. Страница «Для анкеты» (2.4.1): заполнено, пусто и «в CRM не хранится»</h2>
+    <p class="muted">Демидович Алина, кейс №14 в группе подачи из трёх человек. Пусто, но можно внести: место рождения (5) и «кем выдан» (16), «Заполнить» открывает окно «Данные клиента» на этой странице (состояние 3). Адрес, работа и даты поездки до 2.4.2 — тоже «не хранится». В поле 28 — шенгенские визы из истории виз, последние сверху; в поле 30 — брони отелей кейса, отменённая бронь не показана. Счёт: CRM хранит 16 полей (1, 3, 4, 5, 7, 8, 11, 13–16, 19, 23, 25, 28, 30), пустые 5 и 16 — «Заполнено 14 из 16». Номер паспорта (13) только что скопирован: «Скопировано» 2 секунды, строка состояния читается скринридером.</p>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a><!-- key: visaForm.backToCase (new) -->
+      <header class="page-header">
+        <div>
+          <h1>Демидович Алина</h1>
+          <div class="muted">Визовая анкета · №14 · Испания · Туризм</div><!-- key: visaForm.subtitle (new): «Визовая анкета · {case}» -->
+          <nav class="visa-form-group" aria-label="Группа подачи"><span>Группа подачи:</span><a href="#">Демидович Павел · №15</a><a href="#">Демидович Ева · №16</a></nav><!-- key: visaForm.group (new) -->
+        </div>
+      </header>
+      <section class="card visa-form" aria-labelledby="ru-14-16-1-title">
+        <div class="card-head">
+          <h2 class="h2" id="ru-14-16-1-title">Шенгенская визовая анкета</h2><!-- key: visaForm.title (new) -->
+          <span class="chip st-orange">Заполнено 14 из 16</span><!-- key: visaForm.filledCount: «Заполнено {{n}} из {{m}}» (new) -->
+        </div>
+        <p class="muted small">Номера и порядок полей как в анкете. В счёт входят только поля, которые хранит CRM.</p><!-- key: visaForm.intro (new) -->
+        <ol class="visa-form-list">
+<li class="visa-form-row"><span class="visa-form-num">1</span><span class="visa-form-name">Фамилия</span><!-- key: visaForm.field.1 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">DZEMIDOVICH</span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия">Копировать</button><!-- key: visaForm.copy (new) --></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">2</span><span class="visa-form-name">Фамилия при рождении (прежние фамилии)</span><!-- key: visaForm.field.2 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p><!-- key: visaForm.notKept (new) --></div></li>
+<li class="visa-form-row"><span class="visa-form-num">3</span><span class="visa-form-name">Имя (имена)</span><!-- key: visaForm.field.3 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">ALINA</span><button type="button" class="btn btn-sm" aria-label="Копировать: Имя (имена)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">4</span><span class="visa-form-name">Дата рождения (день-месяц-год)</span><!-- key: visaForm.field.4 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">14.03.1989</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дата рождения (день-месяц-год)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">5</span><span class="visa-form-name">Место рождения</span><!-- key: visaForm.field.5 (new) --><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено<!-- key: visaForm.empty (new) --></span><button type="button" class="btn btn-sm">Заполнить</button><!-- key: visaForm.fill (new) --></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">6</span><span class="visa-form-name">Страна рождения</span><!-- key: visaForm.field.6 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">7</span><span class="visa-form-name">Гражданство в настоящее время</span><!-- key: visaForm.field.7 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Беларусь · <span lang="en">Belarus</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Гражданство в настоящее время">Копировать</button></div><p class="visa-form-note">Гражданство при рождении и другие гражданства CRM не хранит.</p><!-- key: visaForm.note.nationality (new) --></div></li>
+<li class="visa-form-row"><span class="visa-form-num">8</span><span class="visa-form-name">Пол</span><!-- key: visaForm.field.8 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">женский</span><button type="button" class="btn btn-sm" aria-label="Копировать: Пол">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">9</span><span class="visa-form-name">Семейное положение</span><!-- key: visaForm.field.9 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">10</span><span class="visa-form-name">Лицо с родительскими правами (для несовершеннолетних) / законный представитель (фамилия, имя, адрес, если отличается от адреса заявителя, телефон, e-mail и гражданство)</span><!-- key: visaForm.field.10 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">11</span><span class="visa-form-name">Национальный идентификационный номер, если имеется</span><!-- key: visaForm.field.11 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">4140389A001PB0</span><button type="button" class="btn btn-sm" aria-label="Копировать: Национальный идентификационный номер, если имеется">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">12</span><span class="visa-form-name">Тип проездного документа</span><!-- key: visaForm.field.12 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">13</span><span class="visa-form-name">Номер проездного документа</span><!-- key: visaForm.field.13 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">MP0000014</span><button type="button" class="btn btn-sm" data-copied aria-label="Скопировано: Номер проездного документа">Скопировано</button><!-- key: visaForm.copied (new) --></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">14</span><span class="visa-form-name">Дата выдачи</span><!-- key: visaForm.field.14 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">05.06.2021</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дата выдачи">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">15</span><span class="visa-form-name">Действителен до</span><!-- key: visaForm.field.15 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">05.06.2031</span><button type="button" class="btn btn-sm" aria-label="Копировать: Действителен до">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">16</span><span class="visa-form-name">Кем выдан (страна)</span><!-- key: visaForm.field.16 (new) --><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">17</span><span class="visa-form-name">Персональные данные члена семьи — гражданина ЕС, ЕЭЗ или Швейцарии, если применимо</span><!-- key: visaForm.field.17 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">18</span><span class="visa-form-name">Родственные отношения с гражданином ЕС, ЕЭЗ или Швейцарии, если применимо</span><!-- key: visaForm.field.18 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Домашний адрес и адрес электронной почты заявителя</span><!-- key: visaForm.field.19 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">E-mail</span><!-- key: visaForm.part.email (new) -->alina.demo@example.com</span><button type="button" class="btn btn-sm" aria-label="Копировать: E-mail">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span><!-- key: visaForm.part.phone (new) -->+375 29 000-14-14</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div><p class="visa-form-note">Домашний адрес CRM не хранит.</p><!-- key: visaForm.note.address (only while APPLICANT_DATA is off) (new) --></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">20</span><span class="visa-form-name">Проживание в стране, не являющейся страной гражданства</span><!-- key: visaForm.field.20 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">21</span><span class="visa-form-name">Профессиональная деятельность в настоящее время</span><!-- key: visaForm.field.21 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">22</span><span class="visa-form-name">Работодатель, его адрес и телефон. Для учащихся — название и адрес учебного заведения</span><!-- key: visaForm.field.22 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">23</span><span class="visa-form-name">Цель (цели) поездки</span><!-- key: visaForm.field.23 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Туризм</span><button type="button" class="btn btn-sm" aria-label="Копировать: Цель (цели) поездки">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">24</span><span class="visa-form-name">Дополнительная информация о цели пребывания</span><!-- key: visaForm.field.24 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">25</span><span class="visa-form-name">Основное государство назначения (и другие государства назначения, если применимо)</span><!-- key: visaForm.field.25 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Испания · <span lang="en">Spain</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Основное государство назначения (и другие государства назначения, если применимо)">Копировать</button></div><p class="visa-form-note">Другие государства назначения CRM не хранит.</p><!-- key: visaForm.note.otherDestinations (new) --></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">26</span><span class="visa-form-name">Государство первого въезда</span><!-- key: visaForm.field.26 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">27</span><span class="visa-form-name">Запрашиваемое количество въездов</span><!-- key: visaForm.field.27 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">28</span><span class="visa-form-name">Отпечатки пальцев, сданные ранее для получения шенгенской визы</span><!-- key: visaForm.field.28 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Франция · <span lang="en">France</span><span class="visa-form-sub">виза C · 20.08.2025 – 19.08.2027</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Отпечатки пальцев, сданные ранее для получения шенгенской визы">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text">Польша · <span lang="en">Poland</span><span class="visa-form-sub">виза C · 01.05.2023 – 30.04.2024</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Отпечатки пальцев, сданные ранее для получения шенгенской визы">Копировать</button></div><p class="visa-form-note">Номер визы CRM не хранит.</p><!-- key: visaForm.note.visaNumber (new) --></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">29</span><span class="visa-form-name">Разрешение на въезд в страну конечного назначения, если требуется</span><!-- key: visaForm.field.29 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">30</span><span class="visa-form-name">Фамилия и имя приглашающего лица в государстве назначения. Если его нет — название гостиницы или места временного проживания</span><!-- key: visaForm.field.30 (new) --><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Hotel Demo Mar, Carrer de Prova 12, Barcelona<span class="visa-form-sub">15.01.2027 – 22.01.2027</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия и имя приглашающего лица в государстве назначения. Если его нет — название гостиницы или места временного проживания">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text">Apartamentos Ejemplo, Girona<span class="visa-form-sub">22.01.2027 – 24.01.2027</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия и имя приглашающего лица в государстве назначения. Если его нет — название гостиницы или места временного проживания">Копировать</button></div><p class="visa-form-note">Приглашающее лицо CRM не хранит.</p><!-- key: visaForm.note.inviting (new) --></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">31</span><span class="visa-form-name">Название и адрес приглашающей компании или организации</span><!-- key: visaForm.field.31 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">32</span><span class="visa-form-name">Расходы на поездку и проживание заявителя покрываются</span><!-- key: visaForm.field.32 (new) --><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+        </ol>
+        <p class="visually-hidden" role="status">Скопировано: поле 13</p><!-- key: visaForm.copiedField: «Скопировано: поле {{num}}» (role=status, visually hidden) (new) -->
+      </section>
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st3">
+    <h2 class="h2" id="st3">3. «Заполнить» у места рождения (5): окно «Данные клиента»</h2>
+    <p class="muted">То же окно, что «Изменить» в шапке карточки (<code>ContactForm</code>, широкое), открытое поверх страницы «Для анкеты». Предложение: середина окна прокручена к паспорту, курсор в поле «Место рождения» (сверху тень: выше контакт). После «Сохранить» окно закрывается, строки 5 и 16 обновляются, счёт становится «Заполнено 15 из 16». Так же «Заполнить» у e-mail, телефона, фамилии и имени латиницей, пола, гражданства, паспорта.</p>
+    <div class="mk-screen">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<a href="#" class="small" tabindex="-1">← К кейсу</a>
+          <header class="page-header"><div><h1>Демидович Алина</h1><div class="muted">Визовая анкета · №14 · Испания · Туризм</div><nav class="visa-form-group"><span>Группа подачи:</span><a href="#" tabindex="-1">Демидович Павел · №15</a><a href="#" tabindex="-1">Демидович Ева · №16</a></nav></div></header>
+          <section class="card visa-form">
+            <div class="card-head"><h2 class="h2">Шенгенская визовая анкета</h2><span class="chip st-orange">Заполнено 14 из 16</span></div>
+            <ol class="visa-form-list">
+<li class="visa-form-row"><span class="visa-form-num">1</span><span class="visa-form-name">Фамилия</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">DZEMIDOVICH</span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">2</span><span class="visa-form-name">Фамилия при рождении (прежние фамилии)</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">3</span><span class="visa-form-name">Имя (имена)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">ALINA</span><button type="button" class="btn btn-sm" aria-label="Копировать: Имя (имена)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">4</span><span class="visa-form-name">Дата рождения (день-месяц-год)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">14.03.1989</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дата рождения (день-месяц-год)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">5</span><span class="visa-form-name">Место рождения</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">6</span><span class="visa-form-name">Страна рождения</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">7</span><span class="visa-form-name">Гражданство в настоящее время</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Беларусь · <span lang="en">Belarus</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Гражданство в настоящее время">Копировать</button></div><p class="visa-form-note">Гражданство при рождении и другие гражданства CRM не хранит.</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">8</span><span class="visa-form-name">Пол</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">женский</span><button type="button" class="btn btn-sm" aria-label="Копировать: Пол">Копировать</button></div></div></li>
+            </ol>
+          </section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="form-dialog form-dialog-wide" open aria-labelledby="cf-title" data-more-above>
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="cf-title" tabindex="-1">Данные клиента</h2>
+              
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="form-dialog-body">
+            <h3 class="h3">Паспорт</h3>
+            <p class="muted small">Данные со страницы паспорта нужны для анкет. Заполнить можно позже.</p>
+            <div class="form-grid form-grid-4">
+              <div class="field"><div class="field-box"><label for="cf-lnl">Фамилия латиницей</label><input id="cf-lnl" placeholder=" " value="DZEMIDOVICH"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-fnl">Имя латиницей</label><input id="cf-fnl" placeholder=" " value="ALINA"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-pn">Номер паспорта</label><input id="cf-pn" placeholder=" " value="MP0000014"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-idn">Личный номер</label><input id="cf-idn" placeholder=" " value="4140389A001PB0"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-nat">Гражданство</label><select id="cf-nat"><option value=""></option><option selected>Беларусь</option><option>Польша</option><option>Россия</option></select></div></div>
+              <div class="field"><div class="field-box"><label for="cf-sex">Пол</label><select id="cf-sex"><option value=""></option><option selected>женский</option><option>мужской</option><option>не указан</option></select></div></div>
+              <div class="field"><div class="field-box"><label for="cf-iss">Паспорт выдан</label><input id="cf-iss" type="date" placeholder=" " value="2021-06-05"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-exp">Паспорт действует до</label><input id="cf-exp" type="date" placeholder=" " value="2031-06-05"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-by">Кем выдан</label><input id="cf-by" placeholder=" " value=""></div></div>
+              <div class="field"><div class="field-box"><label for="cf-bp">Место рождения</label><input id="cf-bp" placeholder=" " value="" class="mk-focus"></div></div>
+            </div>
+            <h3 class="h3">Согласие и договор</h3>
+            <div class="form-grid">
+              <div class="field"><div class="field-box"><label for="cf-cons">Согласие подписано</label><input id="cf-cons" type="date" placeholder=" " value="2026-12-02"></div></div>
+              <div class="field"><div class="field-box"><label for="cf-cn">Номер договора</label><input id="cf-cn" placeholder=" " value="14/2026"></div></div>
+            </div>
+          </div>
+          <div class="form-dialog-foot">
+            
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button><!-- key: common.save -->
+              <button type="button" class="btn">Отмена</button><!-- key: common.cancel -->
+            </div>
+          </div>
+        </form>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st4">
+    <h2 class="h2" id="st4">4. Паспорт удалён через 7 дней после решения (2.8): обычные пустые строки</h2>
+    <p class="muted">Кейс №9 той же клиентки с результатом, паспортные данные уже удалены. Строки 11 и 13–16 — пустые с «Заполнить», как у клиента, которому паспорт ещё не вносили; никакой отдельной пометки. Показан отрывок: строки 11–16.</p>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a>
+      <header class="page-header">
+        <div>
+          <h1>Демидович Алина</h1>
+          <div class="muted">Визовая анкета · №9 · Франция · Туризм</div><!-- key: visaForm.subtitle (new): «Визовая анкета · {case}» -->
+          
+        </div>
+      </header>
+      <section class="card visa-form" aria-labelledby="st4-title">
+        <div class="card-head">
+          <h2 class="h2" id="st4-title">Шенгенская визовая анкета</h2>
+          <span class="chip st-orange">Заполнено 9 из 16</span>
+        </div>
+        <p class="mk-cut">строки 1–10 как в состоянии 2</p>
+        <ol class="visa-form-list" start="11">
+<li class="visa-form-row"><span class="visa-form-num">11</span><span class="visa-form-name">Национальный идентификационный номер, если имеется</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">12</span><span class="visa-form-name">Тип проездного документа</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">13</span><span class="visa-form-name">Номер проездного документа</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">14</span><span class="visa-form-name">Дата выдачи</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">15</span><span class="visa-form-name">Действителен до</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">16</span><span class="visa-form-name">Кем выдан (страна)</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+        </ol>
+        <p class="mk-cut">строки 17–32 как в состоянии 2</p>
+      </section>
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st5">
+    <h2 class="h2" id="st5">5. Браузер не дал доступ к буферу: значение выделено</h2>
+    <p class="muted">Как в сейфе: если запись в буфер не удалась (не https, старый браузер, запрет), страница выделяет значение, и визовик копирует его сама (Ctrl+C или долгим нажатием). Кнопка остаётся «Копировать». На сервер копирование не ходит и в журнал не пишется. Отрывок: строки 13–15.</p>
+    <div class="page">
+      <section class="card visa-form" aria-labelledby="st5-title">
+        <div class="card-head">
+          <h2 class="h2" id="st5-title">Шенгенская визовая анкета</h2>
+          <span class="chip st-orange">Заполнено 14 из 16</span>
+        </div>
+        <ol class="visa-form-list" start="13">
+<li class="visa-form-row"><span class="visa-form-num">13</span><span class="visa-form-name">Номер проездного документа</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text mk-selected">MP0000014</span><button type="button" class="btn btn-sm" aria-label="Копировать: Номер проездного документа">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">14</span><span class="visa-form-name">Дата выдачи</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">05.06.2021</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дата выдачи">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">15</span><span class="visa-form-name">Действителен до</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">05.06.2031</span><button type="button" class="btn btn-sm" aria-label="Копировать: Действителен до">Копировать</button></div></div></li>
+        </ol>
+      </section>
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st6">
+    <h2 class="h2" id="st6">6. Страница не открылась: нет связи; у сотрудника исчерпан лимит карточек</h2>
+    <p class="muted">Ответ API с ошибкой: текст из <code>errors.*</code>, как на карточке клиента, и «← К кейсу». Открытие страницы считается открытием карточки клиента: сверх дневного лимита сотрудник получает отказ (429), значения не приходят. Чужой кабинет, невыданный кейс, выключенный модуль или флаг — «Не найдено.»</p>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a>
+      <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div><!-- key: errors.network -->
+    </div>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a>
+      <div class="alert alert-error" role="alert">На сегодня лимит карточек исчерпан. Открытые сегодня карточки доступны, новые откроются завтра или когда визовик увеличит лимит.</div><!-- key: errors.card_limit_reached -->
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st7" lang="en">
+    <h2 class="h2" id="st7" lang="ru">7. Английский интерфейс: длинные официальные названия полей</h2>
+    <p class="muted" lang="ru">Те же данные на английском. Названия полей — официальный текст формы (Регламент 810/2009, Приложение I в редакции 2019/1155, EUR-Lex) до первого двоеточия; самые длинные — 10, 22 и 30. Страна показана один раз: язык интерфейса и есть английский.</p>
+    <div class="page">
+      <a href="#" class="small">← To the case</a>
+      <header class="page-header">
+        <div>
+          <h1>Демидович Алина</h1>
+          <div class="muted">Visa application form · #14 · Spain · Туризм</div><!-- key: visaForm.subtitle (new): «Визовая анкета · {case}» -->
+          <nav class="visa-form-group" aria-label="Submission group"><span>Submission group:</span><a href="#">Демидович Павел · #15</a><a href="#">Демидович Ева · #16</a></nav>
+        </div>
+      </header>
+      <section class="card visa-form" aria-labelledby="en-14-16-1-title">
+        <div class="card-head">
+          <h2 class="h2" id="en-14-16-1-title">Schengen visa application form</h2>
+          <span class="chip st-orange">14 of 16 filled in</span>
+        </div>
+        <p class="muted small">Fields are numbered and ordered as on the form. Only the fields the CRM keeps are counted.</p>
+        <ol class="visa-form-list">
+<li class="visa-form-row"><span class="visa-form-num">1</span><span class="visa-form-name">Surname (Family name)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">DZEMIDOVICH</span><button type="button" class="btn btn-sm" aria-label="Copy: Surname (Family name)">Copy</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">2</span><span class="visa-form-name">Surname at birth (Former family name(s))</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">3</span><span class="visa-form-name">First name(s) (Given name(s))</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">ALINA</span><button type="button" class="btn btn-sm" aria-label="Copy: First name(s) (Given name(s))">Copy</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">4</span><span class="visa-form-name">Date of birth (day-month-year)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">14.03.1989</span><button type="button" class="btn btn-sm" aria-label="Copy: Date of birth (day-month-year)">Copy</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">5</span><span class="visa-form-name">Place of birth</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">not filled in</span><button type="button" class="btn btn-sm">Fill in</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">6</span><span class="visa-form-name">Country of birth</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">7</span><span class="visa-form-name">Current nationality</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Belarus</span><button type="button" class="btn btn-sm" aria-label="Copy: Current nationality">Copy</button></div><p class="visa-form-note">The CRM does not keep nationality at birth or other nationalities.</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">8</span><span class="visa-form-name">Sex</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">female</span><button type="button" class="btn btn-sm" aria-label="Copy: Sex">Copy</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">9</span><span class="visa-form-name">Civil status</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">10</span><span class="visa-form-name">Parental authority (in case of minors) /legal guardian (surname, first name, address, if different from applicant's, telephone no., e-mail address, and nationality)</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">11</span><span class="visa-form-name">National identity number, where applicable</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">4140389A001PB0</span><button type="button" class="btn btn-sm" aria-label="Copy: National identity number, where applicable">Copy</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">12</span><span class="visa-form-name">Type of travel document</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">13</span><span class="visa-form-name">Number of travel document</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">MP0000014</span><button type="button" class="btn btn-sm" aria-label="Copy: Number of travel document">Copy</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">14</span><span class="visa-form-name">Date of issue</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">05.06.2021</span><button type="button" class="btn btn-sm" aria-label="Copy: Date of issue">Copy</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">15</span><span class="visa-form-name">Valid until</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">05.06.2031</span><button type="button" class="btn btn-sm" aria-label="Copy: Valid until">Copy</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">16</span><span class="visa-form-name">Issued by (country)</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">not filled in</span><button type="button" class="btn btn-sm">Fill in</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">17</span><span class="visa-form-name">Personal data of the family member who is an EU, EEA or CH citizen if applicable</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">18</span><span class="visa-form-name">Family relationship with an EU, EEA or CH citizen if applicable</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Applicant's home address and e-mail address</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">E-mail</span>alina.demo@example.com</span><button type="button" class="btn btn-sm" aria-label="Copy: E-mail">Copy</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Telephone no.</span>+375 29 000-14-14</span><button type="button" class="btn btn-sm" aria-label="Copy: Telephone no.">Copy</button></div><p class="visa-form-note">The CRM does not keep the home address.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">20</span><span class="visa-form-name">Residence in a country other than the country of current nationality</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">21</span><span class="visa-form-name">Current occupation</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">22</span><span class="visa-form-name">Employer and employer's address and telephone number. For students, name and address of educational establishment</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">23</span><span class="visa-form-name">Purpose(s) of the journey</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Туризм · <span lang="en">Tourism</span></span><button type="button" class="btn btn-sm" aria-label="Copy: Purpose(s) of the journey">Copy</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">24</span><span class="visa-form-name">Additional information on purpose of stay</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">25</span><span class="visa-form-name">Member State of main destination (and other Member States of destination, if applicable)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Spain</span><button type="button" class="btn btn-sm" aria-label="Copy: Member State of main destination (and other Member States of destination, if applicable)">Copy</button></div><p class="visa-form-note">The CRM does not keep other Member States of destination.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">26</span><span class="visa-form-name">Member State of first entry</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">27</span><span class="visa-form-name">Number of entries requested</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">28</span><span class="visa-form-name">Fingerprints collected previously for the purpose of applying for a Schengen visa</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">France<span class="visa-form-sub">visa C · 20.08.2025 – 19.08.2027</span></span><button type="button" class="btn btn-sm" aria-label="Copy: Fingerprints collected previously for the purpose of applying for a Schengen visa">Copy</button></div><div class="visa-form-value"><span class="visa-form-text">Poland<span class="visa-form-sub">visa C · 01.05.2023 – 30.04.2024</span></span><button type="button" class="btn btn-sm" aria-label="Copy: Fingerprints collected previously for the purpose of applying for a Schengen visa">Copy</button></div><p class="visa-form-note">The CRM does not keep the visa sticker number.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">29</span><span class="visa-form-name">Entry permit for the final country of destination, where applicable</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">30</span><span class="visa-form-name">Surname and first name of the inviting person(s) in the Member State(s). If not applicable, name of hotel(s) or temporary accommodation(s) in the Member State(s)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Hotel Demo Mar, Carrer de Prova 12, Barcelona<span class="visa-form-sub">15.01.2027 – 22.01.2027</span></span><button type="button" class="btn btn-sm" aria-label="Copy: Surname and first name of the inviting person(s) in the Member State(s). If not applicable, name of hotel(s) or temporary accommodation(s) in the Member State(s)">Copy</button></div><div class="visa-form-value"><span class="visa-form-text">Apartamentos Ejemplo, Girona<span class="visa-form-sub">22.01.2027 – 24.01.2027</span></span><button type="button" class="btn btn-sm" aria-label="Copy: Surname and first name of the inviting person(s) in the Member State(s). If not applicable, name of hotel(s) or temporary accommodation(s) in the Member State(s)">Copy</button></div><p class="visa-form-note">The CRM does not keep the inviting person.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">31</span><span class="visa-form-name">Name and address of inviting company/organisation</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">32</span><span class="visa-form-name">Cost of travelling and living during the applicant's stay is covered</span><div class="visa-form-values"><p class="visa-form-note-off">not kept in the CRM</p></div></li>
+        </ol>
+        <p class="visually-hidden" role="status"></p>
+      </section>
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st8">
+    <h2 class="h2" id="st8">8. После 2.4.2: адрес, работа и даты поездки заполнены</h2>
+    <p class="muted">Демидович Павел, кейс №15. Поле 19: адрес целиком и по частям (страна, город, индекс, улица, дом, квартира), e-mail и телефон, у каждого «Копировать»; «Изменить адрес» открывает окно «Домашний адрес». Поля 21–22 — окно «Работа или учёба», поле 27 — «Даты поездки». Шенгенских виз в истории нет, броней в его кейсе нет (гостиница забронирована в кейсе №14 жены): строки не подсвечены, у поля 30 «Заполнить» ведёт в кейс. CRM хранит 19 полей, все заполнены — «Заполнено 19 из 19». Под списком — «Хранятся …» и «Удалить адрес и работу».</p>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a>
+      <header class="page-header">
+        <div>
+          <h1>Демидович Павел</h1>
+          <div class="muted">Визовая анкета · №15 · Испания · Туризм</div><!-- key: visaForm.subtitle (new): «Визовая анкета · {case}» -->
+          <nav class="visa-form-group" aria-label="Группа подачи"><span>Группа подачи:</span><a href="#">Демидович Алина · №14</a><a href="#">Демидович Ева · №16</a></nav>
+        </div>
+      </header>
+      <section class="card visa-form" aria-labelledby="ru-19-19-1-title">
+        <div class="card-head">
+          <h2 class="h2" id="ru-19-19-1-title">Шенгенская визовая анкета</h2>
+          <span class="chip st-green">Заполнено 19 из 19</span>
+        </div>
+        <p class="muted small">Номера и порядок полей как в анкете. В счёт входят только поля, которые хранит CRM.</p>
+        <ol class="visa-form-list">
+<li class="visa-form-row"><span class="visa-form-num">1</span><span class="visa-form-name">Фамилия</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">DZEMIDOVICH</span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">2</span><span class="visa-form-name">Фамилия при рождении (прежние фамилии)</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">3</span><span class="visa-form-name">Имя (имена)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">PAVEL</span><button type="button" class="btn btn-sm" aria-label="Копировать: Имя (имена)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">4</span><span class="visa-form-name">Дата рождения (день-месяц-год)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">02.07.1986</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дата рождения (день-месяц-год)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">5</span><span class="visa-form-name">Место рождения</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">MINSK</span><button type="button" class="btn btn-sm" aria-label="Копировать: Место рождения">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">6</span><span class="visa-form-name">Страна рождения</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">7</span><span class="visa-form-name">Гражданство в настоящее время</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Беларусь · <span lang="en">Belarus</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Гражданство в настоящее время">Копировать</button></div><p class="visa-form-note">Гражданство при рождении и другие гражданства CRM не хранит.</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">8</span><span class="visa-form-name">Пол</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">мужской</span><button type="button" class="btn btn-sm" aria-label="Копировать: Пол">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">9</span><span class="visa-form-name">Семейное положение</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">10</span><span class="visa-form-name">Лицо с родительскими правами (для несовершеннолетних) / законный представитель (фамилия, имя, адрес, если отличается от адреса заявителя, телефон, e-mail и гражданство)</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">11</span><span class="visa-form-name">Национальный идентификационный номер, если имеется</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">3020786A001PB1</span><button type="button" class="btn btn-sm" aria-label="Копировать: Национальный идентификационный номер, если имеется">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">12</span><span class="visa-form-name">Тип проездного документа</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">13</span><span class="visa-form-name">Номер проездного документа</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">MP0000015</span><button type="button" class="btn btn-sm" aria-label="Копировать: Номер проездного документа">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">14</span><span class="visa-form-name">Дата выдачи</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">12.03.2020</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дата выдачи">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">15</span><span class="visa-form-name">Действителен до</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">12.03.2030</span><button type="button" class="btn btn-sm" aria-label="Копировать: Действителен до">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">16</span><span class="visa-form-name">Кем выдан (страна)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Ministry of Internal Affairs</span><button type="button" class="btn btn-sm" aria-label="Копировать: Кем выдан (страна)">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">17</span><span class="visa-form-name">Персональные данные члена семьи — гражданина ЕС, ЕЭЗ или Швейцарии, если применимо</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">18</span><span class="visa-form-name">Родственные отношения с гражданином ЕС, ЕЭЗ или Швейцарии, если применимо</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Домашний адрес и адрес электронной почты заявителя</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Адрес целиком</span><!-- key: visaForm.part.wholeAddress (new) -->Prykladnaya str. 7-21, 220000 Minsk, Belarus</span><button type="button" class="btn btn-sm" aria-label="Копировать: адрес целиком">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Страна</span><!-- key: visaForm.part.country (new) -->Беларусь · <span lang="en">Belarus</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Страна">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Город</span><!-- key: visaForm.part.city (new) -->Minsk</span><button type="button" class="btn btn-sm" aria-label="Копировать: Город">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Индекс</span><!-- key: visaForm.part.postcode (new) -->220000</span><button type="button" class="btn btn-sm" aria-label="Копировать: Индекс">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Улица</span><!-- key: visaForm.part.street (new) -->Prykladnaya str.</span><button type="button" class="btn btn-sm" aria-label="Копировать: Улица">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Дом</span><!-- key: visaForm.part.house (new) -->7</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дом">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Квартира</span><!-- key: visaForm.part.flat (new) -->21</span><button type="button" class="btn btn-sm" aria-label="Копировать: Квартира">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">E-mail</span>pavel.demo@example.com</span><button type="button" class="btn btn-sm" aria-label="Копировать: E-mail">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 29 000-15-15</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div><button type="button" class="link-button">Изменить адрес</button><!-- key: visaForm.editAddress (new) --></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">20</span><span class="visa-form-name">Проживание в стране, не являющейся страной гражданства</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">21</span><span class="visa-form-name">Профессиональная деятельность в настоящее время</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Engineer</span><button type="button" class="btn btn-sm" aria-label="Копировать: Профессиональная деятельность в настоящее время">Копировать</button></div><button type="button" class="link-button">Изменить</button></div></li>
+<li class="visa-form-row"><span class="visa-form-num">22</span><span class="visa-form-name">Работодатель, его адрес и телефон. Для учащихся — название и адрес учебного заведения</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Название</span><!-- key: visaForm.part.employer (new) -->OOO Demo Engineering</span><button type="button" class="btn btn-sm" aria-label="Копировать: Название">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Адрес</span><!-- key: visaForm.part.address (new) -->Testovaya str. 1, 220000 Minsk, Belarus</span><button type="button" class="btn btn-sm" aria-label="Копировать: Адрес">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 17 000-00-01</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div><button type="button" class="link-button">Изменить</button></div></li>
+<li class="visa-form-row"><span class="visa-form-num">23</span><span class="visa-form-name">Цель (цели) поездки</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Туризм</span><button type="button" class="btn btn-sm" aria-label="Копировать: Цель (цели) поездки">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">24</span><span class="visa-form-name">Дополнительная информация о цели пребывания</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">25</span><span class="visa-form-name">Основное государство назначения (и другие государства назначения, если применимо)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Испания · <span lang="en">Spain</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Основное государство назначения (и другие государства назначения, если применимо)">Копировать</button></div><p class="visa-form-note">Другие государства назначения CRM не хранит.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">26</span><span class="visa-form-name">Государство первого въезда</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">27</span><span class="visa-form-name">Запрашиваемое количество въездов</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Прибытие</span><!-- key: visaForm.part.arrival (new) -->15.01.2027</span><button type="button" class="btn btn-sm" aria-label="Копировать: Прибытие">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Выезд</span><!-- key: visaForm.part.departure (new) -->24.01.2027</span><button type="button" class="btn btn-sm" aria-label="Копировать: Выезд">Копировать</button></div><p class="visa-form-note">Число въездов CRM не хранит.</p><!-- key: visaForm.note.entries (new) --><button type="button" class="link-button">Изменить даты</button><!-- key: visaForm.editDates (new) --></div></li>
+<li class="visa-form-row"><span class="visa-form-num">28</span><span class="visa-form-name">Отпечатки пальцев, сданные ранее для получения шенгенской визы</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text visa-form-none">Шенгенских виз в истории нет</span><!-- key: visaForm.noVisas (new) --></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">29</span><span class="visa-form-name">Разрешение на въезд в страну конечного назначения, если требуется</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">30</span><span class="visa-form-name">Фамилия и имя приглашающего лица в государстве назначения. Если его нет — название гостиницы или места временного проживания</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text visa-form-none">Броней отелей в кейсе нет</span><!-- key: visaForm.noHotels (new) --><a class="btn btn-sm" href="#">Заполнить</a></div><p class="visa-form-note">Приглашающее лицо CRM не хранит.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">31</span><span class="visa-form-name">Название и адрес приглашающей компании или организации</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">32</span><span class="visa-form-name">Расходы на поездку и проживание заявителя покрываются</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+        </ol>
+        <p class="visually-hidden" role="status"></p>
+      </section>
+      <section class="card" aria-labelledby="kept-keptWhileOpen">
+        <div class="card-head card-head-wrap">
+          <h2 class="h2" id="kept-keptWhileOpen">Адрес и работа</h2><!-- key: visaForm.keptTitle (new) -->
+          <div class="card-head-actions">
+            <button type="button" class="btn btn-sm btn-danger">Удалить адрес и работу</button><!-- key: visaForm.deleteKept (new) -->
+          </div>
+        </div>
+        <p class="visa-form-kept">Хранятся, пока кейс в работе, и 6 лет после решения по визе.</p><!-- key: visaForm.keptWhileOpen (new) -->
+        <p class="muted small">Видны на страницах всех кейсов клиента. Карточка, паспорт и даты поездки при удалении остаются.</p><!-- key: visaForm.keptNote (new) -->
+      </section>
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st9">
+    <h2 class="h2" id="st9">9. После 2.4.2: адреса, работы и дат ещё нет</h2>
+    <p class="muted">Демидович Ева, 10 лет, кейс №16. Строки 19, 21, 22 и 27 подсвечены. В поле 19 два разных «Заполнить»: у адреса — окно «Домашний адрес» (состояние 10), у e-mail — «Данные клиента». Телефон есть (родителя). «Удалить адрес и работу» нет: удалять нечего. «Заполнено 15 из 19». Отрывок: строки 17–28, строки 1–16 заполнены.</p>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a>
+      <header class="page-header">
+        <div>
+          <h1>Демидович Ева</h1>
+          <div class="muted">Визовая анкета · №16 · Испания · Туризм</div><!-- key: visaForm.subtitle (new): «Визовая анкета · {case}» -->
+          <nav class="visa-form-group" aria-label="Группа подачи"><span>Группа подачи:</span><a href="#">Демидович Алина · №14</a><a href="#">Демидович Павел · №15</a></nav>
+        </div>
+      </header>
+      <section class="card visa-form" aria-labelledby="st9-title">
+        <div class="card-head">
+          <h2 class="h2" id="st9-title">Шенгенская визовая анкета</h2>
+          <span class="chip st-orange">Заполнено 15 из 19</span>
+        </div>
+        <p class="mk-cut">строки 1–16 заполнены</p>
+        <ol class="visa-form-list" start="17">
+<li class="visa-form-row is-off"><span class="visa-form-num">17</span><span class="visa-form-name">Персональные данные члена семьи — гражданина ЕС, ЕЭЗ или Швейцарии, если применимо</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">18</span><span class="visa-form-name">Родственные отношения с гражданином ЕС, ЕЭЗ или Швейцарии, если применимо</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Домашний адрес и адрес электронной почты заявителя</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text"><span class="visa-form-part">Адрес</span>не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div><div class="visa-form-value is-empty"><span class="visa-form-text"><span class="visa-form-part">E-mail</span>не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 29 000-14-14</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">20</span><span class="visa-form-name">Проживание в стране, не являющейся страной гражданства</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">21</span><span class="visa-form-name">Профессиональная деятельность в настоящее время</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">22</span><span class="visa-form-name">Работодатель, его адрес и телефон. Для учащихся — название и адрес учебного заведения</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">23</span><span class="visa-form-name">Цель (цели) поездки</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Туризм</span><button type="button" class="btn btn-sm" aria-label="Копировать: Цель (цели) поездки">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">24</span><span class="visa-form-name">Дополнительная информация о цели пребывания</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">25</span><span class="visa-form-name">Основное государство назначения (и другие государства назначения, если применимо)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Испания · <span lang="en">Spain</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Основное государство назначения (и другие государства назначения, если применимо)">Копировать</button></div><p class="visa-form-note">Другие государства назначения CRM не хранит.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">26</span><span class="visa-form-name">Государство первого въезда</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">27</span><span class="visa-form-name">Запрашиваемое количество въездов</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div><p class="visa-form-note">Число въездов CRM не хранит.</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">28</span><span class="visa-form-name">Отпечатки пальцев, сданные ранее для получения шенгенской визы</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text visa-form-none">Шенгенских виз в истории нет</span></div></div></li>
+        </ol>
+        <p class="mk-cut">строки 29–32 «в CRM не хранится», поле 30 — брони кейса</p>
+      </section>
+    </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st10">
+    <h2 class="h2" id="st10">10. Окно «Домашний адрес» (поле 19), пустое</h2>
+    <p class="muted">Открыто «Заполнить» у адреса. Обычное окно (600 px), на телефоне — шторка снизу. Страна — из справочника стран, подписи наверху; остальное — текст латиницей. Предложено: страна по умолчанию — гражданство клиента. Название в шапке и плашка — чей адрес: адрес принадлежит человеку, а не кейсу.</p>
+    <div class="mk-screen">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<a href="#" class="small" tabindex="-1">← К кейсу</a>
+          <header class="page-header"><div><h1>Демидович Ева</h1><div class="muted">Визовая анкета · №16 · Испания · Туризм</div><nav class="visa-form-group"><span>Группа подачи:</span><a href="#" tabindex="-1">Демидович Алина · №14</a><a href="#" tabindex="-1">Демидович Павел · №15</a></nav></div></header>
+          <section class="card visa-form">
+            <div class="card-head"><h2 class="h2">Шенгенская визовая анкета</h2><span class="chip st-orange">Заполнено 15 из 19</span></div>
+            <ol class="visa-form-list" start="17">
+<li class="visa-form-row is-off"><span class="visa-form-num">17</span><span class="visa-form-name">Персональные данные члена семьи — гражданина ЕС, ЕЭЗ или Швейцарии, если применимо</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">18</span><span class="visa-form-name">Родственные отношения с гражданином ЕС, ЕЭЗ или Швейцарии, если применимо</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Домашний адрес и адрес электронной почты заявителя</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text"><span class="visa-form-part">Адрес</span>не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div><div class="visa-form-value is-empty"><span class="visa-form-text"><span class="visa-form-part">E-mail</span>не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 29 000-14-14</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">20</span><span class="visa-form-name">Проживание в стране, не являющейся страной гражданства</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">21</span><span class="visa-form-name">Профессиональная деятельность в настоящее время</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">22</span><span class="visa-form-name">Работодатель, его адрес и телефон. Для учащихся — название и адрес учебного заведения</span><div class="visa-form-values"><div class="visa-form-value is-empty"><span class="visa-form-text">не заполнено</span><button type="button" class="btn btn-sm">Заполнить</button></div></div></li>
+            </ol>
+          </section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="form-dialog" open aria-labelledby="ad-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="ad-title" tabindex="-1">Домашний адрес<!-- key: visaForm.address.title (new) --></h2>
+              <span class="chip st-gray">Демидович Ева</span>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="form-dialog-body">
+            <p class="muted small">Как в анкете, латиницей: CRM не переводит в латиницу. Адрес виден на страницах всех кейсов клиента.</p><!-- key: visaForm.address.hint (new) -->
+            <div class="form-grid">
+              <div class="field"><div class="field-box"><label for="ad-country">Страна</label><select id="ad-country"><option value=""></option><option selected>Беларусь</option><option>Литва</option><option>Польша</option></select></div></div><!-- key: visaForm.address.country (new) -->
+              <div class="field"><div class="field-box"><label for="ad-city">Город</label><input id="ad-city" placeholder=" " value=""></div></div><!-- key: visaForm.address.city (new) -->
+              <div class="field"><div class="field-box"><label for="ad-zip">Индекс</label><input id="ad-zip" placeholder=" " value=""></div></div><!-- key: visaForm.address.postcode (new) -->
+              <div class="field"><div class="field-box"><label for="ad-street">Улица</label><input id="ad-street" placeholder=" " value=""></div></div><!-- key: visaForm.address.street (new) -->
+              <div class="field"><div class="field-box"><label for="ad-house">Дом</label><input id="ad-house" placeholder=" " value=""></div></div><!-- key: visaForm.address.house (new) -->
+              <div class="field"><div class="field-box"><label for="ad-flat">Квартира</label><input id="ad-flat" placeholder=" " value=""></div></div><!-- key: visaForm.address.flat (new) -->
+            </div>
+            <p class="muted small">Хранится, пока кейс в работе, и 6 лет после решения по визе.</p><!-- key: visaForm.address.kept (new) -->
+          </div>
+          <div class="form-dialog-foot">
+            
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button><!-- key: common.save -->
+              <button type="button" class="btn">Отмена</button><!-- key: common.cancel -->
+            </div>
+          </div>
+        </form>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st11">
+    <h2 class="h2" id="st11">11. Окно «Работа или учёба» (поля 21–22): правка и ошибка сохранения</h2>
+    <p class="muted">Открыто «Изменить» в строке 22. Род занятий; работодатель или учебное заведение, его адрес одной строкой и телефон (текст до 40 знаков). Сохранение не прошло: ошибка API над кнопками, введённое остаётся в полях.</p>
+    <div class="mk-screen">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<a href="#" class="small" tabindex="-1">← К кейсу</a>
+          <header class="page-header"><div><h1>Демидович Павел</h1><div class="muted">Визовая анкета · №15 · Испания · Туризм</div><nav class="visa-form-group"><span>Группа подачи:</span><a href="#" tabindex="-1">Демидович Алина · №14</a><a href="#" tabindex="-1">Демидович Ева · №16</a></nav></div></header>
+          <section class="card visa-form">
+            <div class="card-head"><h2 class="h2">Шенгенская визовая анкета</h2><span class="chip st-green">Заполнено 19 из 19</span></div>
+            <ol class="visa-form-list" start="19">
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Домашний адрес и адрес электронной почты заявителя</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Адрес целиком</span>Prykladnaya str. 7-21, 220000 Minsk, Belarus</span><button type="button" class="btn btn-sm" aria-label="Копировать: адрес целиком">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Страна</span>Беларусь · <span lang="en">Belarus</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Страна">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Город</span>Minsk</span><button type="button" class="btn btn-sm" aria-label="Копировать: Город">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Индекс</span>220000</span><button type="button" class="btn btn-sm" aria-label="Копировать: Индекс">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Улица</span>Prykladnaya str.</span><button type="button" class="btn btn-sm" aria-label="Копировать: Улица">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Дом</span>7</span><button type="button" class="btn btn-sm" aria-label="Копировать: Дом">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Квартира</span>21</span><button type="button" class="btn btn-sm" aria-label="Копировать: Квартира">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">E-mail</span>pavel.demo@example.com</span><button type="button" class="btn btn-sm" aria-label="Копировать: E-mail">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 29 000-15-15</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div><button type="button" class="link-button">Изменить адрес</button></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">20</span><span class="visa-form-name">Проживание в стране, не являющейся страной гражданства</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">21</span><span class="visa-form-name">Профессиональная деятельность в настоящее время</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Engineer</span><button type="button" class="btn btn-sm" aria-label="Копировать: Профессиональная деятельность в настоящее время">Копировать</button></div><button type="button" class="link-button">Изменить</button></div></li>
+<li class="visa-form-row"><span class="visa-form-num">22</span><span class="visa-form-name">Работодатель, его адрес и телефон. Для учащихся — название и адрес учебного заведения</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Название</span>OOO Demo Engineering</span><button type="button" class="btn btn-sm" aria-label="Копировать: Название">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Адрес</span>Testovaya str. 1, 220000 Minsk, Belarus</span><button type="button" class="btn btn-sm" aria-label="Копировать: Адрес">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 17 000-00-01</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div><button type="button" class="link-button">Изменить</button></div></li>
+            </ol>
+          </section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="form-dialog" open aria-labelledby="wk-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="wk-title" tabindex="-1">Работа или учёба<!-- key: visaForm.work.title (new) --></h2>
+              <span class="chip st-gray">Демидович Павел</span>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="form-dialog-body">
+            <p class="muted small">Как в анкете, латиницей: CRM не переводит в латиницу.</p><!-- key: visaForm.work.hint (new) -->
+            <div class="form-grid">
+              <div class="field"><div class="field-box"><label for="wk-job">Род занятий</label><input id="wk-job" placeholder=" " value="Engineer" aria-describedby="wk-job-hint"></div><div class="field-notes"><small id="wk-job-hint" class="muted small">Например: Engineer, Student, Pensioner</small></div></div><!-- key: visaForm.work.occupation (new) -->
+              <div class="field"><div class="field-box"><label for="wk-org">Работодатель или учёба</label><input id="wk-org" placeholder=" " value="OOO Demo Engineering" aria-describedby="wk-org-hint"></div><div class="field-notes"><small id="wk-org-hint" class="muted small">Для учащихся — учебное заведение</small></div></div><!-- key: visaForm.work.employer (new) -->
+              <div class="field"><div class="field-box"><label for="wk-addr">Адрес организации</label><input id="wk-addr" placeholder=" " value="Testovaya str. 1, 220000 Minsk, Belarus" aria-describedby="wk-addr-hint"></div><div class="field-notes"><small id="wk-addr-hint" class="muted small">Одной строкой</small></div></div><!-- key: visaForm.work.address (new) -->
+              <div class="field"><div class="field-box"><label for="wk-tel">Телефон организации</label><input id="wk-tel" placeholder=" " value="+375 17 000-00-01" aria-describedby="wk-tel-hint" maxlength="40"></div><div class="field-notes"><small id="wk-tel-hint" class="muted small">До 40 знаков</small></div></div><!-- key: visaForm.work.phone (new) -->
+            </div>
+            <p class="muted small">Хранятся, пока кейс в работе, и 6 лет после решения по визе.</p><!-- key: visaForm.work.kept (new) -->
+          </div>
+          <div class="form-dialog-foot">
+            <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button><!-- key: common.save -->
+              <button type="button" class="btn">Отмена</button><!-- key: common.cancel -->
+            </div>
+          </div>
+        </form>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st12">
+    <h2 class="h2" id="st12">12. Окно «Даты поездки» (поле 27): подсказка из консультации, отметка группы, ошибка</h2>
+    <p class="muted">Даты — данные кейса. «Когда планирует поездку» из консультации кейса — подсказкой, в поле не подставляется. Кейс в группе: отметка «Те же даты у всех в группе» включена, ниже — кому уйдут даты. Выезд раньше прибытия — ошибка у поля, окно не закрывается.</p>
+    <div class="mk-screen">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<a href="#" class="small" tabindex="-1">← К кейсу</a>
+          <header class="page-header"><div><h1>Демидович Алина</h1><div class="muted">Визовая анкета · №14 · Испания · Туризм</div><nav class="visa-form-group"><span>Группа подачи:</span><a href="#" tabindex="-1">Демидович Павел · №15</a><a href="#" tabindex="-1">Демидович Ева · №16</a></nav></div></header>
+          <section class="card visa-form">
+            <div class="card-head"><h2 class="h2">Шенгенская визовая анкета</h2><span class="chip st-orange">Заполнено 14 из 16</span></div>
+            <ol class="visa-form-list" start="23">
+<li class="visa-form-row"><span class="visa-form-num">23</span><span class="visa-form-name">Цель (цели) поездки</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Туризм</span><button type="button" class="btn btn-sm" aria-label="Копировать: Цель (цели) поездки">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">24</span><span class="visa-form-name">Дополнительная информация о цели пребывания</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">25</span><span class="visa-form-name">Основное государство назначения (и другие государства назначения, если применимо)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Испания · <span lang="en">Spain</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Основное государство назначения (и другие государства назначения, если применимо)">Копировать</button></div><p class="visa-form-note">Другие государства назначения CRM не хранит.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">26</span><span class="visa-form-name">Государство первого въезда</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">27</span><span class="visa-form-name">Запрашиваемое количество въездов</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+            </ol>
+          </section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="form-dialog" open aria-labelledby="dt-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="dt-title" tabindex="-1">Даты поездки<!-- key: visaForm.dates.title (new) --></h2>
+              <span class="chip st-gray">№14 · Испания</span>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="form-dialog-body">
+            <div class="form-grid">
+              <div class="field"><div class="field-box"><label for="dt-from">Прибытие</label><input id="dt-from" type="date" placeholder=" " value="2027-01-15" aria-describedby="dt-from-hint"></div><div class="field-notes"><small id="dt-from-hint" class="muted small">Когда планирует поездку: 15.01.2027</small></div></div><!-- key: visaForm.dates.arrival (new); hint — visaForm.dates.planned: «Когда планирует поездку: {{date}}» -->
+              <div class="field"><div class="field-box"><label for="dt-to">Выезд</label><input id="dt-to" type="date" placeholder=" " value="2027-01-12" aria-describedby="dt-to-error" aria-invalid="true"></div><div class="field-notes"><small id="dt-to-error" class="field-error small">Выезд не раньше прибытия.</small></div></div><!-- key: visaForm.dates.departure (new); error: errors.departure_before_arrival (new) -->
+            </div>
+            <label class="checkbox"><input type="checkbox" checked aria-describedby="dt-group-hint"> Те же даты у всех в группе</label><!-- key: visaForm.dates.sameForGroup (new) -->
+            <p id="dt-group-hint" class="muted small checkbox-hint">Демидович Павел №15 и Демидович Ева №16</p><!-- key: visaForm.dates.groupWho (new) -->
+          </div>
+          <div class="form-dialog-foot">
+            
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button><!-- key: common.save -->
+              <button type="button" class="btn">Отмена</button><!-- key: common.cancel -->
+            </div>
+          </div>
+        </form>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st13">
+    <h2 class="h2" id="st13">13. «Даты поездки»: остальные кейсы группы с результатом — отметка недоступна, причина под ней</h2>
+    <p class="muted">Даты уходят только в кейсы группы без результата. Если таких нет, отметка выключена и недоступна; если часть с результатом — в подсказке только те, кому уйдут даты. У кейса без группы отметки нет вовсе.</p>
+    <div class="mk-screen">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<a href="#" class="small" tabindex="-1">← К кейсу</a>
+          <header class="page-header"><div><h1>Демидович Алина</h1><div class="muted">Визовая анкета · №14 · Испания · Туризм</div><nav class="visa-form-group"><span>Группа подачи:</span><a href="#" tabindex="-1">Демидович Павел · №15</a><a href="#" tabindex="-1">Демидович Ева · №16</a></nav></div></header>
+          <section class="card visa-form">
+            <div class="card-head"><h2 class="h2">Шенгенская визовая анкета</h2><span class="chip st-orange">Заполнено 14 из 16</span></div>
+            <ol class="visa-form-list" start="23">
+<li class="visa-form-row"><span class="visa-form-num">23</span><span class="visa-form-name">Цель (цели) поездки</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Туризм</span><button type="button" class="btn btn-sm" aria-label="Копировать: Цель (цели) поездки">Копировать</button></div></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">24</span><span class="visa-form-name">Дополнительная информация о цели пребывания</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row"><span class="visa-form-num">25</span><span class="visa-form-name">Основное государство назначения (и другие государства назначения, если применимо)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Испания · <span lang="en">Spain</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Основное государство назначения (и другие государства назначения, если применимо)">Копировать</button></div><p class="visa-form-note">Другие государства назначения CRM не хранит.</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">26</span><span class="visa-form-name">Государство первого въезда</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+<li class="visa-form-row is-off"><span class="visa-form-num">27</span><span class="visa-form-name">Запрашиваемое количество въездов</span><div class="visa-form-values"><p class="visa-form-note-off">в CRM не хранится</p></div></li>
+            </ol>
+          </section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="form-dialog" open aria-labelledby="dt2-title">
+        <form onsubmit="return false" novalidate>
+          <div class="form-dialog-head">
+            <div class="form-dialog-title">
+              <h2 class="h2" id="dt2-title" tabindex="-1">Даты поездки</h2>
+              <span class="chip st-gray">№14 · Испания</span>
+            </div>
+            <button type="button" class="form-dialog-close" aria-label="Закрыть"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+          </div>
+          <div class="form-dialog-body">
+            <div class="form-grid">
+              <div class="field"><div class="field-box"><label for="dt2-from">Прибытие</label><input id="dt2-from" type="date" placeholder=" " value="2027-01-15"></div></div>
+              <div class="field"><div class="field-box"><label for="dt2-to">Выезд</label><input id="dt2-to" type="date" placeholder=" " value="2027-01-24"></div></div>
+            </div>
+            <label class="checkbox"><input type="checkbox" disabled aria-describedby="dt2-group-hint"> Те же даты у всех в группе</label>
+            <p id="dt2-group-hint" class="muted small checkbox-hint">У остальных кейсов группы уже есть результат, их даты не меняются.</p><!-- key: visaForm.dates.groupDone (new) -->
+          </div>
+          <div class="form-dialog-foot">
+            
+            <div class="form-actions">
+              <button type="submit" class="btn btn-p">Сохранить</button><!-- key: common.save -->
+              <button type="button" class="btn">Отмена</button><!-- key: common.cancel -->
+            </div>
+          </div>
+        </form>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st14">
+    <h2 class="h2" id="st14">14. «Удалить адрес и работу»: вопрос с красной кнопкой</h2>
+    <p class="muted">Окно вопроса сайта (<code>ConfirmDialog</code>), как перед удалением кейса. После «Удалить» строки 19 (адрес), 21 и 22 становятся пустыми с «Заполнить», блок «Адрес и работа» пропадает, в журнал пишется событие с названиями полей, без значений. Нажимает визовик и сотрудник у клиентов своих кейсов.</p>
+    <div class="mk-screen mk-screen-short">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<section class="card"><div class="card-head card-head-wrap"><h2 class="h2">Адрес и работа</h2><div class="card-head-actions"><button type="button" class="btn btn-sm btn-danger" tabindex="-1">Удалить адрес и работу</button></div></div><p class="visa-form-kept">Хранятся, пока кейс в работе, и 6 лет после решения по визе.</p></section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="confirm" open aria-labelledby="del-text" aria-describedby="del-details">
+        <div class="confirm-body">
+          <p id="del-text" class="confirm-text">Удалить адрес и работу клиента?</p><!-- key: visaForm.confirmDeleteKept (new) -->
+          <div id="del-details" class="confirm-details">
+            <ul class="confirm-list">
+              <li>домашний адрес (поле 19)</li><!-- key: visaForm.deletedKept.address (new) -->
+              <li>род занятий и работодатель (поля 21 и 22)</li><!-- key: visaForm.deletedKept.work (new) -->
+            </ul>
+            <p class="confirm-note">Карточка, паспорт и даты поездки останутся. Вернуть адрес и работу будет нельзя.</p><!-- key: visaForm.deleteKeptNote (new) -->
+          </div>
+          <div class="confirm-actions">
+            <button type="button" class="btn">Отмена</button>
+            <button type="button" class="btn btn-danger">Удалить</button><!-- key: confirm.delete -->
+          </div>
+        </div>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st15">
+    <h2 class="h2" id="st15">15. «Хранятся до …» после решения; удаление последнего кейса называет адрес и работу</h2>
+    <p class="muted">Сверху: блок под списком, когда все кейсы клиента на этапе «Результат» (2.4.3): срок — 6 лет от последнего решения (решение 14.02.2027). Снизу: вопрос перед удалением последнего кейса клиента — адрес и работа уходят вместе с ним; так же их называет вопрос перед удалением карточки.</p>
+    <div class="page">
+      <section class="card" aria-labelledby="kept-keptUntil">
+        <div class="card-head card-head-wrap">
+          <h2 class="h2" id="kept-keptUntil">Адрес и работа</h2><!-- key: visaForm.keptTitle (new) -->
+          <div class="card-head-actions">
+            <button type="button" class="btn btn-sm btn-danger">Удалить адрес и работу</button><!-- key: visaForm.deleteKept (new) -->
+          </div>
+        </div>
+        <p class="visa-form-kept">Хранятся до 14.02.2033: 6 лет после последнего решения по визе. Новый кейс продлит срок.</p><!-- key: visaForm.keptUntil (new) -->
+        <p class="muted small">Видны на страницах всех кейсов клиента. Карточка, паспорт и даты поездки при удалении остаются.</p><!-- key: visaForm.keptNote (new) -->
+      </section>
+    </div>
+    <div class="mk-screen mk-screen-short">
+        <div class="mk-under" inert aria-hidden="true"><div class="page mk-under-page">
+<section class="card cases-card"><div class="card-head"><h2 class="h2">Кейсы</h2></div><div class="cases"><article class="case-panel"><div class="case-head"><div class="case-name"><h3 class="h3 case-title">№16 · Испания · Туризм</h3><span class="chip st-blue">Сбор документов</span></div></div></article></div></section>
+        </div></div>
+        <div class="mk-backdrop" aria-hidden="true"></div>
+        <dialog class="confirm" open aria-labelledby="dc-text" aria-describedby="dc-details">
+        <div class="confirm-body">
+          <p id="dc-text" class="confirm-text">Удалить кейс №16? Вместе с ним удалятся:</p>
+          <div id="dc-details" class="confirm-details">
+            <ul class="confirm-list">
+              <li>брони (1)</li>
+              <li>адрес и работа клиента: других кейсов у него нет</li><!-- key: cases.deletedWith.applicant_data (new) -->
+            </ul>
+            <p class="confirm-note">Остальные кейсы группы подачи останутся, этот просто выйдет из неё. Вернуть кейс будет нельзя.</p>
+          </div>
+          <div class="confirm-actions">
+            <button type="button" class="btn">Отмена</button>
+            <button type="button" class="btn btn-danger">Удалить кейс</button>
+          </div>
+        </div>
+      </dialog>
+      </div>
+  </section>
+
+  <section class="mk-state" aria-labelledby="st16">
+    <h2 class="h2" id="st16">16. Длинные имена и значения</h2>
+    <p class="muted">Длинная фамилия в заголовке и в группе, длинные адрес, e-mail, название вуза и гостиницы: значение переносится в любом месте, кнопка остаётся справа и одного размера. Отрывок: строки 1, 3, 19, 22, 30.</p>
+    <div class="page">
+      <a href="#" class="small">← К кейсу</a>
+      <header class="page-header">
+        <div>
+          <h1>Константинопольская-Воскресенская Александра-Мария Владимировна</h1>
+          <div class="muted">Визовая анкета · №117 · Нидерланды · Учёба в магистратуре</div><!-- key: visaForm.subtitle (new): «Визовая анкета · {case}» -->
+          <nav class="visa-form-group" aria-label="Группа подачи"><span>Группа подачи:</span><a href="#">Константинопольский-Воскресенский Владимир · №118</a></nav>
+        </div>
+      </header>
+      <section class="card visa-form" aria-labelledby="st16-title">
+        <div class="card-head">
+          <h2 class="h2" id="st16-title">Шенгенская визовая анкета</h2>
+          <span class="chip st-orange">Заполнено 17 из 19</span>
+        </div>
+        <ol class="visa-form-list">
+<li class="visa-form-row"><span class="visa-form-num">1</span><span class="visa-form-name">Фамилия</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">KANSTANTSINOPALSKAYA-VASKRASENSKAYA</span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">3</span><span class="visa-form-name">Имя (имена)</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">ALIAKSANDRA-MARYIA</span><button type="button" class="btn btn-sm" aria-label="Копировать: Имя (имена)">Копировать</button></div></div></li>
+<li class="visa-form-row"><span class="visa-form-num">19</span><span class="visa-form-name">Домашний адрес и адрес электронной почты заявителя</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Адрес целиком</span>Pryklad-Vymyslenaya Naberezhnaya str. 117, korp. 3-412, 220000 Minsk, Belarus</span><button type="button" class="btn btn-sm" aria-label="Копировать: адрес целиком">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">E-mail</span>aliaksandra.kanstantsinopalskaya-vaskrasenskaya.demo@example.com</span><button type="button" class="btn btn-sm" aria-label="Копировать: E-mail">Копировать</button></div><button type="button" class="link-button">Изменить адрес</button></div></li>
+<li class="visa-form-row"><span class="visa-form-num">22</span><span class="visa-form-name">Работодатель, его адрес и телефон. Для учащихся — название и адрес учебного заведения</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Название</span>Uchrezhdenie obrazovaniya «Demo State University of Informatics and Radioelectronics»</span><button type="button" class="btn btn-sm" aria-label="Копировать: Название">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Адрес</span>Testovaya str. 6, 220000 Minsk, Belarus</span><button type="button" class="btn btn-sm" aria-label="Копировать: Адрес">Копировать</button></div><div class="visa-form-value"><span class="visa-form-text"><span class="visa-form-part">Телефон</span>+375 17 000-00-02, ext. 1234 (dean's office)</span><button type="button" class="btn btn-sm" aria-label="Копировать: Телефон">Копировать</button></div><button type="button" class="link-button">Изменить</button></div></li>
+<li class="visa-form-row"><span class="visa-form-num">30</span><span class="visa-form-name">Фамилия и имя приглашающего лица в государстве назначения. Если его нет — название гостиницы или места временного проживания</span><div class="visa-form-values"><div class="visa-form-value"><span class="visa-form-text">Gran Hotel Ejemplo Ficticio &amp; Spa Costa Brava, Passeig Marítim de Prova 245, Lloret de Mar<span class="visa-form-sub">15.01.2027 – 22.01.2027</span></span><button type="button" class="btn btn-sm" aria-label="Копировать: Фамилия и имя приглашающего лица в государстве назначения. Если его нет — название гостиницы или места временного проживания">Копировать</button></div><p class="visa-form-note">Приглашающее лицо CRM не хранит.</p></div></li>
+        </ol>
+      </section>
+    </div>
+  </section>
+
+</div>
+</main>
+</div>
+<script>
+  // Mockup only: a window drawn scrolled to its focused field, as the component would.
+  document.querySelectorAll(".form-dialog-body").forEach((body) => {
+    const field = body.querySelector(".mk-focus");
+    if (field) body.scrollTop = field.closest(".field").offsetTop - body.offsetTop - 72;
+  });
+  // Mockup only: the theme switch; the bar follows the theme however it is set.
+  const themeButtons = document.querySelectorAll(".mk-bar [data-theme]");
+  const markTheme = () =>
+    themeButtons.forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.theme === document.documentElement.dataset.uiTheme)),
+    );
+  themeButtons.forEach((button) =>
+    button.addEventListener("click", () => (document.documentElement.dataset.uiTheme = button.dataset.theme)),
+  );
+  new MutationObserver(markTheme).observe(document.documentElement, { attributeFilter: ["data-ui-theme"] });
+</script>
+</body>
+</html>

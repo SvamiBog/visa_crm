@@ -5414,6 +5414,195 @@ a.kpi:focus-visible {
   }
 }
 
+/* The page «Для анкеты» (backlog 2.4.1 and 2.4.2, decisions
+   «Данные для анкет», mockup docs/prototype/cases-application-form.html). The 32 fields
+   of the Schengen form in its order: the number, the field's name, the CRM's values, each
+   with «Копировать». The specialist keeps the page beside the consulate's site, often in
+   half of a laptop's screen (640px), so the list keeps three columns down to 480px of its
+   own width; narrower, the values go under the name. */
+
+/* The applicant's other cases of the submission group, under the page's title: each link
+   opens that person's page. A link is 28px high for a finger. */
+.visa-form-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 16px;
+  margin-top: 4px;
+}
+
+.visa-form-group > span {
+  color: var(--c-muted);
+}
+
+.visa-form-group > a {
+  padding-block: 4px;
+  font-weight: 500;
+}
+
+/* Under the card's heading: one line on how the rows are counted. */
+.visa-form > .card-head + p {
+  margin: -4px 0 8px;
+}
+
+.visa-form-list {
+  container: visa-form / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visa-form-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px 12px;
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.visa-form-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The number and the name stand level with the first value's text, beside its 36px
+   button. */
+.visa-form-num,
+.visa-form-name {
+  padding-block: 8px;
+}
+
+.visa-form-num {
+  color: var(--c-muted);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.visa-form-name {
+  overflow-wrap: break-word;
+}
+
+/* A field the CRM does not keep: a quiet row, no highlight and no button. */
+.visa-form-row.is-off {
+  color: var(--c-muted);
+}
+
+.visa-form-note-off {
+  margin: 0;
+  padding-block: 8px;
+}
+
+.visa-form-values {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* One value and its button: the button stays at the right edge, the value wraps. */
+.visa-form-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+}
+
+.visa-form-value > .btn {
+  flex: none;
+}
+
+.visa-form-text {
+  min-width: 0;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* The part's name over its value («E-mail», «Город») and what goes with a record but is
+   not copied (a booking's dates, a visa's term). */
+.visa-form-part,
+.visa-form-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+/* Empty, and the CRM can keep it: highlighted, «Заполнить» beside it. The band starts
+   8px before the value and ends with its button, which stays in the column of the
+   others. */
+.visa-form-value.is-empty {
+  margin-left: -8px;
+  padding-left: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--c-orange-bg);
+}
+
+.visa-form-value.is-empty > .visa-form-text {
+  color: var(--c-orange);
+}
+
+/* «Шенгенских виз в истории нет», «Броней отелей в кейсе нет»: an answer, not a gap. */
+.visa-form-none {
+  color: var(--c-muted);
+}
+
+/* What of a field the CRM does not keep («Номер визы CRM не хранит.»). */
+.visa-form-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+/* «Скопировано» for 2 seconds after a press; the page's status line says it to a screen
+   reader. */
+.visa-form-value > .btn[data-copied] {
+  border-color: color-mix(in srgb, var(--c-green) 45%, var(--c-btn-border));
+  color: var(--c-green);
+}
+
+/* A touch screen's buttons are 44px: the number, the name and «в CRM не хранится» stay
+   level with a value centred on one. */
+@media (pointer: coarse) {
+  .visa-form-num,
+  .visa-form-name,
+  .visa-form-note-off {
+    padding-block: 12px;
+  }
+
+  /* A value with no button («Шенгенских виз в истории нет») is as tall as one with it. */
+  .visa-form-value {
+    min-height: 44px;
+  }
+}
+
+@container visa-form (width < 480px) {
+  .visa-form-row {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+
+  /* The value goes under the name: the number and the name end their row together, so
+     the gap under a name of one line is the gap under a name of three. */
+  .visa-form-num,
+  .visa-form-name {
+    padding-bottom: 0;
+  }
+
+  .visa-form-values {
+    grid-column: 1 / -1;
+  }
+
+  /* A quiet row stays short: «в CRM не хранится» close under its name. */
+  .visa-form-row.is-off .visa-form-values {
+    grid-column: 2;
+  }
+
+  .visa-form-note-off {
+    padding-block: 0 4px;
+    font-size: 12px;
+  }
+}
+
 /* A phone zooms the whole page into a text field whose letters are under 16px and leaves
    it zoomed when the field is left. On a touch screen every field is 16px. These rules
    repeat the fields' own selectors, so they win over their `font: inherit`: a new rule

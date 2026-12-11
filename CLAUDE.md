@@ -103,6 +103,7 @@ graphify update .                        # граф кода в graphify-out/: �
 | кейс, выданный сотруднику | employee_case (`app/api/case_access.py`, политика `employee_scope`) |
 | файл импорта, ждущий подтверждения / карточки до загрузки | upload (`app/core/import_uploads.py`) / import card (`app/core/import_cards.py`) |
 | удаление паспортных данных после решения | passport_purge (`app/core/passport_purge.py`) |
+| страница кейса «Для анкеты»: поля шенгенской анкеты | application form (`app/core/schengen_form.py`, `app/api/application_form.py`, `pages/clients/ApplicationFormPage.tsx`) |
 | подписка визовика на CRM / тариф / оплата подписки | subscription (`app/core/subscription.py`, `app/api/subscriptions.py`) / tariff / subscription_payment |
 | бот клиента в Telegram / обновление от Telegram / вебхук | client bot (`app/core/client_bot.py`, `app/core/telegram.py`) / update / webhook (`app/api/telegram.py`) |
 

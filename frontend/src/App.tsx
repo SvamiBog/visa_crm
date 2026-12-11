@@ -20,6 +20,10 @@ import { applyTheme } from "./theme";
 // The pages of everyday work (the first group of the menu) and the login pages come with the
 // app; the rest are fetched the first time they open, so the first visit loads less.
 const AnalyticsPage = lazyPage(() => import("./pages/analytics/AnalyticsPage"), "AnalyticsPage");
+const ApplicationFormPage = lazyPage(
+  () => import("./pages/clients/ApplicationFormPage"),
+  "ApplicationFormPage",
+);
 const AuditPage = lazyPage(() => import("./pages/AuditPage"), "AuditPage");
 const ChecklistsPage = lazyPage(
   () => import("./pages/checklists/ChecklistsPage"),
@@ -224,6 +228,16 @@ export default function App() {
             <RequireUser roles={["specialist", "employee"]}>
               <Shell area="cabinet">
                 <ContactPage />
+              </Shell>
+            </RequireUser>
+          }
+        />
+        <Route
+          path="/app/cases/:caseId/form"
+          element={
+            <RequireUser roles={["specialist", "employee"]}>
+              <Shell area="cabinet">
+                <ApplicationFormPage />
               </Shell>
             </RequireUser>
           }
