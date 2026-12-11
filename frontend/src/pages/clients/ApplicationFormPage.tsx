@@ -195,32 +195,40 @@ function FormView({ form }: { form: ApplicationForm }) {
     const what = v.part ? t(`visaForm.part.${v.part}`) : fieldName(row.num);
     const part = v.part && <span className="visa-form-part">{t(`visaForm.part.${v.part}`)}</span>;
     const target = v.fill;
-    if (v.value === null) {
+    // Empty, or not in Latin letters where the form asks for them: highlighted the same,
+    // with «Заполнить» or «Исправить» instead of «Копировать».
+    if (v.value === null || v.not_latin) {
+      const action = v.not_latin ? t("visaForm.fix") : t("visaForm.fill");
+      const label = v.not_latin
+        ? t("visaForm.fixLabel", { what })
+        : t("visaForm.fillLabel", { what });
       return (
         <div key={key} className="visa-form-value is-empty">
           <span className="visa-form-text">
             {part}
-            {t("visaForm.empty")}
+            {v.not_latin ? (
+              <>
+                <span id={key}>{v.value}</span>
+                <span className="visa-form-sub">{t("visaForm.notLatin")}</span>
+              </>
+            ) : (
+              t("visaForm.empty")
+            )}
             {sub(v)}
           </span>
           {target === "case" ? (
-            <Link
-              to={toCase}
-              state={caseState}
-              className="btn btn-sm"
-              aria-label={t("visaForm.fillLabel", { what })}
-            >
-              {t("visaForm.fill")}
+            <Link to={toCase} state={caseState} className="btn btn-sm" aria-label={label}>
+              {action}
             </Link>
           ) : (
             target && (
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label={t("visaForm.fillLabel", { what })}
+                aria-label={label}
                 onClick={() => void fill(target, row.num)}
               >
-                {t("visaForm.fill")}
+                {action}
               </button>
             )
           )}
