@@ -70,7 +70,7 @@ Python 3.12, FastAPI, Pydantic 2, SQLAlchemy 2 (async, asyncpg), Alembic, pytest
 
 **Модули продукта** — список в `app/core/modules.py` (23 ключа по карте модулей PRD). Админ включает модули визовику, визовик выдаёт сотруднику часть своих. Сейчас эндпоинты закрыты модулями `clients`, `cases`, `vault`, `finances`, `tasks`, `country_rules`, `analytics`, `document_templates`, `package_check`, `passport_mrz`, `stay_calculator`; остальные ключи ждут своих этапов.
 
-**Флаги функций** — `app/core/config.py`, по образцу `CLIENT_BOT`: не задан — функция работает на стендах и выключена в production; включает владелец переменной Railway ([process.md](process.md) → «Тестовый сервер и флаги»). Сейчас: `CLIENT_BOT`, `IMPORT_JSON`, `PASSPORT_PURGE_FROM` (дата, с которой включается удаление паспортных данных).
+**Флаги функций** — `app/core/config.py`, по образцу `CLIENT_BOT`: не задан — функция работает на стендах и выключена в production; включает владелец переменной Railway ([process.md](process.md) → «Тестовый сервер и флаги»). Сейчас: `CLIENT_BOT`, `IMPORT_JSON`, `FORM_AUTOFILL` (страница «Для анкеты»), `PASSPORT_PURGE_FROM` (дата, с которой включается удаление паспортных данных).
 
 ## 4. Данные и изоляция визовиков
 

@@ -359,7 +359,7 @@ async def test_past_the_card_limit_no_section_of_the_card_is_given_or_changed(
     client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     tenant_id = await with_employee(client, make_user, owner_engine)
-    sections = ["stay_calculator", "package_check"]
+    sections = ["stay_calculator", "package_check", "form_autofill"]
     async with owner_engine.begin() as conn:
         await conn.execute(
             text("UPDATE tenants SET modules = modules || CAST(:m AS varchar[]) WHERE id = :t"),
@@ -434,6 +434,7 @@ async def test_past_the_card_limit_no_section_of_the_card_is_given_or_changed(
         ("PATCH", f"/api/expenses/{expense_id}", {"amount": "1"}),
         ("DELETE", f"/api/expenses/{expense_id}", None),
         ("GET", f"/api/cases/{case}/package", None),
+        ("GET", f"/api/cases/{case}/application-form", None),
         ("PUT", f"/api/cases/{case}/package/{item_id}", {"state": "present"}),
         ("PATCH", f"/api/consultations/{consultation.json()['id']}", {"notes": "Ольга"}),
         ("PUT", f"{CONTACTS}/{contact}/questionnaire", {"note": "Ольга"}),

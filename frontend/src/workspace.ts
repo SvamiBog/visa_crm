@@ -14,6 +14,8 @@ export function useWorkspace() {
         base_currency: string;
         // «Импорт таблиц» takes a JSON file too (backlog 1.27).
         import_json: boolean;
+        // The case's page «Для анкеты» is on (backlog 2.4.1, flag FORM_AUTOFILL).
+        form_autofill: boolean;
       }>("/workspace"),
   });
 }

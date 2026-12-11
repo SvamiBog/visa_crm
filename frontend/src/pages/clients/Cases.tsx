@@ -299,6 +299,10 @@ function CasePanel({
     return () => cancelAnimationFrame(frame);
   }, [picked]);
   const purpose = lists.purposes.find((p) => p.id === c.purpose_id);
+  // «Для анкеты» (backlog 2.4.1): a plain link, to open beside the consulate's site.
+  const workspace = useWorkspace();
+  const applicationForm =
+    workspace.data?.form_autofill === true && workspace.data.modules.includes("form_autofill");
 
   return (
     <article
@@ -315,6 +319,11 @@ function CasePanel({
           <CaseChip stage={c.stage} outcome={c.outcome} />
         </div>
         <div className="head-actions">
+          {open && applicationForm && (
+            <Link className="btn btn-sm" to={`/app/cases/${c.id}/form`}>
+              {t("cases.applicationForm")}
+            </Link>
+          )}
           {open && (
             <button
               ref={editRef}

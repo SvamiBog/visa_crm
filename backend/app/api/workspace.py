@@ -49,6 +49,8 @@ class WorkspaceOut(BaseModel):
     file_storage: bool
     # «Импорт таблиц» takes a JSON file too (backlog 1.27).
     import_json: bool
+    # The case's page «Для анкеты» is on (backlog 2.4.1); the module is in `modules`.
+    form_autofill: bool
     # The CRM subscription's state, for the specialist only (a notice when overdue).
     subscription: SubscriptionState | None
 
@@ -74,6 +76,7 @@ async def workspace(
         modules=await effective_modules(session, user),
         file_storage=storage.is_configured(),
         import_json=get_settings().import_json_enabled,
+        form_autofill=get_settings().form_autofill_enabled,
         subscription=await subscription_state(session, tenant)
         if user.role == UserRole.SPECIALIST
         else None,

@@ -48,6 +48,7 @@ async def test_admin_creates_specialist_who_must_change_password(
         "modules": ["clients", "cases", "vault", "finances", "tasks", "country_rules", "analytics"],
         "file_storage": True,  # tests keep files in memory
         "import_json": True,  # off in production until the owner turns it on
+        "form_autofill": True,  # the same
         "subscription": {"status": "none", "next_due_on": None, "overdue_days": 0},
     }
 
