@@ -1,14 +1,17 @@
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { Bar } from "../../components/Bar";
 import { Kpi } from "../../components/Kpi";
 import { useDisclosure } from "../../components/Disclosure";
 import { SubscriptionChip } from "../../components/Subscription";
 import {
   useOnboarding,
   usePulse,
+  useSubscriptionMoney,
   type Counted,
   type Journey,
   type Onboarding,
+  type SubscriptionMoney,
   type WorkspacePulse,
 } from "../../overview";
 import { ErrorAlert } from "../clients/ui";
@@ -35,39 +38,60 @@ export function useDay() {
   };
 }
 
+/** The day of a moment in the browser's calendar, YYYY-MM-DD. */
+function localDay(moment: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${moment.getFullYear()}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`;
+}
+
 function useNumber() {
   const { i18n } = useTranslation();
   return (value: number) => new Intl.NumberFormat(i18n.language).format(value);
 }
 
 export function OverviewPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const day = useDay();
   const pulse = usePulse();
-  const today = new Intl.DateTimeFormat(i18n.language, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date());
+  // The same queries as the blocks below: they load once.
+  const onboarding = useOnboarding();
+  const money = useSubscriptionMoney();
+  // The server's today, the one the subscription counts from (a stand's fixed day too);
+  // the browser's until it comes.
+  const today = money.data?.totals.today ?? localDay(new Date());
+  // Nothing came: one message under the title, not one per block.
+  const failed = pulse.isError && onboarding.isError && money.isError;
   return (
     <div className="page">
       <header className="page-header">
         <div>
           <h1>{t("overview.title")}</h1>
-          <div className="muted">{t("overview.subtitle", { date: today })}</div>
+          <div className="muted">
+            {t("overview.subtitle", {
+              date: day(today, { weekday: "long", day: "numeric", month: "long" }),
+            })}
+          </div>
         </div>
       </header>
-      {pulse.isPending && <p className="muted">{t("common.loading")}</p>}
-      {pulse.isError && <ErrorAlert error={pulse.error} />}
-      {pulse.data && (
+      {failed ? (
+        <ErrorAlert error={pulse.error} />
+      ) : (
         <>
-          <PulseFigures totals={pulse.data.totals} />
-          <Workspaces
-            workspaces={pulse.data.workspaces}
-            countingSince={pulse.data.counting_since}
-          />
+          {pulse.isPending && <p className="muted">{t("common.loading")}</p>}
+          {pulse.isError && <ErrorAlert error={pulse.error} />}
+          {pulse.data && (
+            <>
+              <PulseFigures totals={pulse.data.totals} />
+              <Workspaces
+                workspaces={pulse.data.workspaces}
+                countingSince={pulse.data.counting_since}
+              />
+            </>
+          )}
+          <Journeys />
+          <Money />
         </>
       )}
-      <Journeys />
     </div>
   );
 }
@@ -393,5 +417,256 @@ function Finished({ finished, open }: { finished: Onboarding["finished"]; open: 
         ))}
       </ul>
     </div>
+  );
+}
+
+/** An amount in EUR as a figure: whole euros. */
+function useEuros() {
+  const { i18n } = useTranslation();
+  return (value: string) =>
+    new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 0 }).format(Number(value));
+}
+
+/** An amount with its cents: «25,74». */
+function useCents() {
+  const { i18n } = useTranslation();
+  return (value: string | number) =>
+    new Intl.NumberFormat(i18n.language, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(value));
+}
+
+/** The subscription money (backlog 3.9.3): four figures in EUR, «Ждём оплату» and
+ * «Поступления по месяцам». Without any tariff or payment, only the months' empty card. */
+function Money() {
+  const { t } = useTranslation();
+  const money = useSubscriptionMoney();
+  if (money.isPending) return null;
+  if (money.isError) {
+    return (
+      <section className="card">
+        <h2 className="h2">{t("overview.months")}</h2>
+        <ErrorAlert error={money.error} />
+      </section>
+    );
+  }
+  const data = money.data;
+  const months = <Months data={data} />;
+  return (
+    <>
+      {data.has_subscriptions && <MoneyFigures totals={data.totals} />}
+      {data.due.length > 0 ? (
+        <div className="home-grid">
+          <div className="column">
+            <DueList due={data.due} />
+          </div>
+          <div className="column">{months}</div>
+        </div>
+      ) : (
+        months
+      )}
+    </>
+  );
+}
+
+function MoneyFigures({ totals }: { totals: SubscriptionMoney["totals"] }) {
+  const { t, i18n } = useTranslation();
+  const day = useDay();
+  const euros = useEuros();
+  const eur = (value: string) => (
+    <>
+      {euros(value)} <small>EUR</small>
+    </>
+  );
+  // «17, 18 и 24 дек.»: the days are all in this month.
+  const days = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(
+    totals.expected_on.map((d) => String(Number(d.slice(8)))),
+  );
+  const month = new Intl.DateTimeFormat(i18n.language, { month: "short", timeZone: "UTC" }).format(
+    new Date(`${totals.month}T00:00:00Z`),
+  );
+  const count = totals.expected_on.length;
+  return (
+    <div className="kpis">
+      <Kpi
+        to="/admin/subscriptions"
+        label={t("overview.kpi.received")}
+        value={eur(totals.received)}
+        note={t("overview.kpi.receivedNote", {
+          count: totals.received_payments,
+          date: day(totals.today, { day: "numeric", month: "long" }),
+        })}
+      />
+      <Kpi
+        label={t("overview.kpi.expected")}
+        value={eur(totals.expected)}
+        note={count > 0 ? t("overview.kpi.expectedNote", { count, days: `${days} ${month}` }) : undefined}
+      />
+      <Kpi
+        to="/admin/subscriptions"
+        label={t("overview.kpi.overdue")}
+        value={eur(totals.overdue)}
+        note={
+          totals.overdue_since
+            ? t("overview.kpi.overdueNote", {
+                count: totals.overdue_specialists,
+                date: day(totals.overdue_since, SHORT),
+              })
+            : undefined
+        }
+      />
+      <Kpi
+        label={t("overview.kpi.converted")}
+        value={
+          // «0 из 0» says nothing: no trial has ended yet.
+          totals.trial_ended > 0 ? (
+            <>
+              {totals.converted}{" "}
+              <small>{t("overview.kpi.ofTotal", { total: totals.trial_ended })}</small>
+            </>
+          ) : (
+            totals.converted
+          )
+        }
+        note={
+          totals.in_trial > 0
+            ? t("overview.kpi.convertedNote", { count: totals.in_trial })
+            : undefined
+        }
+      />
+    </div>
+  );
+}
+
+function DueList({ due }: { due: SubscriptionMoney["due"] }) {
+  const { t } = useTranslation();
+  const day = useDay();
+  const cents = useCents();
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2 className="h2">{t("overview.due")}</h2>
+        <Link className="small" to="/admin/subscriptions">
+          {t("subscription.allSubscriptions")}
+        </Link>
+      </div>
+      <p className="muted small">{t("overview.dueHint")}</p>
+      <ul className="attention-list">
+        {due.map((d) => {
+          const values = {
+            tariff: d.tariff ?? "",
+            date: day(d.due_on, SHORT),
+            amount: `${cents(d.amount)} ${d.currency}`,
+          };
+          return (
+            <li key={d.tenant_id} className="attention-item">
+              <div className="attention-main">
+                <div>{d.name}</div>
+                <div className="muted small">
+                  {t(d.kind === "trial_ending" ? "overview.trialEndLine" : "overview.dueLine", values)}
+                </div>
+              </div>
+              <div className="attention-side">
+                <SubscriptionChip
+                  state={{
+                    status: d.kind === "overdue" ? "overdue" : "due_soon",
+                    next_due_on: d.due_on,
+                    overdue_days: d.overdue_days,
+                  }}
+                />
+                <Link className="btn btn-sm" to={`/admin/subscriptions?specialist=${d.tenant_id}`}>
+                  {t("subscription.open")}
+                </Link>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** The last 12 months from the first one anything came in, this month marked «по 10-е». */
+function Months({ data }: { data: SubscriptionMoney }) {
+  const { t, i18n } = useTranslation();
+  const cents = useCents();
+  const first = data.months.findIndex((m) => Number(m.received) > 0);
+  const shown = first < 0 ? [] : data.months.slice(first);
+  const top = Math.max(0, ...shown.map((m) => Number(m.received)));
+  // Summed in cents, so no float error shows in the total.
+  const total = shown.reduce((sum, m) => sum + Math.round(Number(m.received) * 100), 0) / 100;
+  const thisYear = data.totals.month.slice(0, 4);
+  const label = (month: string) =>
+    new Intl.DateTimeFormat(i18n.language, {
+      month: "short",
+      year: month.startsWith(thisYear) ? undefined : "numeric",
+      timeZone: "UTC",
+    }).format(new Date(`${month}T00:00:00Z`));
+  return (
+    <section className="card">
+      <h2 className="h2">{t("overview.months")}</h2>
+      {shown.length === 0 ? (
+        <p className="muted">{t("overview.noPayments")}</p>
+      ) : (
+        <>
+          <p className="muted small">
+            {t("overview.monthsHint")}
+            {data.totals.missing_rates > 0 && (
+              <> {t("overview.missingRates", { count: data.totals.missing_rates })}</>
+            )}
+          </p>
+          <div className="table-wrap">
+            <table className="tbl analytics-table money-months">
+              <thead>
+                <tr>
+                  <th>{t("analytics.col.month")}</th>
+                  <th className="bar-col">{t("overview.col.received")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((m) => (
+                  <tr key={m.month}>
+                    <td>
+                      {label(m.month)}
+                      {m.month === data.totals.month && (
+                        <>
+                          {" "}
+                          <span className="muted small">
+                            {t("overview.monthSoFar", { day: Number(data.totals.today.slice(8)) })}
+                          </span>
+                        </>
+                      )}
+                    </td>
+                    <td className="bar-col">
+                      <span className="cell-bar">
+                        <Bar
+                          value={Number(m.received)}
+                          max={top}
+                          label={`${label(m.month)}: ${cents(m.received)}`}
+                        />
+                        <span className="cell-num">{cents(m.received)}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="money-total">
+                  <td>{t("overview.total")}</td>
+                  {/* An empty bar keeps the total under the months' figures. */}
+                  <td className="bar-col">
+                    <span className="cell-bar">
+                      <span className="bar" aria-hidden="true" />
+                      <span className="cell-num">{cents(total)}</span>
+                    </span>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </>
+      )}
+    </section>
   );
 }

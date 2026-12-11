@@ -4716,6 +4716,12 @@ a.kpi:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* A sum in EUR is wider than a count: room for «99 999,99», so the sums and the total under
+   them end on one line. In em, not ch: the bold total's «0» is wider in some themes' fonts. */
+.money-months .cell-num {
+  min-width: 6.5em;
+}
+
 .bar {
   display: inline-flex;
   gap: 2px;

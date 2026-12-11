@@ -287,3 +287,156 @@ for (const lang of ["ru", "en"] as const) {
     await expect(card.getByText("Визы Ирины")).toBeVisible();
   });
 }
+
+// --- 3.9.3 The subscription money -------------------------------------------------------
+
+for (const lang of ["ru", "en"] as const) {
+  const t = (key: string) => {
+    const value = LOCALES[lang][key] ?? LOCALES[lang][`${key}_other`];
+    if (value === undefined) throw new Error(`No ${key} in ${lang}.json`);
+    return value;
+  };
+
+  for (const size of WIDTHS) {
+    test(`the subscription money shows its figures and months in ${lang} at ${size.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await logIn(page, lang);
+      await page.goto("/admin");
+      // The demo workspace paid two months of its tariff, the last one a month ago.
+      for (const key of [
+        "overview.kpi.received",
+        "overview.kpi.expected",
+        "overview.kpi.overdue",
+        "overview.kpi.converted",
+      ]) {
+        await expect(page.locator(".kpis").getByText(t(key), { exact: true })).toBeVisible();
+      }
+      const months = page.locator("section.card").filter({
+        has: page.getByRole("heading", { name: t("overview.months"), exact: true }),
+      });
+      const rows = months.locator("tbody tr");
+      expect(await rows.count()).toBeGreaterThanOrEqual(2);
+      // This month is the last row, marked as counted so far.
+      const soFar = t("overview.monthSoFar").replace(/\{\{day\}\}.*$/, "");
+      await expect(rows.last()).toContainText(soFar);
+      await expect(months.locator("tfoot")).toContainText(t("overview.total"));
+      await expect(rows.first().locator(".cell-num")).toHaveText(/^\d+[,.]\d{2}$/);
+      // Every month's sum and the total end on one line, whatever their length («0,00» of a
+      // month without payments too).
+      const rightEdges = await months
+        .locator("tbody .cell-num, tfoot .cell-num")
+        .evaluateAll((cells) => cells.map((c) => c.getBoundingClientRect().right));
+      expect(rightEdges.length).toBeGreaterThanOrEqual(3);
+      expect(
+        Math.max(...rightEdges) - Math.min(...rightEdges),
+        "the sums and the total stand in one column",
+      ).toBeLessThanOrEqual(1);
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow, "the page does not scroll sideways").toBeLessThanOrEqual(0);
+    });
+  }
+
+  test(`«Ждём оплату» lists an overdue specialist and opens their subscription in ${lang}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await logIn(page, lang);
+    // A made-up answer: one overdue workspace.
+    await page.route("**/api/admin/overview/money", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.due = [
+        {
+          tenant_id: "00000000-0000-4000-8000-000000000004",
+          name: "Визы на Советской",
+          tariff: "Старт",
+          kind: "overdue",
+          due_on: "2026-11-28",
+          overdue_days: 12,
+          amount: "50.00",
+          currency: "EUR",
+        },
+      ];
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/admin");
+    const due = page.locator("section.card").filter({
+      has: page.getByRole("heading", { name: t("overview.due"), exact: true }),
+    });
+    const item = due.locator(".attention-item").filter({ hasText: "Визы на Советской" });
+    await expect(item).toContainText("50");
+    await expect(item.locator(".chip.st-red")).toBeVisible();
+    await item.getByRole("link", { name: t("subscription.open"), exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/subscriptions\?specialist=00000000-0000-4000-8000-000000000004$/);
+  });
+}
+
+// The total is bold, and a bold figure is wider in some themes' fonts: the sums still end on
+// one line in every theme.
+for (const theme of ["blue", "dark", "warm", "minimal"] as const) {
+  test(`the months' sums and total end on one line in the ${theme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await logIn(page, "ru");
+    // A made-up first year: sums of different length, months without payments.
+    const sums = ["0.00", "30.00", "60.00", "90.00", "150.00", "0.00", "300.00", "450.00", "45.50"];
+    await page.route("**/api/admin/overview/money", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.months = body.months.map((m: Record<string, unknown>, i: number) => ({
+        ...m,
+        received: sums[i % sums.length],
+      }));
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto("/admin");
+    const cells = page.locator("table.money-months").locator("tbody .cell-num, tfoot .cell-num");
+    await expect(cells.last()).toBeVisible();
+    // The account keeps its own theme: switch this page only, the stand's admin stays in blue.
+    await page.evaluate(async (value) => {
+      document.documentElement.dataset.uiTheme = value;
+      await document.fonts.ready;
+    }, theme);
+    const rightEdges = await cells.evaluateAll((all) =>
+      all.map((c) => c.getBoundingClientRect().right),
+    );
+    expect(
+      Math.max(...rightEdges) - Math.min(...rightEdges),
+      "the sums and the total stand in one column",
+    ).toBeLessThanOrEqual(1);
+  });
+}
+
+test("with the overview on, «Визовики» no longer show the payments block", async ({ page }) => {
+  await logIn(page, "ru");
+  // Even with a payment overdue, the block is on «Обзор» now.
+  await page.route("**/api/admin/subscriptions/due", (route) =>
+    route.fulfill({
+      json: [
+        {
+          tenant_id: "00000000-0000-4000-8000-000000000004",
+          name: "Визы на Советской",
+          email: "sovetskaya@example.com",
+          is_active: true,
+          tariff: "Старт",
+          last_paid_on: null,
+          status: "overdue",
+          next_due_on: "2026-11-01",
+          overdue_days: 14,
+        },
+      ],
+    }),
+  );
+  await page.goto("/admin/specialists");
+  await expect(page.locator("table").first()).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: LOCALES.ru["admin.specialistsTitle"], level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: LOCALES.ru["subscription.dueTitle"], exact: true }),
+  ).toHaveCount(0);
+});

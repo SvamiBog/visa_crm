@@ -1,6 +1,6 @@
 """The admin's overview (backlog 3.9, EP-24a; docs/decisions/platform-analytics-and-admin.md):
 which workspaces work (3.9.1), where a new specialist is stuck (3.9.2) and what the
-subscription brought.
+subscription brought (3.9.3).
 
 Admin only, in the system scope, behind the PLATFORM_ANALYTICS flag (off: «not found»). No
 client's data leaves here: no name, phone, email or id of a client, case or employee, and
@@ -17,17 +17,19 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Annotated
+from decimal import Decimal
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import Date, cast, func, select, tuple_
+from sqlalchemy import Date, cast, exists, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import CurrentUser, SystemSession, require_admin
 from app.core.clock import DEFAULT_TIMEZONE, calendar_day_in, today_in
 from app.core.config import get_settings
+from app.core.finance import money
 from app.core.onboarding import (
     CLIENTS,
     SECOND_WEEK,
@@ -35,6 +37,16 @@ from app.core.onboarding import (
     follow,
     is_new,
     second_week,
+)
+from app.core.platform_money import (
+    EUR,
+    TRIAL_ENDING_DAYS,
+    DueKind,
+    History,
+    due_kind,
+    in_eur,
+    last_months,
+    months_owed,
 )
 from app.core.platform_pulse import (
     MONTH,
@@ -55,6 +67,7 @@ from app.models import (
     ContactDocument,
     CountryRule,
     DocumentTemplate,
+    ExchangeRate,
     ImportRun,
     SubscriptionPayment,
     Tariff,
@@ -64,9 +77,6 @@ from app.models import (
     VisaCase,
     WorkspaceActivityDay,
 )
-
-# «У N кончается за 14 дней».
-TRIAL_ENDING_DAYS = 14
 
 
 def _switched_on() -> None:
@@ -514,3 +524,172 @@ async def onboarding(session: SystemSession) -> OnboardingOut:
             )
     finished.sort(key=lambda f: f.finished_on, reverse=True)
     return OnboardingOut(new=new, finished=finished)
+
+
+# --- 3.9.3 The subscription money --------------------------------------------------------
+
+
+class MoneyTotals(BaseModel):
+    # This month, by the admin's calendar (Europe/Minsk), up to today.
+    month: date
+    today: date
+    received: Decimal
+    received_payments: int
+    # Payments due from today to the month's end, not overdue; their days.
+    expected: Decimal
+    expected_on: list[date]
+    # Months owed × the tariff's price, at the latest rate.
+    overdue: Decimal
+    overdue_specialists: int
+    overdue_since: date | None
+    # Of the workspaces whose trial has ended, those that paid; and those still in one.
+    converted: int
+    trial_ended: int
+    in_trial: int
+    # Sums left out: their currency has no rate on the site at all.
+    missing_rates: int
+
+
+class DueOut(BaseModel):
+    tenant_id: uuid.UUID
+    name: str
+    tariff: str | None
+    kind: DueKind
+    due_on: date
+    overdue_days: int
+    # What is owed (months × price) or due next, in the tariff's currency.
+    amount: Decimal
+    currency: str
+
+
+class MonthOut(BaseModel):
+    month: date
+    received: Decimal
+
+
+class MoneyOut(BaseModel):
+    currency: Literal["EUR"] = EUR
+    # Some workspace has a tariff, or a payment was ever marked: else there is nothing to
+    # count yet.
+    has_subscriptions: bool
+    totals: MoneyTotals
+    # Overdue first, the oldest first; then the rest by their day. No blocked workspace.
+    due: list[DueOut]
+    # The last 12 months, the earliest first.
+    months: list[MonthOut]
+
+
+async def _rates(session: AsyncSession) -> dict[str, History]:
+    """Every rate the site has, by currency, the earliest day first."""
+    rates: dict[str, list[tuple[date, Decimal]]] = defaultdict(list)
+    rows = await session.execute(
+        select(ExchangeRate.currency, ExchangeRate.on_date, ExchangeRate.rate).order_by(
+            ExchangeRate.currency, ExchangeRate.on_date
+        )
+    )
+    for currency, on, rate in rows:
+        rates[currency].append((on, rate))
+    return rates
+
+
+@router.get("/money")
+async def subscription_money(session: SystemSession) -> MoneyOut:
+    today = today_in(DEFAULT_TIMEZONE)
+    months = last_months(today)
+    rates = await _rates(session)
+    prices = {tariff.id: tariff for tariff in await session.scalars(select(Tariff))}
+
+    # What came in: each payment at its day's rate, rounded once, summed by month.
+    by_month: dict[date, Decimal] = dict.fromkeys(months, Decimal(0))
+    received, received_payments, missing = Decimal(0), 0, 0
+    # A payment marked ahead of its day is not in yet.
+    payments = await session.execute(
+        select(
+            SubscriptionPayment.paid_on, SubscriptionPayment.amount, SubscriptionPayment.currency
+        ).where(SubscriptionPayment.paid_on.between(months[0], today))
+    )
+    for paid_on, amount, currency in payments:
+        eur = in_eur(amount, currency, paid_on, rates)
+        if eur is None:
+            missing += 1
+            continue
+        month = paid_on.replace(day=1)
+        by_month[month] += eur
+        if month == months[-1]:
+            received += eur
+            received_payments += 1
+    any_payment = await session.scalar(select(exists().select_from(SubscriptionPayment)))
+
+    month_end = (months[-1] + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    expected, expected_on = Decimal(0), []
+    overdue, overdue_count, overdue_since = Decimal(0), 0, None
+    converted = trial_ended = in_trial = 0
+    due: list[DueOut] = []
+    workspaces = await _workspaces(session)
+    for w in workspaces:
+        tenant, summary = w.tenant, w.summary
+        tariff = prices.get(tenant.tariff_id) if tenant.tariff_id else None
+        # Blocked: in none of the figures of who pays or owes.
+        if tariff is None or not tenant.is_active or summary.next_due_on is None:
+            continue
+        if tenant.trial_until is not None:
+            if w.today < tenant.trial_until:
+                in_trial += 1
+            else:
+                trial_ended += 1
+                converted += w.months_paid > 0
+        kind = due_kind(summary, tenant.trial_until, w.today)
+        owed = 1
+        if kind == "overdue":
+            first_due = tenant.trial_until or tenant.subscription_starts_on
+            assert first_due is not None  # a subscription with a tariff has its start
+            owed = months_owed(first_due, w.months_paid, w.today)
+            debt = in_eur(tariff.price * owed, tariff.currency, None, rates)
+            if debt is None:
+                missing += 1
+            else:
+                overdue += debt
+            overdue_count += 1
+            if overdue_since is None or summary.next_due_on < overdue_since:
+                overdue_since = summary.next_due_on
+        elif today <= summary.next_due_on <= month_end:
+            next_payment = in_eur(tariff.price, tariff.currency, None, rates)
+            if next_payment is None:
+                missing += 1
+            else:
+                expected += next_payment
+            expected_on.append(summary.next_due_on)
+        if kind is not None:
+            due.append(
+                DueOut(
+                    tenant_id=tenant.id,
+                    name=tenant.name,
+                    tariff=w.tariff,
+                    kind=kind,
+                    due_on=summary.next_due_on,
+                    overdue_days=summary.overdue_days,
+                    amount=money(tariff.price * owed),
+                    currency=tariff.currency,
+                )
+            )
+    due.sort(key=lambda d: (d.kind != "overdue", d.due_on, d.name))
+    return MoneyOut(
+        has_subscriptions=bool(any_payment) or any(w.tenant.tariff_id for w in workspaces),
+        totals=MoneyTotals(
+            month=months[-1],
+            today=today,
+            received=money(received),
+            received_payments=received_payments,
+            expected=money(expected),
+            expected_on=sorted(expected_on),
+            overdue=money(overdue),
+            overdue_specialists=overdue_count,
+            overdue_since=overdue_since,
+            converted=converted,
+            trial_ended=trial_ended,
+            in_trial=in_trial,
+            missing_rates=missing,
+        ),
+        due=due,
+        months=[MonthOut(month=m, received=money(by_month[m])) for m in months],
+    )

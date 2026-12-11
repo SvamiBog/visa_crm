@@ -12,6 +12,7 @@ import {
   useRules,
   type VisaCenter,
 } from "../../reference";
+import { Bar } from "../../components/Bar";
 import { SortHeader } from "../../components/SortHeader";
 import { useSortedTable, type Sort, type SortColumns, type SortedTable } from "../../sorting";
 import { useMoney } from "../clients/Finance";
@@ -189,16 +190,6 @@ const QUEUE_COLUMNS: SortColumns<QueueRow, QueueSort> = {
   removed: { kind: "number", value: (q) => q.removed, first: "desc" },
 };
 const BY_AVERAGE: Sort<QueueSort> = { key: "average", dir: "desc" };
-
-/** A thin bar in a table cell: its length shows the size, the number stays in the cell. */
-function Bar({ value, max, tone = "a", label }: { value: number; max: number; tone?: string; label: string }) {
-  const width = max > 0 && value > 0 ? Math.max((value / max) * 100, 2) : 0;
-  return (
-    <span className="bar" title={label} aria-hidden="true">
-      <span className={`bar-fill tone-${tone}`} style={{ width: `${width}%` }} />
-    </span>
-  );
-}
 
 function Section({
   title,

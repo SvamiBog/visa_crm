@@ -102,3 +102,43 @@ export function useOnboarding() {
     queryFn: () => apiGet<Onboarding>("/admin/overview/onboarding"),
   });
 }
+
+/** The subscription money in EUR (backlog 3.9.3); amounts are decimal strings. */
+export type SubscriptionMoney = {
+  currency: "EUR";
+  has_subscriptions: boolean;
+  totals: {
+    month: string;
+    today: string;
+    received: string;
+    received_payments: number;
+    expected: string;
+    expected_on: string[];
+    overdue: string;
+    overdue_specialists: number;
+    overdue_since: string | null;
+    converted: number;
+    trial_ended: number;
+    in_trial: number;
+    missing_rates: number;
+  };
+  due: {
+    tenant_id: string;
+    name: string;
+    tariff: string | null;
+    kind: "overdue" | "due_soon" | "trial_ending";
+    due_on: string;
+    overdue_days: number;
+    /** In the tariff's currency. */
+    amount: string;
+    currency: string;
+  }[];
+  months: { month: string; received: string }[];
+};
+
+export function useSubscriptionMoney() {
+  return useQuery({
+    queryKey: [...OVERVIEW_KEY, "money"],
+    queryFn: () => apiGet<SubscriptionMoney>("/admin/overview/money"),
+  });
+}

@@ -10,6 +10,7 @@ import { IssuedPasswordCard, type IssuedPassword } from "../../components/Issued
 import { ModulePicker, useModules } from "../../components/ModulePicker";
 import { SubscriptionChip } from "../../components/Subscription";
 import { formatDate } from "../../contacts";
+import { useAdminFeatures } from "../../overview";
 import { useDueSubscriptions } from "../../subscriptions";
 import { ErrorAlert } from "../clients/ui";
 
@@ -44,6 +45,7 @@ const KEY = ["admin", "specialists"] as const;
 
 export function SpecialistsPage() {
   const { t } = useTranslation();
+  const features = useAdminFeatures();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
   const specialists = useQuery({
@@ -108,7 +110,8 @@ export function SpecialistsPage() {
 
       {issued && <IssuedPasswordCard issued={issued} onClose={() => setIssued(null)} />}
 
-      <DuePayments />
+      {/* With the overview on, «Ждём оплату» is there (backlog 3.9.3). */}
+      {features.data && !features.data.platform_analytics && <DuePayments />}
 
       {formOpen && (
         <NewSpecialistForm
