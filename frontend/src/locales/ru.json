@@ -666,7 +666,7 @@
   "contacts.sexValue.X": "не указан",
   "contacts.personalNumber": "Личный номер",
   "contacts.passportIssuedBy": "Кем выдан",
-  "contacts.birthPlace": "Место рождения",
+  "contacts.birthPlace": "Место рождения латиницей",
   "contacts.passportFormHint": "Данные со страницы паспорта нужны для анкет. Заполнить можно позже.",
   "contacts.passportEmpty": "Паспортных данных пока нет. Внести их можно через «Изменить».",
   "contacts.showAllFields": "Показать все поля",

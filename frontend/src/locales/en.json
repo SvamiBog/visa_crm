@@ -662,7 +662,7 @@
   "contacts.sexValue.X": "unspecified",
   "contacts.personalNumber": "Personal number",
   "contacts.passportIssuedBy": "Issued by",
-  "contacts.birthPlace": "Place of birth",
+  "contacts.birthPlace": "Place of birth in Latin",
   "contacts.passportFormHint": "Details from the passport's data page are needed for visa forms. You can fill them in later.",
   "contacts.passportEmpty": "No passport data yet. Add it with «Edit».",
   "contacts.showAllFields": "Show all fields",
