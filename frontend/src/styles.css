@@ -3083,6 +3083,11 @@ html:has(.form-footer) {
   scroll-margin-top: 16px;
 }
 
+/* Asked for from the page «Для анкеты» («Добавить бронь»): the same. */
+.bookings h4 {
+  scroll-margin-top: 16px;
+}
+
 .case-head {
   display: flex;
   flex-wrap: wrap;

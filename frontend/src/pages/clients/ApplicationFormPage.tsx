@@ -12,6 +12,7 @@ import {
   type FormValue,
 } from "../../applicationForm";
 import { contactKey, type ContactCard } from "../../contacts";
+import { usePageTitle } from "../../components/pageTitle";
 import { useCountries, useLocalName, type Country } from "../../reference";
 import { cardPath, showCase } from "./cardTabs";
 import { ContactForm, type FocusField } from "./ContactForm";
@@ -56,6 +57,12 @@ function FormView({ form }: { form: ApplicationForm }) {
   );
   const toCase = cardPath(form.contact_id, "cases");
   const caseState = showCase(form.case_id);
+  // «Добавить бронь» goes to the case's bookings, «Заполнить» of the purpose into its window.
+  const toBookings = showCase(form.case_id, "bookings");
+  const toCaseWindow = showCase(form.case_id, "edit");
+  // The family's pages are kept open side by side: each tab says whose case it is by its
+  // number, never by the client's name.
+  usePageTitle(`${t("cases.applicationForm")} · ${t("cases.number", { number: form.number })}`);
   // «Заполнить» of the card's field: «Данные клиента» opens at it over this page, with the
   // card as it is now.
   const [filling, setFilling] = useState<{
@@ -217,7 +224,7 @@ function FormView({ form }: { form: ApplicationForm }) {
             {sub(v)}
           </span>
           {target === "case" ? (
-            <Link to={toCase} state={caseState} className="btn btn-sm" aria-label={label}>
+            <Link to={toCase} state={toCaseWindow} className="btn btn-sm" aria-label={label}>
               {action}
             </Link>
           ) : (
@@ -269,7 +276,7 @@ function FormView({ form }: { form: ApplicationForm }) {
     ) : (
       <div className="visa-form-value">
         <span className="visa-form-text visa-form-none">{t("visaForm.noHotels")}</span>
-        <Link to={toCase} state={caseState} className="btn btn-sm">
+        <Link to={toCase} state={toBookings} className="btn btn-sm">
           {t("visaForm.addBooking")}
         </Link>
       </div>

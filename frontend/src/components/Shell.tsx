@@ -9,11 +9,13 @@ import { flushPending } from "../undo";
 import { Icon, type IconName } from "./Icon";
 import { PageArea } from "./LazyPage";
 import { Logo } from "./Logo";
+import { PageTitleContext } from "./pageTitle";
 import { UndoToast } from "./UndoToast";
 
 type Area = "admin" | "cabinet";
 
-type Page = { key: string; to: string; roles?: Role[]; module?: string };
+/** `also`: other pages the section covers, so the menu shows it and the tab names it. */
+type Page = { key: string; to: string; also?: string[]; roles?: Role[]; module?: string };
 
 /** A page of the menu; `short` names it on the phone's bottom bar. */
 type MenuItem = Page & { icon: IconName; short?: string };
@@ -37,7 +39,14 @@ const MENU: Record<Area, MenuGroup[]> = {
     {
       items: [
         { key: "nav.home", to: "/app", icon: "home" },
-        { key: "nav.clients", to: "/app/clients", icon: "clients", module: "clients" },
+        {
+          key: "nav.clients",
+          to: "/app/clients",
+          // A case's page «Для анкеты» is opened from the client's card.
+          also: ["/app/cases"],
+          icon: "clients",
+          module: "clients",
+        },
         {
           key: "nav.queues",
           to: "/app/queues",
@@ -143,6 +152,33 @@ function useKeyboardOpen(): boolean {
 
 const isAt = (to: string, pathname: string) =>
   matchPath({ path: to, end: exact(to) }, pathname) !== null;
+const isCurrent = (page: Page, pathname: string) =>
+  [page.to, ...(page.also ?? [])].some((to) => isAt(to, pathname));
+
+/** A menu item, marked as the current page on its own pages and those it covers (`also`),
+ * which a NavLink would not know. */
+function MenuLink({
+  page,
+  pathname,
+  className,
+  children,
+}: {
+  page: Page;
+  pathname: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const current = isCurrent(page, pathname);
+  return (
+    <Link
+      to={page.to}
+      className={current ? `${className} active` : className}
+      aria-current={current ? "page" : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
 
 export function Shell({ area, children }: { area: Area; children: ReactNode }) {
   const { t } = useTranslation();
@@ -190,7 +226,7 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
   // The browser's tab names the section (WCAG 2.4.2), never a client: titles stay in the
   // browser's history. The longest match wins, so a client's card is «Клиенты».
   const section = [...MENU[area].flatMap((group) => group.items), ...SETTINGS[area], ACCOUNT]
-    .filter((page) => isAt(page.to, pathname))
+    .filter((page) => isCurrent(page, pathname))
     .sort((a, b) => b.to.length - a.to.length)[0];
   const logout = useMutation({
     // A deletion still offering «Отменить» is sent while the session is alive.
@@ -210,14 +246,22 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
     setAccountOpen(false);
   }, [pathname]);
   const sectionKey = section?.key;
+  // A page's own name (usePageTitle), else its section's.
+  const [pageTitle, setPageTitle] = useState<string | null>(null);
   useEffect(() => {
     const app = t("app.title");
-    document.title = sectionKey ? `${t(sectionKey)} · ${app}` : app;
+    const name = pageTitle ?? (sectionKey ? t(sectionKey) : null);
+    document.title = name ? `${name} · ${app}` : app;
     // Login and the other pages outside the shell carry the app's name alone.
     return () => {
       document.title = app;
     };
-  }, [sectionKey, t]);
+  }, [pageTitle, sectionKey, t]);
+  const content = (
+    <PageTitleContext.Provider value={setPageTitle}>
+      <PageArea>{children}</PageArea>
+    </PageTitleContext.Provider>
+  );
   useEffect(() => {
     if (!menuOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -283,15 +327,15 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
                 </div>
               )}
               {group.items.map((item) => (
-                <NavLink
+                <MenuLink
                   key={item.key}
-                  to={item.to}
-                  end={exact(item.to)}
+                  page={item}
+                  pathname={pathname}
                   className={tabs.includes(item) ? "nav-a on-tabs" : "nav-a"}
                 >
                   <Icon name={item.icon} />
                   {t(item.key)}
-                </NavLink>
+                </MenuLink>
               ))}
             </div>
           );
@@ -376,12 +420,10 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
                 </div>
               </nav>
             )}
-            <div className="settings-body">
-              <PageArea>{children}</PageArea>
-            </div>
+            <div className="settings-body">{content}</div>
           </div>
         ) : (
-          <PageArea>{children}</PageArea>
+          content
         )}
       </main>
       <UndoToast />
@@ -390,17 +432,17 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
       )}
       <nav className="tabbar" aria-label={t("nav.tabs")} onClick={closeOnLink}>
         {tabs.map((item) => (
-          <NavLink key={item.key} to={item.to} end={exact(item.to)} className="bar-a">
+          <MenuLink key={item.key} page={item} pathname={pathname} className="bar-a">
             <Icon name={item.icon} />
             <span>{t(item.short ?? item.key)}</span>
-          </NavLink>
+          </MenuLink>
         ))}
         {ready && (
           <button
             ref={moreRef}
             type="button"
             // A page of the sheet is shown: «Ещё» marks where it is.
-            className={tabs.some((item) => isAt(item.to, pathname)) ? "bar-a" : "bar-a active"}
+            className={tabs.some((item) => isCurrent(item, pathname)) ? "bar-a" : "bar-a active"}
             aria-expanded={menuOpen}
             aria-controls={menuId}
             onClick={() => setMenuOpen((open) => !open)}

@@ -21,13 +21,23 @@ export function tabOf(search: URLSearchParams): CardTab | null {
   return CARD_TABS.find((tab) => tab === value) ?? null;
 }
 
+/** Where in the shown case the card goes: its bookings block, or its window («Изменить»). */
+export type CasePart = "bookings" | "edit";
+
 /** History state of a card opened to show one case: the card opens «Кейсы» with that case
- * unfolded, in view and with the focus on its heading — once, like `enterResult`. */
-export function showCase(caseId: string): { showCase: string } {
-  return { showCase: caseId };
+ * unfolded, in view and with the focus on its heading — once, like `enterResult`. With
+ * `at`, on its bookings or in its window instead («Для анкеты»: «Добавить бронь»,
+ * «Заполнить» of the purpose, debt Д-46). */
+export function showCase(caseId: string, at?: CasePart): { showCase: string; at?: CasePart } {
+  return at ? { showCase: caseId, at } : { showCase: caseId };
 }
 
 export function caseToShow(state: unknown): string | null {
   if (typeof state !== "object" || state === null || !("showCase" in state)) return null;
   return typeof state.showCase === "string" ? state.showCase : null;
+}
+
+export function casePartToShow(state: unknown): CasePart | null {
+  if (typeof state !== "object" || state === null || !("at" in state)) return null;
+  return state.at === "bookings" || state.at === "edit" ? state.at : null;
 }
