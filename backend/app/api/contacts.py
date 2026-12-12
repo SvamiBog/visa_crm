@@ -20,14 +20,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.cases import (
-    CaseContents,
-    CaseOut,
-    case_contents,
-    cases_of,
-    delete_cases,
-    refuse_while_importing,
-)
+from app.api.case_common import CaseContents, CaseOut, case_contents, cases_of
 from app.api.client_status import (
     TABS,
     Sort,
@@ -51,11 +44,13 @@ from app.api.deps import CurrentUser, TenantSession, effective_modules, require_
 from app.api.documents import DocumentOut, documents_of
 from app.core import paperwork, passport_purge, storage
 from app.core.audit import record
+from app.core.case_deletion import delete_cases, refuse_while_importing
 from app.core.data_values import TELEGRAM_NICK, telegram_nick
 from app.core.days import Day
 from app.core.db import BIGINT_MAX
 from app.core.documents import object_key
 from app.core.employee_limits import LimitKind, open_card, watch
+from app.core.import_jobs import ImportRunning
 from app.core.names import (
     LATIN_PARTS,
     NAME_PARTS,
@@ -919,7 +914,10 @@ async def delete_contact(contact_id: uuid.UUID, user: Member, session: TenantSes
     commit."""
     assert user.tenant_id is not None
     contact = await _deletable(session, user, contact_id)
-    refuse_while_importing(user.tenant_id)
+    try:
+        refuse_while_importing(user.tenant_id)
+    except ImportRunning as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
     # Locked to the commit: a row being saved for the card right now (a case, a file, an
     # account, a trip, a template) is waited for and goes with the card, a file with its
     # object; one saved later finds the card gone.

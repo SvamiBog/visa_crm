@@ -16,7 +16,7 @@ from app.models.audit import AuditAction, AuditEvent
 
 if TYPE_CHECKING:
     from app.api.deps import CurrentUser
-    from app.models import User
+    from app.models import User, VisaCase
 
 # Set per request by the middleware in app/main.py from client_address() below.
 client_ip: ContextVar[str | None] = ContextVar("client_ip", default=None)
@@ -86,4 +86,22 @@ def record(
             details=details or {},
             ip=client_ip.get(),
         )
+    )
+
+
+def record_case(
+    session: AsyncSession,
+    action: AuditAction,
+    user: "CurrentUser",
+    case: "VisaCase",
+    details: dict[str, Any] | None = None,
+) -> None:
+    """An event about a case: the case is its target, the client's id goes in details."""
+    record(
+        session,
+        action,
+        actor=user,
+        target_type="case",
+        target_id=case.id,
+        details={"contact": str(case.contact_id), **(details or {})},
     )
