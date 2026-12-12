@@ -1,7 +1,7 @@
 """Erasing a workspace's data (the specialist moves to another system): only the owner,
 only with two-factor login on, confirmed with the password and a code from the app.
-Every row of the workspace and its files go; the account, its settings, the subscription
-and the audit log stay."""
+Every row of the workspace and its files go; the account, its settings, the subscription,
+the audit log and the daily counters of the work (backlog 3.9.1) stay."""
 
 import uuid
 

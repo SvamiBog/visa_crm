@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { apiGet } from "../../api";
 import { useMe } from "../../auth";
+import { Kpi } from "../../components/Kpi";
 import {
   byId,
   useCountries,
@@ -105,33 +106,6 @@ function shiftMonth(month: string, shift: number): string {
   const [y, m] = month.split("-").map(Number);
   const moved = new Date(Date.UTC(y, m - 1 + shift, 1));
   return moved.toISOString().slice(0, 10);
-}
-
-function Kpi({
-  to,
-  label,
-  value,
-  note,
-}: {
-  to?: string;
-  label: string;
-  value: ReactNode;
-  note?: ReactNode;
-}) {
-  const body = (
-    <>
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value">{value}</span>
-      {note && <span className="kpi-note">{note}</span>}
-    </>
-  );
-  return to ? (
-    <Link className="kpi" to={to}>
-      {body}
-    </Link>
-  ) : (
-    <div className="kpi">{body}</div>
-  );
 }
 
 /** Whole units: a tile shows the size of a sum, the kopecks are in the case. */

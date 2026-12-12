@@ -4263,6 +4263,238 @@ a.kpi:focus-visible {
   display: block;
 }
 
+/* «Кабинеты» of the admin's overview (backlog 3.9.1, docs/prototype/admin-home.html). A table
+   on a wide screen, its cells top-aligned, as a chip with a muted line under it is two lines
+   high. On a phone (under 720px) each workspace is a block of its own instead of a table
+   scrolled sideways, as the client index does (`.clients-table`): the name on the whole width, the
+   subscription and the week's work side by side, then clients, cases and files, then the
+   last sign-in and the employees; a figure has its label above it (`.template-codes`). */
+.pulse-table td {
+  vertical-align: top;
+}
+
+.pulse-table .chip + .small {
+  margin-top: 4px;
+}
+
+/* With the menu beside it the table is narrow: «24 из 28» and «сегодня, 9:12» stay whole,
+   only the workspace's name wraps. */
+@media (min-width: 721px) {
+  .pulse-table .cell-work .small,
+  .pulse-table .cell-login {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .pulse-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .pulse-table,
+  .pulse-table tbody {
+    display: block;
+  }
+
+  .pulse-table tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .pulse-table tr:first-child {
+    padding-top: 0;
+  }
+
+  .pulse-table tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .pulse-table td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pulse-table .cell-cabinet {
+    grid-area: 1 / 1 / 2 / 7;
+  }
+
+  .pulse-table .cell-plan {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+
+  .pulse-table .cell-work {
+    grid-area: 2 / 4 / 3 / 7;
+  }
+
+  .pulse-table .cell-clients {
+    grid-area: 3 / 1 / 4 / 3;
+  }
+
+  .pulse-table .cell-cases {
+    grid-area: 3 / 3 / 4 / 5;
+  }
+
+  .pulse-table .cell-files {
+    grid-area: 3 / 5 / 4 / 7;
+  }
+
+  .pulse-table .cell-login {
+    grid-area: 4 / 1 / 5 / 4;
+  }
+
+  .pulse-table .cell-staff {
+    grid-area: 4 / 4 / 5 / 7;
+  }
+
+  /* Under its label the last sign-in is a value like the others, not a muted note. */
+  .pulse-table .cell-login {
+    color: var(--c-text);
+  }
+
+  .pulse-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+}
+
+/* «Путь новых визовиков» (backlog 3.9.2): a block per new workspace, its name and where it
+   stands, then the eight steps with the day each was done. The line over a step says its
+   state: done green, the step she has stood on over 3 days orange, the rest grey. The words
+   under the step say it too («1 дек.», «ждём 5 дн.», «нет»), so the colour is never the
+   only sign. Eight steps a row on a desktop, four on a tablet, two on a phone. */
+.journey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.journey {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid var(--c-row);
+}
+
+.journey:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.journey-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.journey-head .h3 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.journey-steps {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 12px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journey-steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 4px solid var(--c-border-strong);
+  overflow-wrap: break-word;
+}
+
+.journey-steps li.done {
+  border-top-color: var(--c-green);
+}
+
+/* The step she is on and not late with keeps the grey line (in the warm theme the accent
+   and the orange are one rust colour); its «ждём 2 дн.» is in the text's colour. */
+.journey-steps li.now .journey-date {
+  color: var(--c-text);
+}
+
+.journey-steps li.stuck {
+  border-top-color: var(--c-orange);
+}
+
+.journey-date {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.journey-steps li.stuck .journey-date {
+  color: var(--c-orange);
+  font-weight: 600;
+}
+
+@media (max-width: 1000px) {
+  .journey-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .journey-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* «Новых визовиков пока нет» above the folded list: 12px to the line over it, not the
+   paragraph's own 14px. */
+.journey-empty {
+  margin: 0 0 12px;
+}
+
+/* The workspaces that have done every step, folded under the new ones: a line over them,
+   and the folded list ends the card without a line under its last row. */
+.journey-done {
+  padding-top: 8px;
+  border-top: 1px solid var(--c-row);
+}
+
+.journey-done > .h3 {
+  margin: 0;
+}
+
+.journey-done .plain-list {
+  margin: 0;
+}
+
+.journey-done .plain-list li {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.journey-done .plain-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
@@ -4487,6 +4719,12 @@ a.kpi:focus-visible {
   min-width: 4ch;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* A sum in EUR is wider than a count: room for «99 999,99», so the sums and the total under
+   them end on one line. In em, not ch: the bold total's «0» is wider in some themes' fonts. */
+.money-months .cell-num {
+  min-width: 6.5em;
 }
 
 .bar {

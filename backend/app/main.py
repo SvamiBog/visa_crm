@@ -33,6 +33,8 @@ from app.api.health import router as health_router
 from app.api.home import router as home_router
 from app.api.imports import router as imports_router
 from app.api.mrz import router as mrz_router
+from app.api.overview import features_router as admin_features_router
+from app.api.overview import router as overview_router
 from app.api.package import router as package_router
 from app.api.queues import router as queues_router
 from app.api.reference import admin_router as admin_reference_router
@@ -181,6 +183,8 @@ def create_app() -> FastAPI:
         two_factor_router,
         admin_router,
         admin_subscriptions_router,
+        admin_features_router,
+        overview_router,
         workspace_router,
         subscriptions_router,
         home_router,

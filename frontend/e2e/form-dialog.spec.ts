@@ -322,14 +322,14 @@ const OTHER_FORMS: OtherForm[] = [
   {
     name: "a new specialist",
     admin: true,
-    at: async (_page, t) => ({ path: "/admin", title: t("admin.newSpecialist") }),
+    at: async (_page, t) => ({ path: "/admin/specialists", title: t("admin.newSpecialist") }),
     opener: (page, t) => page.getByRole("button", { name: t("admin.addSpecialist"), exact: true }),
     change: typing("admin.colName", "Окно"),
   },
   {
     name: "a specialist's settings",
     admin: true,
-    at: async (_page, t) => ({ path: "/admin", title: t("admin.settingsTitle", { email: EMAIL }) }),
+    at: async (_page, t) => ({ path: "/admin/specialists", title: t("admin.settingsTitle", { email: EMAIL }) }),
     opener: (page, t) =>
       rowWith(page.locator("main"), EMAIL).getByRole("button", {
         name: t("admin.settings"),
@@ -2116,7 +2116,7 @@ const ADMIN_SAVES: AdminSave[] = [
     route: "**/api/admin/specialists",
     answer: (body) => ({ specialist: { email: body.email }, temporary_password: ONCE }),
     go: async (page, t) => {
-      await page.goto("/admin");
+      await page.goto("/admin/specialists");
       return {
         opener: page.getByRole("button", { name: t("admin.addSpecialist"), exact: true }),
         title: t("admin.newSpecialist"),
@@ -2132,7 +2132,7 @@ const ADMIN_SAVES: AdminSave[] = [
     route: "**/api/admin/specialists/*",
     answer: (body) => body,
     go: async (page, t) => {
-      await page.goto("/admin");
+      await page.goto("/admin/specialists");
       return {
         opener: rowWith(page.locator("main"), EMAIL).getByRole("button", {
           name: t("admin.settings"),
@@ -2224,7 +2224,7 @@ test.describe("the admin's window left before the server answered", () => {
         json: { specialist: { email }, temporary_password: "e2e-late-password" },
       });
     });
-    await page.goto("/admin");
+    await page.goto("/admin/specialists");
     await page.getByRole("button", { name: t("admin.addSpecialist"), exact: true }).click();
     const dialog = page.getByRole("dialog", { name: t("admin.newSpecialist"), exact: true });
     await standsStill(page);
