@@ -75,6 +75,8 @@ class FormValueOut(BaseModel):
     # empty, and `fill` says where to enter it.
     value: str | date | None
     fill: Fill | None
+    # Not in Latin letters where the form asks for them: `fill` says where to fix it.
+    not_latin: bool
     part: Part | None
     detail: str | None
     starts_on: date | None

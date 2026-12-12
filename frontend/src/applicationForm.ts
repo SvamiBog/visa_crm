@@ -27,6 +27,9 @@ export type FormValue = {
    * name; null: empty, and `fill` says where to enter it. */
   value: string | null;
   fill: FillTarget | null;
+  /** A name or the place of birth not in Latin letters (a Cyrillic «А» looks the same):
+   * shown, but not copied and not filled; `fill` says where to fix it. */
+  not_latin: boolean;
   part: "email" | "phone" | null;
   /** Grey and never copied: the passport's authority (16), the purpose's kind (23). */
   detail: string | null;

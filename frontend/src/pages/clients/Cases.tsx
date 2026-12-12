@@ -54,7 +54,7 @@ import { useCaseName, useLeft } from "./ui";
 import { flushPending } from "../../undo";
 import { useHasModule, useWorkspace } from "../../workspace";
 import { contentLines, type CaseContents } from "../../deletion";
-import { cardPath, showCase } from "./cardTabs";
+import { cardPath, showCase, type CasePart } from "./cardTabs";
 
 // Cases on the client's card (backlog 1.4): one visa for one applicant, the stage,
 // the structured visa result and the submission group.
@@ -155,6 +155,9 @@ export function CaseChip({ stage, outcome }: { stage: CaseStage; outcome?: Outco
 
 // --- The cases block -----------------------------------------------------------------
 
+/** A case asked for from elsewhere, each ask a new number; `at`: its part to go to. */
+export type AskedCase = { id: string; times: number; at?: CasePart | null };
+
 /** `onCreate` opens the window of a new case: empty («+ Новый кейс», whose button is
  * `addRef`) or filled in from the case it repeats («Подать повторно»). `resultCaseId`: a
  * case whose window opens at its result (dropped on «Результат» of the board without one).
@@ -172,7 +175,7 @@ export function Cases({
   onCreate: (previous?: VisaCase) => void;
   addRef?: Ref<HTMLButtonElement>;
   resultCaseId?: string | null;
-  asked?: { id: string; times: number } | null;
+  asked?: AskedCase | null;
 }) {
   const { t } = useTranslation();
   const cases = card.cases ?? [];
@@ -181,10 +184,11 @@ export function Cases({
   // a payment does not go into the case above the one meant (pilot fix 9).
   const several = cases.length > 1;
   // A case picked in the list: it unfolds and comes into view; each pick counts again.
-  const [picked, setPicked] = useState<{ id: string; times: number } | null>(null);
-  const pick = (id: string) => setPicked((last) => ({ id, times: (last?.times ?? 0) + 1 }));
+  const [picked, setPicked] = useState<AskedCase | null>(null);
+  const pick = (id: string, at: CasePart | null = null) =>
+    setPicked((last) => ({ id, at, times: (last?.times ?? 0) + 1 }));
   useEffect(() => {
-    if (asked !== null) pick(asked.id);
+    if (asked !== null) pick(asked.id, asked.at);
   }, [asked]);
 
   return (
@@ -206,6 +210,7 @@ export function Cases({
             visaCase={c}
             foldable={several}
             picked={picked?.id === c.id ? picked.times : 0}
+            pickedAt={picked?.id === c.id ? picked.at : null}
             askResult={c.id === resultCaseId}
             previousNumber={c.previous_case_id ? numbers.get(c.previous_case_id) : undefined}
             onFileAgain={() => onCreate(c)}
@@ -248,6 +253,7 @@ function CasePanel({
   visaCase: c,
   foldable,
   picked,
+  pickedAt,
   askResult,
   previousNumber,
   onFileAgain,
@@ -257,6 +263,8 @@ function CasePanel({
   foldable: boolean;
   // Above zero: the case was picked in the list of cases, each pick a new number.
   picked: number;
+  // Asked for at its bookings or in its window, not at its heading.
+  pickedAt: CasePart | null | undefined;
   // Open the case's window at the result: it was dropped on «Результат» of the board.
   askResult: boolean;
   // The number of the case this one was filed again after.
@@ -275,9 +283,13 @@ function CasePanel({
   // The case's window: at its first field («Изменить»), or at the result, which the stage
   // «Результат» needs (CRM audit 2026-11-18). It grows out of the pressed button; `opener`
   // is for a press on another page.
-  const [editing, setEditing] = useState<{ atResult: boolean; opener?: HTMLElement | null } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<{
+    atResult: boolean;
+    atPurpose?: boolean;
+    opener?: HTMLElement | null;
+  } | null>(null);
+  // Above zero: the bookings block is to come into view, once; it says when it has.
+  const [bookingsAsk, setBookingsAsk] = useState(0);
   const [deleteError, setDeleteError] = useState<unknown>(null);
   useEffect(() => {
     if (!askResult) return;
@@ -287,10 +299,21 @@ function CasePanel({
     setEditing({ atResult: true, opener: editRef.current });
   }, [askResult]);
   // Picked in the list: unfolded, brought to the top of the screen, and the focus on its
-  // heading, so the keyboard goes on from the case.
+  // heading, so the keyboard goes on from the case. Asked for at its bookings, the bookings
+  // block takes it from here (CaseBookings); in its window, the window opens out of
+  // «Изменить», as from the board.
   useEffect(() => {
     if (picked === 0) return;
     setOpen(true);
+    if (pickedAt === "bookings") {
+      setBookingsAsk(picked);
+      return;
+    }
+    if (pickedAt === "edit") {
+      ref.current?.scrollIntoView({ block: "start" });
+      setEditing({ atResult: false, atPurpose: true, opener: editRef.current });
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       ref.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
@@ -346,7 +369,11 @@ function CasePanel({
               className="btn btn-sm"
               aria-expanded={open}
               aria-controls={bodyId}
-              onClick={() => setOpen((value) => !value)}
+              onClick={() => {
+                setOpen((value) => !value);
+                // Folded before the bookings came into view: unfolded later, it stays put.
+                setBookingsAsk(0);
+              }}
             >
               {open ? t("caseBlocks.collapse") : t("caseBlocks.expand")}
             </button>
@@ -357,6 +384,8 @@ function CasePanel({
         {open && (
           <CaseBody
             visaCase={c}
+            showBookings={bookingsAsk}
+            onBookingsShown={() => setBookingsAsk(0)}
             askForResult={() => setEditing({ atResult: true })}
             deleteError={deleteError}
             previousNumber={previousNumber}
@@ -367,6 +396,7 @@ function CasePanel({
         <CaseEditForm
           visaCase={c}
           atResult={editing.atResult}
+          atPurpose={editing.atPurpose ?? false}
           opener={editing.opener}
           returnFocus={() => headingRef.current}
           onClose={() => {
@@ -385,11 +415,16 @@ function CasePanel({
  * folded, so a folded case asks the API for nothing. */
 function CaseBody({
   visaCase: c,
+  showBookings,
+  onBookingsShown,
   askForResult,
   deleteError,
   previousNumber,
 }: {
   visaCase: VisaCase;
+  // Above zero: the case was asked for at its bookings, each ask a new number.
+  showBookings: number;
+  onBookingsShown: () => void;
   // Opens the case's window at the result.
   askForResult: () => void;
   deleteError: unknown;
@@ -487,7 +522,7 @@ function CaseBody({
       <Group visaCase={c} />
       <CaseAccess visaCase={c} />
       {packageCheck && <CasePackage visaCase={c} />}
-      <CaseBookings visaCase={c} />
+      <CaseBookings visaCase={c} show={showBookings} onShown={onBookingsShown} />
       {finances && <CaseFinance visaCase={c} />}
     </>
   );
@@ -893,6 +928,7 @@ function PlaceFields({
         {(control) => (
           <select
             {...control}
+            data-field="purpose"
             value={place.purpose}
             onChange={(e) => set({ purpose: e.target.value })}
           >
@@ -1245,6 +1281,7 @@ export function CaseCreateForm({
 function CaseEditForm({
   visaCase: c,
   atResult,
+  atPurpose,
   opener,
   returnFocus,
   onClose,
@@ -1252,6 +1289,8 @@ function CaseEditForm({
   visaCase: VisaCase;
   // The specialist asked for the stage «Результат», which needs the result first.
   atResult: boolean;
+  // «Заполнить» of the purpose on the page «Для анкеты».
+  atPurpose: boolean;
   opener?: HTMLElement | null;
   returnFocus: () => HTMLElement | null;
   onClose: () => void;
@@ -1344,6 +1383,15 @@ function CaseEditForm({
     },
   });
   const errors = useFieldErrors(save.error, { codes: PLACE_CODES, fields: CASE_FIELDS });
+  // Opened for the purpose: after the window has put the focus on its first field, the
+  // purpose takes it (on a touch screen it is only brought into view, as in ContactForm).
+  useEffect(() => {
+    if (!atPurpose) return;
+    const purpose = errors.form.current?.querySelector<HTMLElement>('[data-field="purpose"]');
+    if (!purpose) return;
+    if (window.matchMedia("(pointer: coarse)").matches) purpose.scrollIntoView({ block: "center" });
+    else purpose.focus();
+  }, [atPurpose]);
 
   return (
     <FormDialog

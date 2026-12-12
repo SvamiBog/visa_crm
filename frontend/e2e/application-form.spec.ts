@@ -7,7 +7,10 @@ import { readFileSync } from "node:fs";
 // field and the row fills in; a field the CRM does not keep has no button. A family's hotel
 // booked in another member's case shows in field 30 with whose it is. An employee without
 // the module sees no link. Russian and English, 1280, 640 (half a laptop's screen, beside
-// the consulate's site) and 390px.
+// the consulate's site) and 390px. EN-14 (debt Д-42, Д-45, Д-46): the tab is named by the
+// case's number and the menu shows «Клиенты»; a Latin field typed in Cyrillic waits with
+// «Исправить»; «Добавить бронь» goes to the case's bookings, «Заполнить» of the purpose into
+// the case's window.
 //
 // The spec makes cards of its own with a unique name and keeps them: other specs borrow the
 // demo's cards, never these. The client files with a family member, so every case here is in
@@ -151,6 +154,11 @@ for (const [lang, width] of [
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/app/cases/${hers.id}/form$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Анкетова ${stamp}`);
+    // The tab says whose case it is by its number, never by the name; the menu, where it is.
+    await expect(page).toHaveTitle(
+      `${t("cases.applicationForm")} · ${t("cases.number", { number: hers.number })} · VisaCRM`,
+    );
+    await expect(page.locator('a[aria-current="page"]:visible')).toHaveText(t("nav.clients"));
 
     // 32 fields in order; those the CRM does not keep are quiet, without a button.
     await expect(page.locator("ol.visa-form-list > li")).toHaveCount(32);
@@ -208,11 +216,151 @@ for (const [lang, width] of [
       .click();
     await expect(page).toHaveURL(new RegExp(`/app/cases/${his.id}/form$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Анкетов ${stamp}`);
+    await expect(page).toHaveTitle(
+      `${t("cases.applicationForm")} · ${t("cases.number", { number: his.number })} · VisaCRM`,
+    );
     // Nothing of the page runs off a phone's screen.
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`a Latin field typed in Cyrillic is fixed, and the case's links go to its parts (${width}px)`, async ({
+    page,
+  }) => {
+    const t = translator("ru");
+    await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
+    await page.setViewportSize({ width, height: 900 });
+    await logIn(page, EMAIL);
+
+    // The surname «latin» typed in the other layout; the case has no purpose and no hotel.
+    const stamp = `latin${width}${Date.now()}`;
+    const client = await json<{ id: string }>(
+      await page.request.post("/api/contacts", {
+        data: {
+          last_name: "Анкетова",
+          first_name: stamp,
+          last_name_latin: "АНКЕТОВА",
+          first_name_latin: "ALINA",
+          birth_date: "1989-03-14",
+          email: `anketa.${stamp}@example.com`,
+          phone: `+37533${String(Date.now()).slice(-7)}`,
+          passport: {
+            passport_number: "MP0000015",
+            passport_issued_on: "2021-06-05",
+            passport_expires_on: "2031-06-05",
+            nationality: "BY",
+            sex: "F",
+            personal_number: "4140389A001PB1",
+            birth_place: "MINSK",
+          },
+        },
+      }),
+    );
+    const partner = await json<{ id: string }>(
+      await page.request.post("/api/contacts", { data: { last_name: "Анкетов", first_name: stamp } }),
+    );
+    const countries = new Map(
+      (await json<Country[]>(await page.request.get("/api/reference/countries"))).map((c) => [
+        c.code,
+        c,
+      ]),
+    );
+    const cases = await json<Case[]>(
+      await page.request.post(`/api/contacts/${client.id}/cases?allow_case_in_work=true`, {
+        data: {
+          destination_id: countries.get("ES")!.id,
+          submission_country_id: countries.get("BY")!.id,
+          applicants: [{ contact_id: client.id }, { contact_id: partner.id }],
+        },
+      }),
+    );
+    const hers = cases.find((c) => c.contact_id === client.id)!;
+    const formPage = `/app/cases/${hers.id}/form`;
+    await page.goto(formPage, { waitUntil: "networkidle" });
+
+    // The Cyrillic surname is shown but not copied, and the field is not counted.
+    const surname = field(page, 1);
+    await expect(surname.locator(".visa-form-value.is-empty")).toContainText("АНКЕТОВА");
+    await expect(surname).toContainText(t("visaForm.notLatin"));
+    await expect(surname.getByRole("button", { name: t("visaForm.copyLabel", { what: t("visaForm.field.1") }) })).toHaveCount(0);
+    await expect(page.getByText(t("visaForm.filledCount", { n: 12, m: 14 }))).toBeVisible();
+
+    // «Исправить» opens «Данные клиента» at the field; fixed, the row is filled.
+    await surname.getByRole("button", { name: t("visaForm.fixLabel", { what: t("visaForm.field.1") }) }).click();
+    const dialog = page.getByRole("dialog", { name: t("contacts.editTitle") });
+    const input = dialog.getByLabel(t("contacts.lastNameLatin"), { exact: true });
+    await expect(input).toBeFocused();
+    await input.fill("ANKETOVA");
+    await dialog.getByRole("button", { name: t("common.save"), exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(
+      surname.getByRole("button", { name: t("visaForm.copyLabel", { what: t("visaForm.field.1") }) }),
+    ).toBeFocused();
+    await expect(page.getByText(t("visaForm.filledCount", { n: 13, m: 14 }))).toBeVisible();
+
+    // «Добавить бронь»: the case's bookings in full view (at the top, or as high as the page
+    // scrolls), once the blocks above them have loaded, with the focus on their heading.
+    const panel = page.locator("article.case-panel").filter({
+      has: page.getByRole("heading", {
+        level: 3,
+        name: new RegExp(`^${t("cases.number", { number: hers.number })} ·`),
+      }),
+    });
+    // The documents block above the bookings comes late, as on a slow connection, with a
+    // long list of what is missing: the bookings wait for it, then end up in view.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/api/cases/${hers.id}/package`, async (route) => {
+      await held;
+      const items = Array.from({ length: 12 }, (_, i) => ({
+        item_id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+        own: false,
+        name: `Document ${i + 1}`,
+        note: null,
+        required: true,
+        max_age_days: null,
+        state: null,
+        document_date: null,
+        status: "missing",
+      }));
+      await route.fulfill({
+        json: { on: "2026-11-15", on_submission: false, ready: false, missing: 12, items },
+      });
+    });
+    const asked = page.waitForRequest(`**/api/cases/${hers.id}/package`);
+    await field(page, 30).getByRole("link", { name: t("visaForm.addBooking") }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/clients/${client.id}\\?tab=cases$`));
+    const bookings = panel.getByRole("heading", { level: 4, name: t("bookings.title"), exact: true });
+    await asked;
+    await expect(bookings).toBeVisible();
+    await expect(bookings).not.toBeFocused();
+    release();
+    await expect(bookings).toBeFocused();
+    // Scrolled smoothly: the heading and «+ Бронь» end up wholly on the screen, above a
+    // phone's tab bar.
+    const add = panel.getByRole("button", { name: t("bookings.add"), exact: true });
+    await expect(bookings).toBeInViewport({ ratio: 1 });
+    await expect(add).toBeInViewport({ ratio: 1 });
+    const tabbar = page.locator("nav.tabbar");
+    const bottomLine = (await tabbar.isVisible()) ? (await tabbar.boundingBox())!.y : 900;
+    await expect
+      .poll(async () => {
+        const box = (await add.boundingBox())!;
+        return box.y + box.height;
+      }, { message: "the bottom of «+ Бронь»" })
+      .toBeLessThanOrEqual(bottomLine);
+
+    // «Заполнить» of the purpose: the case's window.
+    await page.goto(formPage, { waitUntil: "networkidle" });
+    await field(page, 23).getByRole("link", { name: t("visaForm.fillLabel", { what: t("visaForm.field.23") }) }).click();
+    await expect(page).toHaveURL(new RegExp(`/app/clients/${client.id}\\?tab=cases$`));
+    const window = page.getByRole("dialog", { name: new RegExp(`^${t("caseBlocks.caseEdit", { case: "" })}`) });
+    await expect(window).toBeVisible();
+    await expect(window.getByLabel(t("cases.purpose"), { exact: true })).toBeFocused();
   });
 }
 

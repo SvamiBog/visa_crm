@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../../api";
 import { useConfirm } from "../../components/ConfirmDialog";
@@ -123,18 +123,56 @@ export function useStay() {
       : null;
 }
 
-export function CaseBookings({ visaCase: c }: { visaCase: VisaCase }) {
+// Asked for at the bookings, the block comes into view at the latest after this long, even
+// if something is still loading.
+const SHOW_LATE_MS = 3000;
+
+/** `show`: above zero, the case was asked for at its bookings («Добавить бронь» of the
+ * page «Для анкеты»): the block comes into view with the focus on its heading, «Добавить»
+ * beside it, and `onShown` says so, so that a case folded and unfolded later stays put. */
+export function CaseBookings({
+  visaCase: c,
+  show = 0,
+  onShown,
+}: {
+  visaCase: VisaCase;
+  show?: number;
+  onShown?: () => void;
+}) {
   const { t } = useTranslation();
   const caseName = useCaseName()(c);
   const [editing, setEditing] = useState<Booking | "new" | null>(null);
   const accounts = useBookingAccounts(c.contact_id);
   const live = c.bookings.filter((b) => b.status !== "cancelled");
   const unclosed = live.filter((b) => b.warnings.includes("case_closed")).length;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const queryClient = useQueryClient();
+  const fetching = useIsFetching();
+  useEffect(() => {
+    if (show === 0) return;
+    const bring = () => {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      headingRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      headingRef.current?.focus({ preventScroll: true });
+      onShown?.();
+    };
+    // The blocks above come with their data (the package draws nothing until then): brought
+    // into view before, the heading would slide down under them. So once nothing is loading,
+    // or after SHOW_LATE_MS whatever is still on its way.
+    const frame = requestAnimationFrame(() => {
+      if (queryClient.isFetching() === 0) bring();
+    });
+    const late = window.setTimeout(bring, SHOW_LATE_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(late);
+    };
+  }, [show, fetching]);
 
   return (
     <section className="bookings">
       <div className="card-head">
-        <h4 className="h3">
+        <h4 className="h3" ref={headingRef} tabIndex={-1}>
           {t("bookings.title")}
           {c.bookings.length > 0 && (
             <span className="muted">

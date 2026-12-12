@@ -44,8 +44,16 @@ import { deferDelete, useDeleting } from "../../undo";
 import { useWorkspace } from "../../workspace";
 import { AttentionList } from "../cabinet/Attention";
 import { ContactVault } from "../vault/Vault";
-import { CARD_TABS, TAB_PARAM, caseToShow, cardPath, tabOf, type CardTab } from "./cardTabs";
-import { CaseChip, CaseCreateForm, Cases, type NewCase } from "./Cases";
+import {
+  CARD_TABS,
+  TAB_PARAM,
+  casePartToShow,
+  caseToShow,
+  cardPath,
+  tabOf,
+  type CardTab,
+} from "./cardTabs";
+import { CaseChip, CaseCreateForm, Cases, type AskedCase, type NewCase } from "./Cases";
 import { useMoney } from "./Finance";
 import { ContactForm } from "./ContactForm";
 import { PassportCard } from "./Passport";
@@ -177,7 +185,7 @@ function ContactView({ id }: { id: string }) {
   const keptState = () => (openedFromIndex(location.state) ? FROM_INDEX : null);
   // A case asked for from another tab or page: «Кейсы» unfold it, bring it into view and
   // put the focus on its heading, each ask anew.
-  const [askedCase, setAskedCase] = useState<{ id: string; times: number } | null>(null);
+  const [askedCase, setAskedCase] = useState<AskedCase | null>(null);
   const showCaseOnTab = (caseId: string) => {
     open("cases");
     setAskedCase((last) => ({ id: caseId, times: (last?.times ?? 0) + 1 }));
@@ -218,7 +226,8 @@ function ContactView({ id }: { id: string }) {
   useEffect(() => {
     const caseId = caseToShow(location.state);
     if (!card.data || caseId === null) return;
-    setAskedCase((last) => ({ id: caseId, times: (last?.times ?? 0) + 1 }));
+    const at = casePartToShow(location.state);
+    setAskedCase((last) => ({ id: caseId, at, times: (last?.times ?? 0) + 1 }));
     open(hasCases ? "cases" : tab, keptState());
   }, [card.data, location.state, location.pathname, navigate]);
   // The card goes with all the client's history (decisions.md → «Удаление кейса и
