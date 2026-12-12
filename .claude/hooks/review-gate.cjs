@@ -37,7 +37,7 @@ const SECURITY = new RegExp(
   "^backend/app/(main\\.py|api/(auth|deps|two_factor|email_change|vault|documents|package_files|" +
     "portal|portal_public|imports|employees|case_access|admin|workspace)\\.py|core/(security|crypto|" +
     "vault|documents|storage|two_factor|passwords|employee_limits|request_limit|http_headers|" +
-    "import_uploads|data_import|data_json|workbook|portal|db|config|error_reports|erase|data_export|" +
+    "import_uploads|data_import(/.+)?|data_json|workbook|portal|db|config|error_reports|erase|data_export|" +
     "passport_purge|modules)\\.py)$",
 );
 // What the client reaches from outside or signs: the portal, signing and PDFs, the Telegram

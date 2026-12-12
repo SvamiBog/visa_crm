@@ -16,7 +16,7 @@ The readers are app/core/workbook.py (XLSX) and app/core/data_json.py (JSON, bac
 only while the IMPORT_JSON flag is on). With the flag on, the page offers the guide to the JSON
 file instead of the template (backlog 1.28, app/core/format_guide.py): the prompt with the
 workspace's lists, the field description and an example, for «только основное» or «всё».
-The engine is app/core/data_import.py, the cards app/core/import_cards.py; the rules are in
+The engine is app/core/data_import/, the cards app/core/import_cards.py; the rules are in
 docs/decisions.md → «Формат данных VisaCRM», «Карточки до загрузки» and «Формат данных
 VisaCRM, версия 2: JSON».
 """
