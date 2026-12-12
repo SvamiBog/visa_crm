@@ -359,7 +359,7 @@ for (const lang of ["ru", "en"] as const) {
         });
         expect(login.ok(), await login.text()).toBe(true);
         await page.setViewportSize({ width: WIDTHS[0], height: 1000 });
-        await page.goto("/admin");
+        await page.goto("/admin/specialists");
         const name = LOCALES[lang][button];
         await openForm(scope(page).getByRole("button", { name, exact: true }));
         const dialog = page.locator("dialog.form-dialog");
