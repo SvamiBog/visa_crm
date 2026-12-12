@@ -3,13 +3,16 @@
 2020 form) in their order, each with what the CRM already keeps for it.
 
 A row is one of three kinds. A kept row is counted in «Заполнено N из M»: it is filled
-when every part of it is, and an empty part can be entered in the CRM («Заполнить»). The
-fields 28 (earlier Schengen visas) and 30 (hotels) are lists: «no visas» and «no hotels»
-are answers too, so they are never empty and not counted. The rest the CRM does not keep.
+when every part of it is, and an empty part can be entered in the CRM («Заполнить»). A name
+or the place of birth not in Latin letters is not filled either: it waits to be fixed
+(«Исправить», debt Д-45). The fields 28 (earlier Schengen visas) and 30 (hotels) are
+lists: «no visas» and «no hotels» are answers too, so they are never empty and not
+counted. The rest the CRM does not keep.
 
 Pure: the API passes in the client's card, the case, the visa history and the hotels.
 Nothing is copied to or logged by the server; the values go only to the page."""
 
+import unicodedata
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -91,12 +94,16 @@ class FormBooking:
 @dataclass(frozen=True)
 class FormValue:
     """One value of a row, as shown and copied. `value` is None when it is empty: then
-    `fill` says where to enter it. `detail` is shown grey and never copied: the passport's
-    authority under field 16, the purpose's kind beside field 23."""
+    `fill` says where to enter it, as it does for a value `not_latin`. `detail` is shown
+    grey and never copied: the passport's authority under field 16, the purpose's kind
+    beside field 23."""
 
     kind: ValueKind
     value: str | date | None
     fill: Fill | None = None
+    # A value of a field the form asks in Latin letters that has other letters in it (a
+    # name typed in the other layout): shown, but not copied and not filled.
+    not_latin: bool = False
     part: Part | None = None
     detail: str | None = None
     # A visa's term (28) or a hotel's dates (30): shown, not copied.
@@ -117,8 +124,10 @@ class FormRow:
 
     @property
     def filled(self) -> bool:
-        """A kept row with every part filled."""
-        return self.kind == "kept" and all(v.value is not None for v in self.values)
+        """A kept row with every part filled, and in Latin letters where the form asks."""
+        return self.kind == "kept" and all(
+            v.value is not None and not v.not_latin for v in self.values
+        )
 
 
 @dataclass(frozen=True)
@@ -147,10 +156,11 @@ def schengen_form(
     """The 32 rows of the form for this applicant and case."""
     p = applicant.passport
     kept: dict[int, FormRow] = {
-        1: _kept(1, _value("text", applicant.last_name_latin, "last_name_latin")),
-        3: _kept(3, _value("text", applicant.first_name_latin, "first_name_latin")),
+        # The form takes the names and the place of birth in Latin letters only.
+        1: _kept(1, _value("text", applicant.last_name_latin, "last_name_latin", latin=True)),
+        3: _kept(3, _value("text", applicant.first_name_latin, "first_name_latin", latin=True)),
         4: _kept(4, _value("date", applicant.birth_date, "birth_date")),
-        5: _kept(5, _value("text", p.birth_place, "birth_place")),
+        5: _kept(5, _value("text", p.birth_place, "birth_place", latin=True)),
         7: _kept(7, _value("country", p.nationality, "nationality"), notes=("nationality",)),
         # The form knows only male and female: «не указан» (X) is a row to fill.
         8: _kept(8, _value("sex", p.sex if p.sex in FORM_SEXES else None, "sex")),
@@ -199,15 +209,25 @@ def _value(
     *,
     part: Part | None = None,
     detail: str | None = None,
+    latin: bool = False,
 ) -> FormValue:
-    """A value, with where to enter it while it is empty."""
+    """A value, with where to enter it while it is empty or, in a field the form asks in
+    Latin letters, has other letters."""
+    not_latin = latin and isinstance(value, str) and not is_latin(value)
     return FormValue(
         kind=kind,
         value=value,
-        fill=fill if value is None else None,
+        fill=fill if value is None or not_latin else None,
+        not_latin=not_latin,
         part=part,
         detail=detail,
     )
+
+
+def is_latin(text: str) -> bool:
+    """Every letter is a Latin one, with or without its marks («Ł», «Ü»); digits, spaces
+    and signs are not letters. A Cyrillic «А» or «Р» looks the same but is not."""
+    return all(unicodedata.name(ch, "").startswith("LATIN") for ch in text if ch.isalpha())
 
 
 def _schengen_visas(

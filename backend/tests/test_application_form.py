@@ -178,6 +178,7 @@ async def test_the_page_gives_the_32_fields_of_the_case_with_its_group(
             "kind": "text",
             "value": "MP0000014",
             "fill": None,
+            "not_latin": False,
             "part": None,
             "detail": None,
             "starts_on": None,
@@ -218,6 +219,35 @@ async def test_the_page_gives_the_32_fields_of_the_case_with_its_group(
     assert (pavels["filled"], pavels["kept"]) == (2, 14)  # the purpose and the country
     assert [v["fill"] for v in row(pavels, 19)["values"]] == ["email", "phone"]
     assert [v["case_number"] for v in row(pavels, 30)["values"]] == [None]
+
+
+async def test_a_latin_field_typed_in_cyrillic_is_shown_to_be_fixed(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    await form_on(owner_engine, await as_specialist(client, make_user))
+    contact = await new_contact(
+        client,
+        last_name="Демидович",
+        first_name="Алина",
+        last_name_latin="ДЕМИДОВИЧ",
+        first_name_latin="ALINA",
+        passport=PASSPORT | {"birth_place": "Минск"},
+    )
+    opened = await open_case(client, contact["id"], "ES")
+    assert opened.status_code == 201, opened.text
+
+    page = (await client.get(form_url(opened.json()[0]["id"]))).json()
+
+    assert [
+        (v["value"], v["not_latin"], v["fill"])
+        for num in (1, 3, 5)
+        for v in row(page, num)["values"]
+    ] == [
+        ("ДЕМИДОВИЧ", True, "last_name_latin"),
+        ("ALINA", False, None),
+        ("Минск", True, "birth_place"),
+    ]
+    assert [row(page, num)["filled"] for num in (1, 3, 5)] == [False, True, False]
 
 
 async def test_another_workspace_and_an_employee_get_only_their_own_cases(

@@ -167,21 +167,6 @@ export type FocusField =
   | "email"
   | "phone";
 
-const FOCUS_LABELS: Record<FocusField, string> = {
-  last_name_latin: "contacts.lastNameLatin",
-  first_name_latin: "contacts.firstNameLatin",
-  birth_date: "contacts.birthDate",
-  birth_place: "contacts.birthPlace",
-  nationality: "contacts.nationality",
-  sex: "contacts.sex",
-  personal_number: "contacts.personalNumber",
-  passport_number: "contacts.passportNumber",
-  passport_issued_on: "contacts.passportIssuedOn",
-  passport_expires_on: "contacts.passportExpiresOn",
-  email: "auth.email",
-  phone: "contacts.phone",
-};
-
 /** Changes to a client's details with the passport, in a window over the card (backlog
  * 2.21.1); a new client has a page of its own (NewClientForm). */
 export function ContactForm({
@@ -259,16 +244,12 @@ export function ContactForm({
     () => save.mutate(true),
     save.isPending,
   );
-  // Once, after the window put the focus on its first field: the field asked for, found by its
-  // label. On a touch screen it is only brought into view, as the window keeps the
-  // keyboard in until a field is touched.
+  // Once, after the window put the focus on its first field: the field asked for, marked
+  // with `data-field` (a label can change, debt Д-42). On a touch screen it is only brought
+  // into view, as the window keeps the keyboard in until a field is touched.
   useEffect(() => {
     if (!focus) return;
-    const label = t(FOCUS_LABELS[focus]);
-    const found = Array.from(errors.form.current?.querySelectorAll("label") ?? []).find(
-      (l) => l.textContent === label,
-    );
-    const control = found ? window.document.getElementById(found.htmlFor) : null;
+    const control = errors.form.current?.querySelector<HTMLElement>(`[data-field="${focus}"]`);
     if (!control) return;
     if (window.matchMedia("(pointer: coarse)").matches) control.scrollIntoView({ block: "center" });
     else control.focus();
@@ -343,7 +324,7 @@ export function ContactInputs({
         <TextField label={t("contacts.middleName")} value={fields.middle_name} error={at("middle_name")} onChange={set("middle_name")} maxLength={100} />
       </div>
       <div className="form-grid form-grid-4">
-        <TextField label={t("contacts.phone")} value={fields.phone} error={phoneError} onChange={set("phone")} type="tel" hint={t("contacts.phoneHint")} />
+        <TextField field="phone" label={t("contacts.phone")} value={fields.phone} error={phoneError} onChange={set("phone")} type="tel" hint={t("contacts.phoneHint")} />
         <TextField label={t("contacts.telegram")} value={fields.telegram} error={telegramError} onChange={set("telegram")} hint={t("contacts.telegramHint")} />
         <Field label={t("contacts.messenger")}>
           {(control) => (
@@ -366,8 +347,8 @@ export function ContactInputs({
         )}
       </div>
       <div className="form-grid form-grid-4">
-        <TextField label={t("auth.email")} value={fields.email} error={at("email")} onChange={set("email")} type="email" />
-        <TextField label={t("contacts.birthDate")} value={fields.birth_date} error={at("birth_date")} onChange={set("birth_date")} type="date" />
+        <TextField field="email" label={t("auth.email")} value={fields.email} error={at("email")} onChange={set("email")} type="email" />
+        <TextField field="birth_date" label={t("contacts.birthDate")} value={fields.birth_date} error={at("birth_date")} onChange={set("birth_date")} type="date" />
         <Field label={t("contacts.channel")}>
           {(control) => (
             <select
@@ -424,14 +405,15 @@ export function PassportInputs({
   const name = useLocalName();
   return (
       <div className="form-grid">
-        <TextField label={t("contacts.lastNameLatin")} value={fields.last_name_latin} error={at("last_name_latin")} onChange={set("last_name_latin")} maxLength={100} />
-        <TextField label={t("contacts.firstNameLatin")} value={fields.first_name_latin} error={at("first_name_latin")} onChange={set("first_name_latin")} maxLength={100} />
-        <TextField label={t("contacts.passportNumber")} value={document.passport_number} error={at("passport.passport_number")} onChange={setPassport("passport_number")} maxLength={20} />
-        <TextField label={t("contacts.personalNumber")} value={document.personal_number} error={at("passport.personal_number")} onChange={setPassport("personal_number")} maxLength={20} />
+        <TextField field="last_name_latin" label={t("contacts.lastNameLatin")} value={fields.last_name_latin} error={at("last_name_latin")} onChange={set("last_name_latin")} maxLength={100} />
+        <TextField field="first_name_latin" label={t("contacts.firstNameLatin")} value={fields.first_name_latin} error={at("first_name_latin")} onChange={set("first_name_latin")} maxLength={100} />
+        <TextField field="passport_number" label={t("contacts.passportNumber")} value={document.passport_number} error={at("passport.passport_number")} onChange={setPassport("passport_number")} maxLength={20} />
+        <TextField field="personal_number" label={t("contacts.personalNumber")} value={document.personal_number} error={at("passport.personal_number")} onChange={setPassport("personal_number")} maxLength={20} />
         <Field label={t("contacts.nationality")}>
           {(control) => (
             <select
               {...control}
+              data-field="nationality"
               value={document.nationality}
               onChange={(e) => setPassport("nationality")(e.target.value)}
             >
@@ -451,6 +433,7 @@ export function PassportInputs({
           {(control) => (
             <select
               {...control}
+              data-field="sex"
               value={document.sex}
               onChange={(e) => setPassport("sex")(e.target.value)}
             >
@@ -463,10 +446,10 @@ export function PassportInputs({
             </select>
           )}
         </Field>
-        <TextField label={t("contacts.passportIssuedOn")} value={document.passport_issued_on} error={at("passport.passport_issued_on")} onChange={setPassport("passport_issued_on")} type="date" />
-        <TextField label={t("contacts.passportExpiresOn")} value={document.passport_expires_on} error={at("passport.passport_expires_on")} onChange={setPassport("passport_expires_on")} type="date" />
+        <TextField field="passport_issued_on" label={t("contacts.passportIssuedOn")} value={document.passport_issued_on} error={at("passport.passport_issued_on")} onChange={setPassport("passport_issued_on")} type="date" />
+        <TextField field="passport_expires_on" label={t("contacts.passportExpiresOn")} value={document.passport_expires_on} error={at("passport.passport_expires_on")} onChange={setPassport("passport_expires_on")} type="date" />
         <TextField label={t("contacts.passportIssuedBy")} value={document.passport_issued_by} error={at("passport.passport_issued_by")} onChange={setPassport("passport_issued_by")} maxLength={200} />
-        <TextField label={t("contacts.birthPlace")} value={document.birth_place} error={at("passport.birth_place")} onChange={setPassport("birth_place")} maxLength={200} />
+        <TextField field="birth_place" label={t("contacts.birthPlace")} value={document.birth_place} error={at("passport.birth_place")} onChange={setPassport("birth_place")} maxLength={200} />
       </div>
   );
 }
@@ -553,6 +536,7 @@ export function TextField({
   error,
   maxLength,
   autoFocus,
+  field,
 }: {
   label: string;
   value: string;
@@ -562,6 +546,8 @@ export function TextField({
   error?: ReactNode;
   maxLength?: number;
   autoFocus?: boolean;
+  /** The field the window can open at (`FocusField`), whatever its label says. */
+  field?: FocusField;
 }) {
   return (
     <Field label={label} hint={hint} error={error}>
@@ -572,6 +558,7 @@ export function TextField({
           value={value}
           maxLength={maxLength}
           autoFocus={autoFocus}
+          data-field={field}
           onChange={(e) => onChange(e.target.value)}
         />
       )}

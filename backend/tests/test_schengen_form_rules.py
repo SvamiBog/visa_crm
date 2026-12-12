@@ -190,6 +190,59 @@ def test_a_filled_value_has_nowhere_to_be_entered():
     assert all(v.fill is None for r in built.rows for v in r.values)
 
 
+def test_a_value_not_in_latin_letters_waits_to_be_fixed_and_the_field_is_not_filled():
+    # The form takes Latin letters only; a name typed in the other layout would show up
+    # only on the consulate's site. The passport's numbers are letters and digits of the
+    # machine-readable zone already when the card is saved (questionnaire.DocumentNumber).
+    typed = Applicant(
+        **{
+            **ALINA.__dict__,
+            "last_name_latin": "ДЕМИДОВИЧ",
+            # One Cyrillic «И» among Latin letters looks the same.
+            "first_name_latin": "ALИNA",
+            "passport": PASSPORT.model_copy(update={"birth_place": "Минск"}),
+        }
+    )
+    built = form(typed)
+
+    flagged = {
+        num: [(v.value, v.not_latin, v.fill) for v in row(built, num).values]
+        for num in KEPT
+        if not row(built, num).filled
+    }
+    assert flagged == {
+        1: [("ДЕМИДОВИЧ", True, "last_name_latin")],
+        3: [("ALИNA", True, "first_name_latin")],
+        5: [("Минск", True, "birth_place")],
+    }
+    assert (built.filled, built.kept) == (11, 14)
+
+
+def test_latin_letters_with_marks_digits_spaces_and_signs_are_latin():
+    latin = Applicant(
+        **{
+            **ALINA.__dict__,
+            "last_name_latin": "ŁUKASZEWICZ-MÜLLER",
+            "first_name_latin": "D'ARCY ANNE",
+            "passport": PASSPORT.model_copy(update={"birth_place": "St. Petersburg, 2"}),
+        }
+    )
+    built = form(latin)
+
+    assert not any(v.not_latin for r in built.rows for v in r.values)
+    assert (built.filled, built.kept) == (14, 14)
+
+
+def test_only_the_fields_the_form_asks_in_latin_are_checked():
+    # The purpose is the specialist's own name for it, in her language; the email and the
+    # phone are not names.
+    built = form()
+
+    assert row(built, 23).values[0].value == "Туризм"
+    assert not row(built, 23).values[0].not_latin
+    assert row(built, 23).filled
+
+
 def test_field_19_is_filled_only_with_both_the_email_and_the_phone():
     no_phone = form(Applicant(**{**ALINA.__dict__, "phone": None}))
 
