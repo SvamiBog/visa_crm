@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link, matchPath, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { apiGet, apiPost } from "../api";
 import { ME_KEY, useMe, type Role } from "../auth";
+import { useAdminFeatures } from "../overview";
 import type { SubscriptionState } from "../subscriptions";
 import { flushPending } from "../undo";
 import { Icon, type IconName } from "./Icon";
@@ -24,17 +25,26 @@ type MenuItem = Page & { icon: IconName; short?: string };
 type MenuGroup = { key?: string; items: MenuItem[] };
 
 // Items of a module show only if the user has that module; a group left empty hides.
+const ADMIN_PAGES: MenuItem[] = [
+  { key: "nav.subscriptions", to: "/admin/subscriptions", icon: "wallet" },
+  { key: "nav.reference", to: "/admin/reference", icon: "globe", short: "nav.referenceShort" },
+  { key: "nav.audit", to: "/admin/audit", icon: "journal" },
+];
+
+/** The admin's menu: with the overview on (PLATFORM_ANALYTICS, backlog 3.9) it opens at
+ * /admin and «Визовики» move to their own address. */
+function adminMenu(overview: boolean): MenuGroup[] {
+  const home: MenuItem[] = overview
+    ? [
+        { key: "nav.overview", to: "/admin", icon: "home" },
+        { key: "nav.specialists", to: "/admin/specialists", icon: "clients" },
+      ]
+    : [{ key: "nav.specialists", to: "/admin", icon: "clients" }];
+  return [{ items: [...home, ...ADMIN_PAGES] }];
+}
+
 const MENU: Record<Area, MenuGroup[]> = {
-  admin: [
-    {
-      items: [
-        { key: "nav.specialists", to: "/admin", icon: "clients" },
-        { key: "nav.subscriptions", to: "/admin/subscriptions", icon: "wallet" },
-        { key: "nav.reference", to: "/admin/reference", icon: "globe", short: "nav.referenceShort" },
-        { key: "nav.audit", to: "/admin/audit", icon: "journal" },
-      ],
-    },
-  ],
+  admin: adminMenu(false),
   cabinet: [
     {
       items: [
@@ -205,12 +215,15 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
   const subscription = workspace.data?.subscription;
   const overdue = subscription?.status === "overdue" ? subscription : null;
   // The items show once the modules are known, so the menu does not grow under the cursor.
-  const ready = area === "admin" || !workspace.isPending;
+  const features = useAdminFeatures(area === "admin");
+  const ready = area === "admin" ? !features.isPending : !workspace.isPending;
+  const menu =
+    area === "admin" ? adminMenu(features.data?.platform_analytics ?? false) : MENU[area];
   const visible = (page: Page) =>
     (!page.roles || (me.data && page.roles.includes(me.data.role))) &&
     (!page.module || workspace.data?.modules.includes(page.module));
   const groups = ready
-    ? MENU[area]
+    ? menu
         .map((group) => ({ ...group, items: group.items.filter(visible) }))
         .filter((group) => group.items.length > 0)
     : [];
@@ -225,7 +238,7 @@ export function Shell({ area, children }: { area: Area; children: ReactNode }) {
   const submenuSpace = submenu || (inSettings && !ready);
   // The browser's tab names the section (WCAG 2.4.2), never a client: titles stay in the
   // browser's history. The longest match wins, so a client's card is «Клиенты».
-  const section = [...MENU[area].flatMap((group) => group.items), ...SETTINGS[area], ACCOUNT]
+  const section = [...menu.flatMap((group) => group.items), ...SETTINGS[area], ACCOUNT]
     .filter((page) => isCurrent(page, pathname))
     .sort((a, b) => b.to.length - a.to.length)[0];
   const logout = useMutation({

@@ -18,8 +18,12 @@ from app.models import ContactDocument, DocumentTemplate, Tenant, User, UserRole
 
 # Kept on purpose: the workspace itself with its settings (`tenants` has no tenant_id), the
 # owner's account (employees go, with their sessions and codes), the subscription payments
-# the admin recorded, and the audit log, which nobody may change.
-KEPT_TABLES = frozenset({"users", "subscription_payments", "audit_events"})
+# the admin recorded, the audit log, which nobody may change, and the daily counters of the
+# work (backlog 3.9.1): the platform's own data, with no client in it, kept 13 months and
+# removed with the workspace itself; the workspace's scope cannot delete them anyway.
+KEPT_TABLES = frozenset(
+    {"users", "subscription_payments", "audit_events", "workspace_activity_days"}
+)
 
 
 async def erase_workspace(session: AsyncSession, tenant_id: uuid.UUID) -> list[str]:

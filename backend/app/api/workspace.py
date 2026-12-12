@@ -106,7 +106,8 @@ async def erase(
     (docs/decisions.md → «Удаление всех данных кабинета»). Only with two-factor login on,
     confirmed with the password and a code from the app, so neither a stolen session nor a
     known password alone can do it; misses count with wrong logins. The account, its
-    settings, the subscription and the audit log stay (app/core/erase.py)."""
+    settings, the subscription, the audit log and the daily counters of the work stay
+    (app/core/erase.py)."""
     assert user.tenant_id is not None
     owner = await system.get_one(User, user.id, with_for_update=True)
     if owner.totp_enabled_at is None or owner.totp_secret_encrypted is None:

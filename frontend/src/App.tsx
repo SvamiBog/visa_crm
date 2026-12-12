@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { apiGet } from "./api";
 import { homePath, useMe, type Role } from "./auth";
+import { useAdminFeatures } from "./overview";
 import { lazyPage } from "./components/LazyPage";
 import { Shell } from "./components/Shell";
 import { BookingsPage } from "./pages/bookings/BookingsPage";
@@ -36,6 +37,7 @@ const DictionariesPage = lazyPage(
 );
 const EmployeesPage = lazyPage(() => import("./pages/cabinet/EmployeesPage"), "EmployeesPage");
 const ImportPage = lazyPage(() => import("./pages/import/ImportPage"), "ImportPage");
+const OverviewPage = lazyPage(() => import("./pages/admin/OverviewPage"), "OverviewPage");
 const ReferencePage = lazyPage(() => import("./pages/admin/ReferencePage"), "ReferencePage");
 const RegistrarsPage = lazyPage(
   () => import("./pages/registrars/RegistrarsPage"),
@@ -87,6 +89,14 @@ function WorkspaceAudit() {
     queryFn: () => apiGet<{ timezone: string }>("/workspace"),
   });
   return <AuditPage scope="workspace" timeZone={workspace.data?.timezone} />;
+}
+
+/** The admin's home: the overview when it is on (PLATFORM_ANALYTICS, backlog 3.9), otherwise
+ * the specialists as before. */
+function AdminHome() {
+  const features = useAdminFeatures();
+  if (features.isPending) return null;
+  return features.data?.platform_analytics ? <OverviewPage /> : <SpecialistsPage />;
 }
 
 /** Settings open inside the user's own area: the admin panel or the cabinet. */
@@ -144,6 +154,16 @@ export default function App() {
         />
         <Route
           path="/admin"
+          element={
+            <RequireUser roles={["admin"]}>
+              <Shell area="admin">
+                <AdminHome />
+              </Shell>
+            </RequireUser>
+          }
+        />
+        <Route
+          path="/admin/specialists"
           element={
             <RequireUser roles={["admin"]}>
               <Shell area="admin">
