@@ -23,8 +23,9 @@ from app.api.appointments import (
     average_waits,
     entry_out,
 )
-from app.api.cases import Member, _audit, _case
+from app.api.case_common import Member, load_case
 from app.api.deps import CurrentUser, TenantSession, require_module, workspace_today
+from app.core.audit import record_case
 from app.core.cases import advance
 from app.core.days import Day
 from app.core.employee_limits import open_card
@@ -184,7 +185,7 @@ async def put_in_queue(
 ) -> list[QueueEntryOut]:
     """Put a case — or its whole group — in the waiting list. Group members already in
     the queue are left as they are."""
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     cases = [case]
     if body.with_group and case.group_id is not None:
         cases = list(
@@ -218,7 +219,7 @@ async def put_in_queue(
     stages = {c.id: c.stage for c in cases}
     for entry in entries:
         member = next(c for c in cases if c.id == entry.case_id)
-        _audit(session, AuditAction.CASE_QUEUED, user, member, {"entry": str(entry.id)})
+        record_case(session, AuditAction.CASE_QUEUED, user, member, {"entry": str(entry.id)})
     await session.commit()
     today = await workspace_today(session, user.tenant_id)
     for entry in entries:
@@ -231,10 +232,10 @@ async def update_queue_entry(
     entry_id: uuid.UUID, body: QueueUpdate, user: Member, session: TenantSession
 ) -> QueueEntryOut:
     entry = await _entry(session, entry_id)
-    case = await _case(session, entry.case_id)
+    case = await load_case(session, entry.case_id)
     changes = body.model_dump(exclude_unset=True, exclude={"group_cases"})
     appointment_on = changes.pop("appointment_on", None)
-    members = [await _case(session, member_id) for member_id in set(body.group_cases)]
+    members = [await load_case(session, member_id) for member_id in set(body.group_cases)]
     if any(m.id == case.id or m.group_id is None or m.group_id != case.group_id for m in members):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "not_in_group")
     for opened in dict.fromkeys([case.contact_id, *(m.contact_id for m in members)]):
@@ -258,7 +259,7 @@ async def update_queue_entry(
         _set_appointment(case, appointment_on)
     await _flush_or_conflict(session, "already_queued")
     if changed:
-        _audit(
+        record_case(
             session,
             AuditAction.CASE_QUEUE_UPDATED,
             user,
@@ -298,7 +299,7 @@ async def _same_letter(
         changed.append("appointment_on")
     if changed:
         details = {"fields": ",".join(changed)} | ({"entry": str(entry.id)} if entry else {})
-        _audit(session, AuditAction.CASE_QUEUE_UPDATED, user, case, details)
+        record_case(session, AuditAction.CASE_QUEUE_UPDATED, user, case, details)
 
 
 # --- Application attempts (windowed) -------------------------------------------------
@@ -310,7 +311,7 @@ async def send_attempt(
 ) -> AttemptOut:
     """Send an application (again). The window comes from the country rule; an open
     attempt past its deadline is closed as expired, an open one within it is refused."""
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     await open_card(session, user, case.contact_id)  # an attempt of the card (Т.14)
     window = await session.scalar(
         select(CountryRule.window_days).where(
@@ -346,7 +347,7 @@ async def send_attempt(
     )
     session.add(attempt)
     await _flush_or_conflict(session, "attempt_open")
-    _audit(session, AuditAction.CASE_ATTEMPT_SENT, user, case, {"attempt": str(attempt.id)})
+    record_case(session, AuditAction.CASE_ATTEMPT_SENT, user, case, {"attempt": str(attempt.id)})
     await session.commit()
     await session.refresh(attempt)
     return attempt_out(attempt, today)
@@ -360,7 +361,7 @@ async def update_attempt(
     Clearing the outcome reopens it. A typo in the sent date is corrected here rather than
     by cancelling and sending again, which would count a false attempt."""
     attempt = await _attempt(session, attempt_id)
-    case = await _case(session, attempt.case_id)
+    case = await load_case(session, attempt.case_id)
     await open_card(session, user, case.contact_id)
     today = await workspace_today(session, user.tenant_id)
     changes: dict[str, Any] = body.model_dump(exclude_unset=True)
@@ -387,7 +388,7 @@ async def update_attempt(
         _set_appointment(case, appointment_on)
     await _flush_or_conflict(session, "attempt_open")
     if changed:
-        _audit(
+        record_case(
             session,
             AuditAction.CASE_ATTEMPT_UPDATED,
             user,

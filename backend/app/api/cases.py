@@ -3,36 +3,42 @@ structured visa result. «Создать кейс» from a consultation creates 
 applicant and joins them in a submission group.
 
 Closed by the «clients» and «cases» modules: cases live in the client's card. Audit
-events carry ids and the names of changed fields only.
+events carry ids and the names of changed fields only. What the clients and queues
+routers share with this one is in app/api/case_common.py and app/core/case_deletion.py
+(backlog 3.13.2).
 """
 
 import uuid
-from datetime import date, datetime, timedelta
-from decimal import Decimal
+from datetime import date, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import (
     ColumnElement,
     Date,
     and_,
     any_,
     cast,
-    delete,
     func,
     or_,
     select,
     text,
     true,
-    tuple_,
-    update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.appointments import AttemptOut, QueueEntryOut, appointments_of, average_waits
-from app.api.bookings import BookingOut, bookings_of
+from app.api.case_common import (
+    CaseContents,
+    CaseOut,
+    GroupMember,
+    Member,
+    case_contents,
+    cases_out,
+    load_case,
+    sources_of,
+)
 from app.api.client_status import Tab, latest_consultation, tab_of
 from app.api.deps import (
     CurrentUser,
@@ -41,15 +47,14 @@ from app.api.deps import (
     require_specialist,
     workspace_today,
 )
-from app.core import import_jobs
-from app.core.audit import record
+from app.core.audit import record, record_case
+from app.core.case_deletion import delete_cases, refuse_while_importing, remove_from_group
 from app.core.cases import (
     PLACE_FIELDS,
     RESULT_FIELDS,
     VISA_DETAILS,
     ResultPeriod,
     advance,
-    appeal_until,
     by_dates,
     cleared_by_outcome,
     for_group_member,
@@ -57,16 +62,10 @@ from app.core.cases import (
 )
 from app.core.days import Day
 from app.core.employee_limits import LimitKind, open_card, watch
-from app.core.finance import money
+from app.core.import_jobs import ImportRunning
 from app.core.names import NAME_PARTS, NamePart, name_fields, tidy
 from app.models import (
-    ApplicationAttempt,
     AuditAction,
-    Booking,
-    BookingType,
-    CaseExpense,
-    CaseFinance,
-    CasePayment,
     CaseStage,
     Consultation,
     Contact,
@@ -75,21 +74,16 @@ from app.models import (
     CountryRule,
     Decision,
     EmailOwner,
-    EmployeeCase,
-    PackageItem,
-    PartnerTermsType,
     Registrar,
     SubmissionGroup,
     Tenant,
     UserRole,
-    VacIdentifierType,
     VaultEntry,
     VisaCase,
     VisaCenter,
     VisaEntries,
     VisaOutcome,
     VisaPurpose,
-    WaitingListEntry,
 )
 from app.models.dictionaries import Hall
 
@@ -98,7 +92,6 @@ router = APIRouter(
     dependencies=[Depends(require_module("clients")), Depends(require_module("cases"))],
 )
 
-Member = Annotated[CurrentUser, Depends(require_module("cases"))]
 # A case given to an employee opens its whole submission group to them
 # (employee_sees_case, migration 0031), so who joins which group is the specialist's
 # call, like the ticks themselves (app/api/case_access.py).
@@ -198,109 +191,11 @@ class CaseUpdate(BaseModel):
         return value
 
 
-class GroupMember(BaseModel):
-    case_id: uuid.UUID
-    number: int
-    contact_id: uuid.UUID
-    full_name: str
-    destination_id: uuid.UUID
-    stage: CaseStage
-    # The member's own result: the case form offers the same result only to those
-    # without one (pilot fix 7).
-    outcome: VisaOutcome | None = None
-
-
-class CaseSource(BaseModel):
-    """The consultation a case was opened from and whose it was (pilot fix 2)."""
-
-    consultation_id: uuid.UUID
-    held_on: date
-    contact_id: uuid.UUID
-    full_name: str
-
-
-class CaseOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: uuid.UUID
-    number: int
-    contact_id: uuid.UUID
-    group_id: uuid.UUID | None
-    consultation_id: uuid.UUID | None
-    previous_case_id: uuid.UUID | None
-    destination_id: uuid.UUID
-    purpose_id: uuid.UUID | None
-    submission_country_id: uuid.UUID
-    visa_center_id: uuid.UUID | None
-    registrar_id: uuid.UUID | None
-    hall: Hall | None
-    stage: CaseStage
-    submission_on: date | None
-    questionnaire_due_on: date | None
-    questionnaire_received_on: date | None
-    documents_due_on: date | None
-    outcome: VisaOutcome | None
-    decided_on: date | None
-    visa_entries: VisaEntries | None
-    visa_valid_from: date | None
-    visa_valid_to: date | None
-    stay_days: int | None
-    after_appeal: bool
-    created_at: datetime
-    # The other cases of the submission group.
-    group: list[GroupMember] = []
-    # Its consultation, when the user sees whose it was.
-    source: CaseSource | None = None
-    # From the country rules: does the consulate accept appeals (None: not known), and
-    # the last day to appeal a refusal.
-    appeals_accepted: bool | None = None
-    appeal_until: date | None = None
-    # Number and email the visa center knows the client by.
-    vac_number: str | None
-    application_email: str | None
-    application_email_owner: EmailOwner | None
-    # From the country rule: how the appointment is got and what the number is.
-    booking_type: BookingType | None = None
-    identifier_type: VacIdentifierType | None = None
-    window_days: int | None = None
-    queue_entries: list[QueueEntryOut] = []
-    attempts: list[AttemptOut] = []
-    # Average days from the queue to the letter for this country, city and purpose.
-    average_wait_days: int | None = None
-    # Hotels and the flight booking for the document package.
-    bookings: list[BookingOut] = []
-
-
 class GroupIn(BaseModel):
     case_id: uuid.UUID
 
 
 # --- Helpers -------------------------------------------------------------------------
-
-
-def _audit(
-    session: AsyncSession,
-    action: AuditAction,
-    user: CurrentUser,
-    case: VisaCase,
-    details: dict[str, Any] | None = None,
-) -> None:
-    record(
-        session,
-        action,
-        actor=user,
-        target_type="case",
-        target_id=case.id,
-        details={"contact": str(case.contact_id), **(details or {})},
-    )
-
-
-async def _case(session: AsyncSession, case_id: uuid.UUID) -> VisaCase:
-    """RLS hides other workspaces' rows, so their ids are simply not found."""
-    case = await session.get(VisaCase, case_id)
-    if case is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    return case
 
 
 async def _open_card_of(session: AsyncSession, user: CurrentUser, case: VisaCase) -> None:
@@ -363,110 +258,6 @@ async def _next_numbers(session: AsyncSession, tenant_id: uuid.UUID, count: int)
         or 0,
     )
     return [last + i for i in range(1, count + 1)]
-
-
-async def sources_of(session: AsyncSession, cases: list[VisaCase]) -> dict[uuid.UUID, CaseSource]:
-    """The consultation each case was opened from, with whose it was (pilot fix 2). RLS
-    hides a consultation and a card an employee does not see: then there is no source,
-    so a name never reaches them through the link."""
-    ids = {c.consultation_id for c in cases if c.consultation_id is not None}
-    if not ids:
-        return {}
-    found = {
-        consultation_id: CaseSource(
-            consultation_id=consultation_id, held_on=held_on, contact_id=contact_id, full_name=name
-        )
-        for consultation_id, held_on, contact_id, name in await session.execute(
-            select(
-                Consultation.id, Consultation.held_on, Consultation.contact_id, Contact.full_name
-            )
-            .join(Contact, Contact.id == Consultation.contact_id)
-            .where(Consultation.id.in_(ids))
-        )
-    }
-    return {
-        c.id: found[c.consultation_id]
-        for c in cases
-        if c.consultation_id is not None and c.consultation_id in found
-    }
-
-
-async def cases_out(session: AsyncSession, cases: list[VisaCase]) -> list[CaseOut]:
-    """Cases with their group members and the appeal rules of their country pair."""
-    group_ids = {c.group_id for c in cases if c.group_id is not None}
-    members: dict[uuid.UUID, list[GroupMember]] = {}
-    if group_ids:
-        rows = await session.execute(
-            select(VisaCase, Contact.full_name)
-            .join(Contact, Contact.id == VisaCase.contact_id)
-            .where(VisaCase.group_id.in_(group_ids))
-            .order_by(VisaCase.number)
-        )
-        for member, name in rows:
-            assert member.group_id is not None
-            members.setdefault(member.group_id, []).append(
-                GroupMember(
-                    case_id=member.id,
-                    number=member.number,
-                    contact_id=member.contact_id,
-                    full_name=name,
-                    destination_id=member.destination_id,
-                    stage=member.stage,
-                    outcome=member.outcome,
-                )
-            )
-    pairs = {(c.destination_id, c.submission_country_id) for c in cases}
-    rules: dict[tuple[uuid.UUID, uuid.UUID], CountryRule] = {}
-    if pairs:
-        for rule in await session.scalars(
-            select(CountryRule).where(
-                tuple_(CountryRule.destination_id, CountryRule.submission_id).in_(list(pairs))
-            )
-        ):
-            rules[(rule.destination_id, rule.submission_id)] = rule
-
-    today = await workspace_today(session, cases[0].tenant_id) if cases else None
-    appointments = await appointments_of(session, cases, today) if today else {}
-    bookings = await bookings_of(session, cases, today) if today else {}
-    waits = await average_waits(session) if cases else {}
-    sources = await sources_of(session, cases)
-
-    result = []
-    for case in cases:
-        out = CaseOut.model_validate(case)
-        if case.group_id is not None:
-            out.group = [m for m in members[case.group_id] if m.case_id != case.id]
-        out.queue_entries, out.attempts = appointments.get(case.id, ([], []))
-        out.bookings = bookings.get(case.id, [])
-        out.source = sources.get(case.id)
-        wait = waits.get((case.destination_id, case.visa_center_id, case.purpose_id))
-        out.average_wait_days = wait[0] if wait else None
-        rule = rules.get((case.destination_id, case.submission_country_id))
-        if rule is not None:
-            out.booking_type = rule.booking_type
-            out.identifier_type = rule.identifier_type
-            out.window_days = rule.window_days
-            out.appeals_accepted = rule.appeals_accepted
-            out.appeal_until = appeal_until(
-                case.outcome,
-                case.decided_on,
-                case.after_appeal,
-                rule.appeal_deadline_days if rule.appeals_accepted else None,
-            )
-        result.append(out)
-    return result
-
-
-async def cases_of(session: AsyncSession, contact_id: uuid.UUID) -> list[CaseOut]:
-    """A contact's cases for the card, newest first."""
-    cases = list(
-        await session.scalars(
-            select(VisaCase)
-            .where(VisaCase.contact_id == contact_id)
-            .order_by(VisaCase.number.desc())
-        )
-    )
-    return await cases_out(session, cases)
 
 
 async def _one_out(session: AsyncSession, case: VisaCase) -> CaseOut:
@@ -617,7 +408,7 @@ async def create_cases(
     await session.flush()
     for case in cases:
         linked = {"previous": str(case.previous_case_id)} if case.previous_case_id else None
-        _audit(session, AuditAction.CASE_CREATED, user, case, linked)
+        record_case(session, AuditAction.CASE_CREATED, user, case, linked)
     if consultation is not None and consultation.decision != Decision.YES:
         consultation.decision = Decision.YES
         record(
@@ -797,14 +588,14 @@ async def move_cases(body: StageIn, user: Member, session: TenantSession) -> Res
     for case in cases:
         if case.stage != body.stage:
             case.stage = body.stage
-            _audit(session, AuditAction.CASE_UPDATED, user, case, {"fields": "stage"})
+            record_case(session, AuditAction.CASE_UPDATED, user, case, {"fields": "stage"})
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/cases/{case_id}")
 async def get_case(case_id: uuid.UUID, user: Member, session: TenantSession) -> CaseOut:
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     # An employee's open counts against their daily limit and goes to the log (Т.14).
     await watch(session, user, LimitKind.CARDS, "case", case.id, AuditAction.CASE_VIEWED)
     return await _one_out(session, case)
@@ -814,7 +605,7 @@ async def get_case(case_id: uuid.UUID, user: Member, session: TenantSession) -> 
 async def update_case(
     case_id: uuid.UUID, body: CaseUpdate, user: Member, session: TenantSession
 ) -> CaseOut:
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     await _open_card_of(session, user, case)
     changes = body.model_dump(
         exclude_unset=True, exclude={"fill_group", "apply_to_group", "result_to_group"}
@@ -868,7 +659,7 @@ async def update_case(
         session, case.destination_id, case.submission_country_id, case.visa_center_id
     )
     if changed:
-        _audit(session, AuditAction.CASE_UPDATED, user, case, {"fields": ",".join(changed)})
+        record_case(session, AuditAction.CASE_UPDATED, user, case, {"fields": ",".join(changed)})
     if body.fill_group and case.group_id is not None:
         await _fill_group(session, user, case)
     shared = {f: changes[f] for f in changed} if body.apply_to_group else {}
@@ -909,7 +700,9 @@ async def _apply_to_group(
         for field in fields:
             setattr(member, field, taken[field])
         if fields:
-            _audit(session, AuditAction.CASE_UPDATED, user, member, {"fields": ",".join(fields)})
+            record_case(
+                session, AuditAction.CASE_UPDATED, user, member, {"fields": ",".join(fields)}
+            )
 
 
 async def _fill_group(session: AsyncSession, user: CurrentUser, case: VisaCase) -> None:
@@ -928,7 +721,9 @@ async def _fill_group(session: AsyncSession, user: CurrentUser, case: VisaCase) 
             member.application_email_owner = case.application_email_owner
             changed += ["application_email", "application_email_owner"]
         if changed:
-            _audit(session, AuditAction.CASE_UPDATED, user, member, {"fields": ",".join(changed)})
+            record_case(
+                session, AuditAction.CASE_UPDATED, user, member, {"fields": ",".join(changed)}
+            )
 
 
 # --- Submission groups ---------------------------------------------------------------
@@ -943,7 +738,7 @@ async def group_candidates(
     1.15.11), so the family member is looked up, not offered. The case's own client is
     never offered: one person is not filed twice in a family. The answer lists that
     client's cases, so it opens their card (Т.14)."""
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     if await session.get(Contact, contact_id) is not None:  # an unknown id finds nothing
         await open_card(session, user, contact_id)
     query = (
@@ -979,8 +774,8 @@ async def join_group(
     group's other cases she never gave them."""
     if body.case_id == case_id:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "self_link")
-    case = await _case(session, case_id)
-    other = await _case(session, body.case_id)
+    case = await load_case(session, case_id)
+    other = await load_case(session, body.case_id)
     await _open_card_of(session, user, case)
     if case.group_id is not None and case.group_id == other.group_id:
         return await _one_out(session, case)
@@ -995,68 +790,24 @@ async def join_group(
     for member in (case, other):
         if member.group_id != group_id:
             member.group_id = group_id
-            _audit(session, AuditAction.CASE_GROUPED, user, member, {"group": str(group_id)})
+            record_case(session, AuditAction.CASE_GROUPED, user, member, {"group": str(group_id)})
     await session.commit()
     return await _one_out(session, case)
-
-
-async def _leave(session: AsyncSession, user: CurrentUser, case: VisaCase) -> None:
-    """The case leaves its group; a group left with one case is dissolved. Only the
-    specialist gets here (leave_group, delete_case)."""
-    group_id = case.group_id
-    case.group_id = None
-    _audit(session, AuditAction.CASE_UNGROUPED, user, case, {"group": str(group_id)})
-    await session.flush()
-    # The specialist's session sees every case of the group, so this is its real
-    # membership: deleting the group clears group_id of every member through the foreign
-    # key, past Row-Level Security, and each of them is logged below.
-    remaining = list(await session.scalars(select(VisaCase).where(VisaCase.group_id == group_id)))
-    if len(remaining) <= 1:
-        for member in remaining:
-            member.group_id = None
-            _audit(session, AuditAction.CASE_UNGROUPED, user, member, {"group": str(group_id)})
-        await session.flush()
-        group = await session.get(SubmissionGroup, group_id)
-        if group is not None:
-            await session.delete(group)
 
 
 @router.delete("/cases/{case_id}/group", status_code=status.HTTP_204_NO_CONTENT)
 async def leave_group(case_id: uuid.UUID, user: Specialist, session: TenantSession) -> Response:
     """The case leaves its group; a group left with one case is dissolved. The specialist
     only (see join_group)."""
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     if case.group_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    await _leave(session, user, case)
+    await remove_from_group(session, user, case)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # --- Deleting a case -----------------------------------------------------------------
-
-
-class CaseContents(BaseModel):
-    """What cases hold, for the question before they are deleted: they go at once with all
-    of it (owner's decision 2026-11-24). Counts; the payments' sum is in the workspace's
-    base currency."""
-
-    payments: int
-    payments_total: Decimal
-    expenses: int
-    # Talons a registrar charged: his balance changes when they go.
-    talons: int
-    # Partner payouts marked as paid.
-    partner_payouts: int
-    attempts: int
-    queue_entries: int
-    package_items: int
-    bookings: int
-    outcomes: int
-    employees: int
-    # Cases with a price, a prepayment, a consultation credit or the partner's terms and no
-    # money moved: they go too, and the client's balance with them (backlog 1.15.12).
-    terms: int
 
 
 class CaseDeletion(CaseContents):
@@ -1069,83 +820,9 @@ class CaseDeletion(CaseContents):
     templates: int
 
 
-async def case_contents(session: AsyncSession, cases: ColumnElement[bool]) -> CaseContents:
-    """What the cases matching `cases` hold (one case, or all of a client's)."""
-    ids = select(VisaCase.id).where(cases)
-
-    async def count(model: Any, *where: ColumnElement[bool]) -> int:
-        query = select(func.count()).select_from(model).where(model.case_id.in_(ids), *where)
-        return await session.scalar(query) or 0
-
-    total = await session.scalar(
-        select(func.sum(CasePayment.amount_base)).where(CasePayment.case_id.in_(ids))
-    )
-    outcomes = await session.scalar(
-        select(func.count()).select_from(VisaCase).where(cases, VisaCase.outcome.is_not(None))
-    )
-    return CaseContents(
-        payments=await count(CasePayment),
-        payments_total=money(total or Decimal(0)),
-        expenses=await count(CaseExpense),
-        talons=await count(CaseFinance, CaseFinance.registrar_fee_amount.is_not(None)),
-        partner_payouts=await count(CaseFinance, CaseFinance.partner_paid_on.is_not(None)),
-        attempts=await count(ApplicationAttempt),
-        queue_entries=await count(WaitingListEntry),
-        package_items=await count(PackageItem),
-        bookings=await count(Booking),
-        outcomes=outcomes or 0,
-        employees=await count(EmployeeCase),
-        terms=await count(
-            CaseFinance,
-            or_(
-                CaseFinance.price.is_not(None),
-                CaseFinance.prepayment.is_not(None),
-                CaseFinance.consultation_credit > 0,
-                CaseFinance.partner_terms.in_([PartnerTermsType.PERCENT, PartnerTermsType.FIXED]),
-            ),
-        ),
-    )
-
-
-def refuse_while_importing(tenant_id: uuid.UUID | None) -> None:
-    """An import writing cards now could put back what a deletion takes away, or stop on a
-    case deleted under it."""
-    if any(job.kind == "import" for job in import_jobs.running(tenant_id)):
-        raise HTTPException(status.HTTP_409_CONFLICT, "import_running")
-
-
-async def delete_cases(session: AsyncSession, user: CurrentUser, cases: list[VisaCase]) -> None:
-    """Delete the cases with everything they hold, by the foreign keys (ON DELETE CASCADE):
-    payments, expenses, the finances with the talon and the partner payout, attempts, the
-    waiting list, package marks, bookings, employees' grants. Vault accounts and templates
-    given for them stay with the client (SET NULL); none of the rows that go holds a
-    stored file. Each case leaves its group and is logged; the highest number is kept, so
-    it is never given again (migration 0038)."""
-    if not cases:
-        return
-    for case in cases:
-        group_id = case.group_id
-        if group_id is not None:
-            await _leave(session, user, case)
-        _audit(
-            session,
-            AuditAction.CASE_DELETED,
-            user,
-            case,
-            {"number": case.number} | ({"group": str(group_id)} if group_id else {}),
-        )
-    highest = max(case.number for case in cases)
-    await session.execute(
-        update(Tenant)
-        .where(Tenant.id == user.tenant_id)
-        .values(max_deleted_case_number=func.greatest(Tenant.max_deleted_case_number, highest))
-    )
-    await session.execute(delete(VisaCase).where(VisaCase.id.in_([case.id for case in cases])))
-
-
 async def _deletable(session: AsyncSession, user: CurrentUser, case_id: uuid.UUID) -> VisaCase:
     """Another workspace's case is not found; an employee may not delete one."""
-    case = await _case(session, case_id)
+    case = await load_case(session, case_id)
     if user.role != UserRole.SPECIALIST:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "forbidden")
     return case
@@ -1178,7 +855,10 @@ async def delete_case(case_id: uuid.UUID, user: Member, session: TenantSession) 
     only; the question before it names all of it (case_deletion). A group the case was in
     is rebuilt without it."""
     case = await _deletable(session, user, case_id)
-    refuse_while_importing(user.tenant_id)
+    try:
+        refuse_while_importing(user.tenant_id)
+    except ImportRunning as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
     await delete_cases(session, user, [case])
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -1,7 +1,7 @@
 """Reading a JSON file of the VisaCRM data format, version 2 (backlog 1.27, docs/data-format.md →
 «Версия 2»). A client's records lie inside the client and a case's inside the case. The reader
 turns them into the rows of the same Workbook an XLSX file becomes (app/core/workbook.py), so
-the import (app/core/data_import.py), its rules and its memory of earlier files are one for
+the import (app/core/data_import/), its rules and its memory of earlier files are one for
 both: codes made here link the rows, as the specialist's codes link the sheets.
 
 The file comes from the user and is read in the parser process (workbook.parse_upload). Python

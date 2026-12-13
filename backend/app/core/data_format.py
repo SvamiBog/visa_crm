@@ -1,7 +1,7 @@
 """The VisaCRM data format (backlog 1.21, docs/data-format.md): one XLSX workbook that the
 import takes and the export gives. Its sheets and columns in Russian and English, what each
 column holds and which ones are required. The reader (app/core/workbook.py), the import
-(app/core/data_import.py), the template and the prompt's list of columns are built from
+(app/core/data_import/), the template and the prompt's list of columns are built from
 here, so they cannot drift apart.
 
 A column is a key (the row's own code or a code of another sheet's row), data, or a
