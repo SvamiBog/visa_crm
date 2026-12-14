@@ -21,7 +21,7 @@ If it is unclear which mode, you are in Review.
 From `CLAUDE.md`:
 
 - **No literal strings.** Every label is a key in `frontend/src/locales/ru.json`, with `en.json` complete. A rename is a change to the key's text in **both** locales (Russian is primary, taken from where the string appears), not a string in a component. Keep keys, plurals and placeholders in step — the `ecc-i18n-sync` skill is the procedure.
-- **No colours, fonts, radii in components** — only the theme variables (`--c-*`, `--font-*`, `--radius-*`) of `frontend/src/styles.css`. The app has four themes (`blue` default, `dark`, `warm`, `minimal`); anything you change must hold in all four.
+- **No colours, fonts, radii in components** — only the theme variables (`--c-*`, `--font-*`, `--radius-*`) of `frontend/src/styles/themes.css`. The app has four themes (`blue` default, `dark`, `warm`, `minimal`); anything you change must hold in all four.
 - **Roles and modules decide visibility already.** The nav (`frontend/src/components/Shell.tsx`) hides an item unless the user has that module and role; an employee sees only granted modules and cases. “Hide and reveal” means *progressive disclosure within a screen* (advanced fields, rare actions behind a “More” / expander, secondary columns), **never** hiding something a role is entitled to or weakening an access check — that is the security agents' ground, not yours.
 - **No `data-testid`.** Tests find elements by role and translated name; keep it that way.
 - **Time, money, i18n** stay as the project rules say; you are not changing business logic.

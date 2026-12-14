@@ -40,7 +40,7 @@ You are a senior TypeScript reviewer for the VisaCRM frontend: React 18, TypeScr
 
 ### HIGH — project rules
 - A literal interface string instead of `t("…")`; a key added to `ru.json` without `en.json` or the reverse (plural keys differ by suffix: `_one/_few/_many` in Russian, `_one/_other` in English).
-- Colours, fonts or radii in components instead of `--c-*`, `--font-*`, `--radius-*` from `frontend/src/styles.css`.
+- Colours, fonts or radii in components instead of `--c-*`, `--font-*`, `--radius-*` from `frontend/src/styles/themes.css`.
 - Money computed in the browser instead of shown from the API (`backend/app/core/finance.py` owns the formulas).
 
 ### MEDIUM

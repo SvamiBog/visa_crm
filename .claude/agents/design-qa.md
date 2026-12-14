@@ -25,7 +25,7 @@ git diff $BASE -- frontend/src                                          # read e
 Map each changed file to the screens that show it:
 - `frontend/src/pages/<area>/…` → its route in `frontend/src/App.tsx`;
 - a component in `frontend/src/components/` → every page that renders it (`grep -rln "<ComponentName" frontend/src/pages`);
-- `frontend/src/styles.css`, the shell (`Shell.tsx`), a shared form or button → all main screens (`--preset key`), because a shared rule moves everything.
+- Any stylesheet of `frontend/src/styles/` or the order of `styles.css`, the shell (`Shell.tsx`), a shared form or button → all main screens (`--preset key`), because a shared rule moves everything, and shared classes still sit in screens' files (`.checkbox` in `two-factor.css`, `.card-head` and `.chips` in `client-card.css`; debt Д-57). Add the screens and forms where the changed classes appear: `grep -rln` each changed selector's class in `frontend/src`.
 
 List the forms, dialogs, expanders and tabs the change adds or alters, with the visible name of the control that opens each: they are measured with `--open`.
 
@@ -60,10 +60,10 @@ Read the screenshots (the Read tool shows images): 390px dark and blue first —
 
 ```bash
 git diff $BASE -- 'frontend/src/**/*.tsx' | grep -nE '^\+.*(#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|style=\{\{|font-(size|family|weight)\s*:)'
-git diff $BASE -- frontend/src/styles.css | grep -nE '^\+.*(#[0-9a-fA-F]{3,8}\b|rgba?\(|font-size:\s*1[35]px|font-weight:\s*[7-9]00)'
+git diff $BASE -- frontend/src/styles.css frontend/src/styles/ | grep -nE '^\+.*(#[0-9a-fA-F]{3,8}\b|rgba?\(|font-size:\s*1[35]px|font-weight:\s*[7-9]00)'
 ```
 
-- Colours, fonts and radii only from the theme variables (`--c-*`, `--font-*`, `--radius-*`); a new colour in `styles.css` is defined in all four themes.
+- Colours, fonts and radii only from the theme variables (`--c-*`, `--font-*`, `--radius-*`); a new colour is defined in all four themes of `frontend/src/styles/themes.css`.
 - No inline `style` for look; no strings outside `t()`; a new label in both `ru.json` and `en.json`.
 - Labels tied to their fields (`<label>` around or `htmlFor`), focus visible, controls reachable by keyboard, `aria-expanded` on what opens and closes.
 - A hover rule only under `@media (hover: hover) and (pointer: fine)`; pressed state also for touch.
