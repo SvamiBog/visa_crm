@@ -1,0 +1,125 @@
+/* Phone: the frequent pages on a bar at the bottom, under the thumb; «Ещё» opens the rest
+   of the menu as a sheet above the bar. A page starts on the first screen. */
+@media (max-width: 720px) {
+  /* One column, no wrapping: otherwise the column grows to the widest table on the page
+     and the whole page scrolls sideways instead of the table. */
+  /* The bar stands above the phone's own gesture strip: the page is drawn to the screen's
+     edge (viewport-fit=cover) and the bar is taller by the strip's height, so its buttons
+     never slide under the strip while the browser's toolbar hides on scroll. */
+  .shell {
+    --tabbar-safe: env(safe-area-inset-bottom, 0px);
+    --tabbar-h: calc(60px + var(--tabbar-safe));
+    flex-direction: column;
+  }
+
+  .content {
+    flex: 1;
+    padding: 16px 16px calc(var(--tabbar-h) + 20px);
+  }
+
+  /* Above the sheet of «Ещё», so the sheet slides up from behind the bar. */
+  .tabbar {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 41;
+    height: var(--tabbar-h);
+    padding-bottom: var(--tabbar-safe);
+    background: var(--c-nav);
+    border-top: 1px solid var(--c-nav-line);
+  }
+
+  /* While the on-screen keyboard is open it needs the room. A field that merely keeps
+     the focus (a list after a choice, a field after the keyboard is closed) leaves the
+     bar in place: it is the only way to the menu. */
+  .shell.keyboard-open .tabbar {
+    display: none;
+  }
+
+  .sidebar {
+    display: none;
+  }
+
+  .sidebar.open {
+    display: flex;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: var(--tabbar-h);
+    z-index: 40;
+    height: auto;
+    max-height: calc(100dvh - var(--tabbar-h) - 48px);
+    padding: 12px 12px 8px;
+    border-top: 1px solid var(--c-nav-line);
+    border-radius: var(--radius) var(--radius) 0 0;
+    overscroll-behavior: contain;
+  }
+
+  /* The bar already has the logo's place and the frequent pages. */
+  .sidebar-bar,
+  .sidebar-area,
+  .nav-a.on-tabs {
+    display: none;
+  }
+
+  .sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0 0 var(--tabbar-h);
+    z-index: 39;
+    background: color-mix(in srgb, var(--c-nav) 55%, transparent);
+    animation: fade-in 280ms var(--ease-out);
+  }
+
+  /* The row of settings runs to the screen's edges. */
+  .settings-nav {
+    margin: 0 -16px 16px;
+    padding: 0 16px 4px;
+  }
+
+  /* A row's buttons stand in one line and a short value keeps to one line (backlog 2.22):
+     the table scrolls sideways anyway, and buttons wrapped in the narrow last column made a
+     row two to four times higher. A tablet and a desktop keep the wrapping: there a table
+     in one line would grow wider than its card. */
+  .tbl .actions {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  .tbl .nowrap-phone {
+    white-space: nowrap;
+  }
+}
+
+/* The sheet rises from behind the bar by its own height, on the iOS sheet curve, and the
+   shade fades in with it. It closes at once: a tap on a link is answered by the new page,
+   not by a sheet still on its way down. So there is nothing to interrupt, and keyframes
+   also run in the older phone browsers that lack @starting-style. With reduced motion
+   the sheet only fades in. */
+@media (max-width: 720px) {
+  .sidebar.open {
+    animation: sheet-up 280ms var(--ease-drawer);
+  }
+}
+
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .sidebar.open {
+    animation: fade-in 200ms ease;
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+

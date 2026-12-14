@@ -1,0 +1,61 @@
+/* Directions builder: how a destination is booked, one card per way (backlog 1.20) */
+.booking-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.booking-options legend {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.booking-option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.booking-option:has(input:checked) {
+  border-color: var(--c-primary);
+  background: var(--c-primary-soft);
+}
+
+.booking-option input {
+  margin-top: 3px;
+}
+
+.booking-option > span > span {
+  display: block;
+}
+
+.booking-option-title {
+  font-weight: 600;
+}
+
+/* Cities of a direction: chips in a row, not pushed apart like the module stages */
+.module-block .chips .chip {
+  margin-left: 0;
+}
+
+/* The hint, the city tags, the input and the suggestions each get the same gap */
+.module-block.city-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px 16px;
+}
+
+/* «Изменить» and «Копировать» side by side: rows stay one line high */
+.tbl .actions.actions-row {
+  flex-wrap: nowrap;
+}
+

@@ -1,0 +1,53 @@
+/* Document checklists */
+.checklist .chips {
+  margin-top: 4px;
+}
+
+/* What a paste or a copy will add, in its form before it is saved: the counts, then the
+   names; a name the list already has is muted. */
+.fill-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.fill-preview > * {
+  margin: 0;
+}
+
+/* Another country's preview is on its way: the last one stays, dimmed, so nothing jumps */
+.fill-preview[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.fill-preview .plain-list li {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 12px;
+}
+
+.fill-preview .plain-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.fill-preview .plain-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* «Показать все» under a long preview starts at the names' edge */
+.fill-preview > .link-button {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
+.checklist-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0 12px;
+}
+

@@ -19,7 +19,7 @@ One epic, one night, one PR (backlog 3.11.3; owner's decision of 09.12.2026, `do
 3. Every task is an item in `docs/backlog.md` with «Готово, когда …», areas and level (a task marked «(предв.)» on the card has no item yet); no question it depends on is open in `docs/open-questions.md`. Exception the owner allowed: the night writes the items itself as its first commit when the card says so (EP-17, EN-01); the owner's yes on them comes with the PR.
 4. The epics it depends on are merged and accepted (night-runs.md), and the epics before it in «Порядок ночей» are done or wait for an answer (those do not hold the queue).
 5. At most one migration in the epic, and no other open branch with a migration.
-6. Open PRs (`gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100"`, then `pulls/<n>/files` of each): no other night PR without the owner's decision, and no file the epic will change, documents included (the same screen, `styles.css`, the same locale sections, `docs/backlog.md`). A shared document is «да, с оговоркой» when both only add their own lines far apart; name the PR, the night keeps to its own lines.
+6. Open PRs (`gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100"`, then `pulls/<n>/files` of each): no other night PR without the owner's decision, and no file the epic will change, documents included (the same screen, the same stylesheet of `frontend/src/styles/`, the same locale sections, `docs/backlog.md`). A shared document is «да, с оговоркой» when both only add their own lines far apart; name the PR, the night keeps to its own lines.
 7. A new feature has its flag named; each task its level.
 
 `--check` reports the list, «готов» or «не готов: …», and stops. Without `--check`, any «нет» stops the night the same way: the report goes to the owner and nothing else happens.
@@ -41,7 +41,7 @@ A task stops (night-runs.md → «Когда ночь останавливает
 
 ## 4. Reviews
 
-`node .claude/hooks/review-gate.cjs status` names the gates the branch needs. **When the tasks touch the same files** (two fixes in `styles.css`), run the reviews once, after the last task: a gate passed after the first task goes stale with the second (EP-17). Otherwise after each task. The order and the reviewers are `/deliver` step 7.
+`node .claude/hooks/review-gate.cjs status` names the gates the branch needs. **When the tasks touch the same files** (two fixes in one stylesheet), run the reviews once, after the last task: a gate passed after the first task goes stale with the second (EP-17). Otherwise after each task. The order and the reviewers are `/deliver` step 7.
 
 A fix from a review goes into **its task's commit**, so a task stays one commit:
 

@@ -56,14 +56,14 @@ Output in `--out`: `<screen>/<theme>-<width>.png` (whole page), `report.md` (fin
 | medium | `clipped-text` | text cut off without an ellipsis |
 | low | `spacing` | a gap or margin off the 4px scale (10px and adjustments under 4px are allowed) |
 
-Each finding names the element by its label, its card's heading and a short CSS path, so it can be found in the screenshot and in the code (`grep -n` for the class in `frontend/src/styles.css` and the component).
+Each finding names the element by its label, its card's heading and a short CSS path, so it can be found in the screenshot and in the code (`grep -rn` for the class in `frontend/src/styles/` and the component).
 
 ## Judge, do not just copy
 
 The script measures; a person decides. Before reporting a finding:
 
 - **Look at the screenshot.** A size difference can be deliberate: a compact field inside a table row beside a full form field, a large checkbox that is a row's only control. Deliberate is fine when the same role has the same size everywhere and the difference reads as intended; say why.
-- **The same finding on every screen in one theme** comes from the theme's tokens (`frontend/src/styles.css`, `[data-ui-theme=…]`): report it once, as a theme finding.
+- **The same finding on every screen in one theme** comes from the theme's tokens (`frontend/src/styles/themes.css`, `[data-ui-theme=…]`): report it once, as a theme finding.
 - **Compare with neighbours.** A new screen's checkboxes, fields and buttons match the ones of the screens next to it (the card, the dictionaries, the settings); a mockup matches the app.
 - What the script cannot see — colours outside the theme in code, inline `style`, a missing empty or error state, focus order, contrast — needs a look at the diff and the screenshots (`design-qa` covers it).
 

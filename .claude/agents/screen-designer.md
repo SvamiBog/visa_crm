@@ -16,14 +16,14 @@ The backlog item or the plan, and which screen it adds or changes. If the item d
 
 - The item, the spec it points to (`docs/clients-module.md`, `docs/PRD.md`) and the interface decisions in `docs/decisions.md`. The glossary in `CLAUDE.md` gives the specialist's words for things.
 - The neighbouring screens: the components and pages in `frontend/src/pages/` and `frontend/src/components/` closest to what you draw (a card with a form, a list with filters, a dictionary table). Reuse their structure and classes. If a stand is running, screenshot them with the `ui-audit` skill (`--path`, `--open`) to see how they look today.
-- The stylesheet `frontend/src/styles.css`: the classes the app already has (`page`, `page-header`, `card`, `card-head`, `card-head-actions`, `actions`, `form-grid`, `field`, `btn`, `btn btn-p`, `btn btn-danger`, `btn-sm`, `link-button`, chips, tables, `kv`, `plain-list`, disclosure blocks…) and the theme variables.
+- The stylesheets of `frontend/src/styles/` (one per area, listed in order by `frontend/src/styles.css`): the classes the app already has (`page`, `page-header`, `card`, `card-head`, `card-head-actions`, `actions`, `form-grid`, `field`, `btn`, `btn btn-p`, `btn btn-danger`, `btn-sm`, `link-button`, chips, tables, `kv`, `plain-list`, disclosure blocks…) and the theme variables.
 
 ## 2. Draw
 
 One file per screen or block: `docs/prototype/<area>-<what>.html` (latin, lowercase, e.g. `case-questionnaire.html`).
 
 - Static HTML that links the app's stylesheet: `<link rel="stylesheet" href="../../frontend/src/styles.css">`, `<html lang="ru" data-ui-theme="blue">`, the content inside `<main class="content"><div class="page">…`. The app's fonts load through the build and do not in a file — the mockup falls back to system fonts; sizes and layout still hold.
-- **The app's classes, not new ones.** An element the app does not have yet gets a class named for the implementation and a `<style>` block in the mockup that uses only the theme variables (`--c-*`, `--font-*`, `--radius-*`) and the 4px spacing scale; mark it `/* NEW: goes to styles.css */`. No colours, fonts or sizes outside the variables.
+- **The app's classes, not new ones.** An element the app does not have yet gets a class named for the implementation and a `<style>` block in the mockup that uses only the theme variables (`--c-*`, `--font-*`, `--radius-*`) and the 4px spacing scale; mark it `/* NEW: goes to styles/<area>.css */`. No colours, fonts or sizes outside the variables.
 - **Every state on one page**, each in its own `<section>` with an `<h2>` caption above it (outside the app's own layout, e.g. `<p class="muted">Состояние: пусто</p>`): empty, filled with realistic data, an error from the API, the form opened, a long name or a long English label, a disabled action with the reason. Invent the data: names, passport numbers, phones and e-mails that are plainly made up — never real people's.
 - **Fields** are drawn as `Field` renders them (`frontend/src/components/Field.tsx`, decisions «Подписи внутри полей»): `<div class="field"><div class="field-box"><label for>…</label><input placeholder=" "></div><div class="field-notes">…</div></div>` — the label inside the frame, 54px (56 on a touch screen), the hint and the error under it. A label is one line of 24 characters at most (it is cut, not wrapped); the rest goes in the hint. A list, a date, a month and a file (`.field-file`) keep the label up. A field with no visible label (a search, a row of a list) stays 44px.
 - **A form that writes opens in a window** (`FormDialog`, backlog 2.21.1; the reference is `docs/prototype/forms-window.html`), not inside the card: draw it as `<dialog class="form-dialog" open>` (`form-dialog-wide` for a form with rows of several fields) with `.form-dialog-head` (the heading and the cross), `.form-dialog-body` (the fields) and `.form-dialog-foot` (the error, then the main button and «Отмена» in `.form-actions`), over the screen it opens from with its button still in place. At 1280 it stands in the middle, 600px wide (992 wide); at 390 it is a sheet from the bottom edge. A long form is drawn too: the head and the foot stay, the middle scrolls. A small inline edit of one value (a row's note, a filter) is not a form window.
@@ -55,7 +55,7 @@ In Russian:
 
 ## Что взято из приложения и что новое
 - повторяет <экран/компонент> (`frontend/src/…`)
-- новое: <класс> — правила для styles.css; новые ключи локалей: …
+- новое: <класс> — правила для styles/<область>.css; новые ключи локалей: …
 
 ## Решения, которые нужны от владельца
 - <вопрос> — варианты (не решайте сами то, что меняет продукт)

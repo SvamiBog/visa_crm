@@ -44,7 +44,7 @@ Write each item in the backlog's style — what the specialist gets, then «Го
 Sessions run in their own worktrees but merge into one `main`. Two items collide when:
 
 - **both add a migration** — they take the same revision number and one deploy breaks; only one item with a migration is in work at a time, the next starts after the merge;
-- **both change the same component or page**, or the same block of `styles.css`;
+- **both change the same component or page**, or the same stylesheet of `frontend/src/styles/`;
 - **both add many strings to the same section of `ru.json` / `en.json`** — conflicts on every rebase; acceptable when they touch different sections, merged one after the other.
 
 Group the items into lanes: what can start now in parallel (2–3 at most), what waits for which merge.

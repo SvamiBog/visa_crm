@@ -1,6 +1,6 @@
 ---
 name: buttons-and-spacing
-description: "Check and fix how the buttons and spacing of a VisaCRM screen look, on a phone first: three kinds of buttons coloured from the theme (main, ordinary, dangerous), a gap in every row of buttons, blocks and cards on one spacing scale, text and links lined up. Looks at the running app at phone and desktop widths in all four themes with screenshots, fixes styles.css (and a button's class where its kind is wrong), proves it with frontend/e2e/buttons.spec.ts and reports before/after. Use when buttons look stuck together, unclear, colourless or all alike, or the spacing of a screen is uneven or doubled."
+description: "Check and fix how the buttons and spacing of a VisaCRM screen look, on a phone first: three kinds of buttons coloured from the theme (main, ordinary, dangerous), a gap in every row of buttons, blocks and cards on one spacing scale, text and links lined up. Looks at the running app at phone and desktop widths in all four themes with screenshots, fixes the stylesheets of frontend/src/styles/ (and a button's class where its kind is wrong), proves it with frontend/e2e/buttons.spec.ts and reports before/after. Use when buttons look stuck together, unclear, colourless or all alike, or the spacing of a screen is uneven or doubled."
 ---
 # Buttons and Spacing
 
@@ -25,7 +25,7 @@ A visa specialist works from a phone as much as from a desktop. A button there m
 
 ### Colours come from the theme
 
-Buttons use only the tokens of `frontend/src/styles.css`: `--c-btn`, `--c-btn-border`, `--c-primary*`, `--c-on-primary`, `--c-red`, `--c-red-bg`. Each of the four themes (`blue`, `dark`, `warm`, `minimal`) defines `--c-btn` and `--c-btn-border` itself; a new theme defines them too. A button whose fill equals the card or the page under it is the bug this skill exists for (the dark theme had black boxes).
+Buttons use only the tokens of `frontend/src/styles/themes.css`: `--c-btn`, `--c-btn-border`, `--c-primary*`, `--c-on-primary`, `--c-red`, `--c-red-bg`. Each of the four themes (`blue`, `dark`, `warm`, `minimal`) defines `--c-btn` and `--c-btn-border` itself; a new theme defines them too. A button whose fill equals the card or the page under it is the bug this skill exists for (the dark theme had black boxes).
 
 ### Spacing
 
@@ -69,7 +69,7 @@ The whole page, its header and each card on its own, at 390px and 1280px in all 
 - [ ] Texts, links and tables in a card start on one edge.
 - [ ] Nothing runs off the right edge at 390px; long labels wrap inside their block.
 
-Write down each finding with the screenshot, the element and the CSS rule that causes it (`grep -n` in `styles.css`), before changing anything.
+Write down each finding with the screenshot, the element and the CSS rule that causes it (`grep -rn` in `frontend/src/styles/`), before changing anything.
 
 ### 4. Test first
 
@@ -81,7 +81,7 @@ cd frontend && LANG=C.UTF-8 LC_ALL=C.UTF-8 DEMO_PASSWORD=… npx playwright test
 
 ### 5. Fix
 
-- In `frontend/src/styles.css`: the shared rule first (`.actions`, `.btn`, a theme's tokens), so every screen gains; a rule for one block only when the block is special, with a comment saying why. Comments in English, explaining why.
+- In `frontend/src/styles/` (`buttons.css`, `cards.css`, `themes.css`, the screen's own file): the shared rule first (`.actions`, `.btn`, a theme's tokens), so every screen gains; a rule for one block only when the block is special, with a comment saying why. Comments in English, explaining why.
 - In a component only the button's kind (`btn` → `btn btn-danger`, `btn` → `link-button`) or a container class (`<div className="actions">`). No colours, sizes or spacing in components; no inline `style`.
 - Interface strings stay as they are; a label that is too long for a phone goes to the `copy-editor` agent or the `ecc-i18n-sync` skill.
 

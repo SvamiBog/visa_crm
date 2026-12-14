@@ -1,0 +1,268 @@
+/* Buttons and form fields: 44px tap targets for phone use.
+   Three kinds (skill .claude/skills/buttons-and-spacing): .btn-p — the block's main
+   action, filled with the accent; .btn — an ordinary action with a fill of its own;
+   .btn-danger — deletes or switches off, red before it is touched (a phone has no
+   hover). A phone shows the pressed state (:active); hover is for a mouse only, so a
+   tapped button does not stay lit. A pressed button also gives way a little (scale), so
+   the press is felt the moment the finger lands. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-btn);
+  border: 1px solid var(--c-btn-border);
+  background: var(--c-btn);
+  color: var(--c-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 160ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+.btn:active:not(:disabled) {
+  background: var(--c-primary-soft);
+  border-color: var(--c-primary);
+  color: var(--c-primary-hover);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* The keyboard's frame: the same ring as links and the menu, not the browser's own */
+.btn:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+.btn-p {
+  background: var(--c-primary);
+  border-color: var(--c-primary);
+  color: var(--c-on-primary);
+  font-weight: 600;
+}
+
+.btn-p:active:not(:disabled) {
+  background: var(--c-primary-hover);
+  border-color: var(--c-primary-hover);
+  color: var(--c-on-primary);
+}
+
+.btn-sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.btn-danger {
+  border-color: color-mix(in srgb, var(--c-red) 45%, var(--c-btn-border));
+  color: var(--c-red);
+}
+
+.btn-danger:active:not(:disabled) {
+  background: var(--c-red-bg);
+  border-color: var(--c-red);
+  color: var(--c-red);
+}
+
+/* «Написать в Telegram» in the messenger's colour, so it is found at a glance */
+.btn-telegram {
+  background: var(--c-telegram);
+  border-color: var(--c-telegram);
+  color: var(--c-on-telegram);
+  font-weight: 600;
+}
+
+.btn-telegram:active:not(:disabled) {
+  background: var(--c-telegram-press);
+  border-color: var(--c-telegram-press);
+  color: var(--c-on-telegram);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover:not(:disabled) {
+    background: var(--c-primary-soft);
+    border-color: var(--c-primary);
+    color: var(--c-primary-hover);
+  }
+
+  .btn-p:hover:not(:disabled) {
+    background: var(--c-primary-hover);
+    border-color: var(--c-primary-hover);
+    color: var(--c-on-primary);
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: var(--c-red-bg);
+    border-color: var(--c-red);
+    color: var(--c-red);
+  }
+
+  .btn-telegram:hover:not(:disabled) {
+    background: var(--c-telegram-press);
+    border-color: var(--c-telegram-press);
+    color: var(--c-on-telegram);
+  }
+}
+
+/* A row of buttons: in a page's header, a card's head, a form. 8px between them, and
+   they wrap on a phone instead of running off the screen. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 8px;
+  font: inherit;
+  color: var(--c-link);
+  cursor: pointer;
+  text-align: center;
+}
+
+/* A link on its own line under a card's rows («Показать все поля») starts at the
+   rows' edge */
+.card > .link-button {
+  padding-inline: 0;
+}
+
+/* Pressed. A phone has no hover and the browser's tap flash is off (html, base.css), so
+   every control answers the finger itself, at once; letting go fades back. Links and
+   text buttons and chips that are buttons dim like a phone's own text buttons; rows of
+   a menu take their hover fill; a figure on the home page gives way like a button. */
+a:not(.btn, .kpi, .nav-a, .settings-a),
+.link-button,
+.tab,
+.disclosure-title,
+.stepper button,
+.sidebar-link,
+.bar-a,
+button.chip {
+  transition: opacity 150ms var(--ease-out);
+}
+
+a:not(.btn, .kpi, .nav-a, .settings-a):active,
+.link-button:active:not(:disabled),
+.tab:active,
+.disclosure-title:active,
+.stepper button:active:not(:disabled),
+.sidebar-link:active:not(:disabled),
+.bar-a:active,
+button.chip:active:not(:disabled) {
+  opacity: 0.6;
+  transition-duration: 0ms;
+}
+
+.nav-a:not(.active):active,
+.account-toggle:active {
+  background: var(--c-nav-hover);
+  color: var(--c-nav-strong);
+}
+
+.settings-a:not(.active):active,
+.view-switch button:not(.on):active {
+  background: var(--c-row);
+}
+
+.chip-removable button:active {
+  background: color-mix(in srgb, currentColor 15%, transparent);
+}
+
+/* A card's heading that opens and closes the card's content; the chevron turns down
+   when open */
+.disclosure-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.disclosure-title::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.disclosure-title[aria-expanded="true"]::before {
+  transform: rotate(45deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .disclosure-title:hover {
+    color: var(--c-text);
+  }
+}
+
+.disclosure-title:focus-visible,
+.link-button:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+/* A closed card is only its heading */
+.h2:has(> .disclosure-title[aria-expanded="false"]) {
+  margin-bottom: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+/* A field with no visible label (the search of «Клиенты», the timeline's note, «Добавить
+   город»): 44px, its control straight in the field (decisions «Подписи внутри полей») */
+.field > input,
+.field > select,
+.input-action input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+
+.field input:focus,
+.field select:focus,
+.input-action input:focus {
+  outline: 1px solid var(--c-primary);
+  outline-offset: 0;
+  border-color: var(--c-primary);
+}
+
