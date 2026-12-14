@@ -1,0 +1,410 @@
+/* Client list and card */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.field small {
+  font-weight: 400;
+}
+
+.field > textarea {
+  min-height: 80px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+  resize: vertical;
+}
+
+.timeline textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 10px 12px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+
+.search-field {
+  flex: 1 1 320px;
+  max-width: 520px;
+}
+
+.contact-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.avatar {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--c-primary-soft);
+  color: var(--c-primary);
+  font-weight: 600;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* The client's card by tabs (backlog 1.15.17): one row that scrolls sideways on a narrow
+   screen instead of wrapping; the tabs of other pages do not change. The line under the
+   row is an inset shadow, not a border, so the scrolling box does not clip the open tab's
+   underline (`.tab` steps 1px down onto the border in plain `.tabs`). */
+.tabs-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scroll-padding-inline: 16px;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--c-border);
+}
+
+.tabs-scroll .tab {
+  flex: none;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+/* The scrolling row clips anything outside a tab, so the keyboard ring goes inside it. */
+.tabs-scroll .tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.card-panel {
+  min-width: 0;
+}
+
+/* The client's cases in short under the contact details: the look of `.case-list`,
+   without its gap below, as it ends the card. Its heading is the size of the screen's
+   other h3 (the edit form's «Паспорт»). */
+.contact-cases {
+  margin-top: 12px;
+}
+
+.contact-cases .h3 {
+  margin: 0 0 8px;
+}
+
+.contact-cases ol {
+  margin: 0;
+}
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-border);
+  overflow-wrap: anywhere;
+}
+
+.kv > span:last-child {
+  text-align: right;
+}
+
+/* Why the value of the row above says what it says, under it on the whole width: a
+   reason too long for a chip, which does not wrap (backlog 1.15.20). */
+.kv + .kv-note {
+  margin: 0;
+  padding-top: 8px;
+}
+
+/* The label breaks between words only: on a phone a long value («в очереди · с 17 окт.…»)
+   squeezed «Лист ожидания» into «Лист / ожидани / я». Its longest word sets its least
+   width; the value still breaks anywhere. */
+.kv > span:first-child {
+  overflow-wrap: break-word;
+}
+
+/* Анкета в карточке: визы и отказы — по строке на каждую, а не одной строкой через «;» */
+.q-section {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.q-section .h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--c-muted);
+}
+
+.q-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.q-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.q-main,
+.q-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.q-meta {
+  color: var(--c-muted);
+  font-size: 12px;
+}
+
+.q-note {
+  flex-basis: 100%;
+  color: var(--c-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* A visa granted in a case names the case; the link opens it lower in the card. As small
+   as the chips beside it. On a touch screen it is a finger's 44px tall (backlog 2.15), but
+   takes a chip's 22px in the line: a visa from a case stands as high as one written by hand. */
+.q-case {
+  font-size: 12px;
+}
+
+@media (pointer: coarse) {
+  .q-case {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -11px;
+  }
+}
+
+.q-deportation {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 0 0;
+}
+
+/* The same entry in the form: its fields with labels, «Убрать» under them */
+.q-edit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+/* Two fields to a row even in the narrow column of the card; the long ones take a whole row */
+/* Two columns at most: every list of a visa takes a whole row, and its dates share one
+   in halves, however wide the block (a new client's form gives it more room than the
+   card); one column where two of 130px do not fit */
+.q-edit .form-grid {
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 130px), calc(50% - 6px)), 1fr));
+  gap: 12px;
+}
+
+.q-edit .q-wide {
+  grid-column: 1 / -1;
+}
+
+.q-edit .link-button {
+  padding: 4px 0;
+}
+
+/* Files of the consent and the contract under their row in the card */
+.documents {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0 12px;
+}
+
+.documents .plain-list {
+  align-self: stretch;
+  margin: 0;
+}
+
+.documents .link-button {
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.file-button {
+  cursor: pointer;
+}
+
+.file-button:has(input:focus-visible) {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+.notes {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* No notes yet: «Заметок пока нет» ends the card, and the empty list after it adds no
+   space under it */
+.notes:empty {
+  display: none;
+}
+
+.timeline > p {
+  margin-bottom: 0;
+}
+
+.notes > li {
+  padding-left: 12px;
+  border-left: 2px solid var(--c-border);
+}
+
+.note-body {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Links under a row («Пришла дата» «Снять с очереди», «Выше» «Ниже»): a link that does
+   not fit goes to the next line whole. Squeezed in one line they broke inside, centred,
+   and on a 320px phone the last one ran past the screen's edge. */
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: -8px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card-head .h2 {
+  margin: 0;
+}
+
+/* Several buttons at the right of a card's heading */
+.card-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* A head whose buttons do not fit beside the heading on a phone («Мои пункты»: three
+   buttons): they go under the heading and start at its edge; a wide screen keeps one line. */
+.card-head-wrap {
+  flex-wrap: wrap;
+}
+
+.card-head-wrap .card-head-actions {
+  justify-content: flex-start;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip-removable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.chip-removable button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+}
+
+.field select {
+  min-width: 0;
+}
+
+.consultations > li {
+  align-items: flex-start;
+}
+
+/* The cases a consultation led to are lines of its text, not rows of the list: no rule
+   and no row spacing of their own, or each consultation ended in two rules, one short
+   under its text and one across the card. */
+.opened-cases {
+  margin: 4px 0 0;
+}
+
+.opened-cases li {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.hints .plain-list li {
+  justify-content: flex-start;
+}
+
+.st-blue {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-hover);
+}
+
+.consultations .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+

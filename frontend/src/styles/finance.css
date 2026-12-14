@@ -1,0 +1,104 @@
+/* Case finances: the money table of a case, in the base currency */
+.finance {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-border);
+}
+
+.finance .card-head {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.finance .h3 {
+  margin: 0;
+}
+
+.money-table td {
+  vertical-align: top;
+}
+
+/* Labels and sums start where the heading «Финансы» does. On a narrow phone the sums keep
+   their line and the labels give way: a chip and the row's «Изменить» «Удалить» break like
+   words, and a word wider than the column («договорённости» at 320px, a note with no spaces)
+   breaks inside, instead of pushing the table past the card (backlog 2.26). Where the table
+   fitted, nothing moves: the sums take their width and the labels the rest, as before. */
+.money-table td:first-child {
+  padding-left: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A chip broken over lines is a rounded box, not an oval: its corners are those of a chip
+   on one line (18px line and 2px above and below), never larger */
+.money-table .chip {
+  white-space: normal;
+  border-radius: min(var(--radius-chip), 11px);
+}
+
+.money-table td:last-child {
+  padding-right: 0;
+}
+
+/* A column of figures: right-aligned with its heading, digits of equal width so the
+   places line up (only here: in Onest a tabular «1» looks like «1 9» in running text) */
+.money-cell,
+.tbl th.money-cell {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.money-total td {
+  font-weight: 600;
+  border-top: 1px solid var(--c-border);
+}
+
+.finance-chip {
+  margin-left: 8px;
+}
+
+.finance-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: 8px;
+}
+
+.finance-actions .link-button {
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+/* A payment's «Изменить» and «Удалить» on a phone: a finger-sized target each, apart */
+@media (pointer: coarse) {
+  .finance-actions {
+    gap: 8px;
+  }
+
+  .finance-actions .link-button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+}
+
+/* Registrar settlements */
+.chips-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ledger-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.amount-plus {
+  color: var(--c-green);
+}
+
+.actions-cell {
+  text-align: right;
+}
+

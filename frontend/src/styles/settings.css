@@ -1,0 +1,196 @@
+/* Settings: theme cards with a live preview in each theme */
+.theme-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.theme-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.theme-option.selected {
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 1px var(--c-primary);
+}
+
+.theme-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.theme-option:has(input:focus-visible) {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+.theme-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.theme-preview {
+  display: flex;
+  height: 96px;
+  overflow: hidden;
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  background: var(--c-bg);
+  color: var(--c-text);
+  font-family: var(--font-body);
+}
+
+.tp-nav {
+  flex: 0 0 30px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  background: var(--c-nav);
+  border-right: 1px solid var(--c-nav-line);
+}
+
+.tp-logo {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-logo);
+  background: var(--c-primary);
+}
+
+.tp-nav-item {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c-nav-active);
+}
+
+.tp-nav-item.on {
+  background: var(--c-nav-strong);
+}
+
+.tp-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 9px;
+}
+
+.tp-title {
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tp-card {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 7px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: calc(var(--radius) / 2);
+}
+
+.tp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-chip {
+  flex: 0 0 22px;
+  height: 7px;
+  border-radius: var(--radius-chip);
+  background: var(--c-primary-soft);
+}
+
+.tp-chip.warn {
+  background: var(--c-orange-bg);
+}
+
+.tp-line {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c-row);
+}
+
+.tp-line.short {
+  flex: 0.6;
+}
+
+.tp-btn {
+  width: 40px;
+  height: 11px;
+  border-radius: var(--radius-btn);
+  background: var(--c-primary);
+}
+
+.lang-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+/* A tablet or a narrow window: the settings in one row above the page that scrolls
+   sideways, so the page keeps its width */
+@media (max-width: 1100px) {
+  .settings-layout.with-nav {
+    display: block;
+  }
+
+  .settings-nav {
+    position: relative;
+    top: 0;
+    flex-direction: row;
+    gap: 4px;
+    margin-bottom: 16px;
+    padding-bottom: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .settings-group {
+    display: contents;
+  }
+
+  .settings-heading {
+    display: none;
+  }
+
+  .settings-a {
+    flex: none;
+    min-height: 40px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--radius-chip);
+    background: var(--c-surface);
+    white-space: nowrap;
+  }
+
+  .settings-a.active {
+    border-color: var(--c-primary);
+  }
+
+  /* The menu's place while the modules load (components/Shell.tsx): one row of items */
+  .settings-nav-wait {
+    min-height: 44px;
+  }
+}
+

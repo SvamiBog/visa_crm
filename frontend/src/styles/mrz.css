@@ -1,0 +1,56 @@
+/* Распознавание паспорта: строки MRZ */
+.mrz-lines {
+  font-family: var(--font-code);
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+/* What was read stands in its full height: the window scrolls, not the table inside it. */
+.form-dialog-body > .table-wrap {
+  flex: none;
+}
+
+/* The tick's label gives the row its height. */
+.mrz-fields td:first-child {
+  padding-block: 0;
+}
+
+.mrz-fields .checkbox input {
+  margin: 0;
+}
+
+/* On a phone the two values stand side by side under the field's name, in line with it:
+   the passport is compared with the card without moving the table sideways. */
+@media (max-width: 720px) {
+  .mrz-fields tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr);
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .mrz-fields :is(th, td) {
+    padding: 0 8px 12px 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mrz-fields td:first-child {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+
+  .mrz-fields :is(th, td):nth-child(2) {
+    grid-column: 2;
+  }
+
+  .mrz-fields th:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+

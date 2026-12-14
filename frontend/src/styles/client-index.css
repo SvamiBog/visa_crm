@@ -1,0 +1,182 @@
+/* Client index: filters, tabs with counts, list and board. Fields line up by the top of
+   their frames: a message under one of them («По месяц» of «Аналитики») grows down and
+   does not lift it over its neighbours. A button keeps the size it has everywhere (.btn,
+   44px; ui-audit «one kind, one size») and stands on the bottom line of the frames, so its
+   word is on the line of the values. */
+.filter-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.filter-bar > .btn {
+  align-self: end;
+}
+
+.tab-count {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--c-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.view-switch {
+  display: inline-flex;
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.view-switch button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: var(--c-surface);
+  font: inherit;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+
+.view-switch button + button {
+  border-left: 1px solid var(--c-border-strong);
+}
+
+.view-switch button.on {
+  background: var(--c-primary-soft);
+  color: var(--c-primary-hover);
+  font-weight: 600;
+}
+
+.view-switch button:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+
+.stage-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* The board scrolls sideways inside itself; the page does not. */
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(220px, 1fr);
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  align-items: start;
+}
+
+.board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 120px;
+  padding: 12px;
+  background: var(--c-row);
+  border: 2px dashed transparent;
+  border-radius: var(--radius);
+}
+
+.board-col.drop {
+  border-color: var(--c-primary);
+  background: var(--c-primary-soft);
+}
+
+.board-title {
+  margin: 2px 2px 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Which decisions «Результат» shows: a row above the board, own dates after it */
+.board-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 4px 0 12px;
+}
+
+.board-period-label {
+  font-size: 14px;
+  color: var(--c-muted);
+}
+
+.board-period .view-switch {
+  max-width: 100%;
+}
+
+.board-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+/* Own dates are fields with their labels inside: the switch stands on the bottom line of
+   their frames, the words before it stay in its middle */
+.board-period:has(.board-dates) {
+  align-items: flex-end;
+}
+
+.board-period:has(.board-dates) > .board-period-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* A set width: a flexible one lets the pair fold into a column beside the switch. Two of
+   them fit a phone's row (348 of 358px). */
+.board-dates > .board-date {
+  flex: none;
+  width: 168px;
+}
+
+/* A phone: the label above, the five choices share the width */
+@media (max-width: 520px) {
+  .board-period .view-switch {
+    display: flex;
+    width: 100%;
+  }
+
+  .board-period .view-switch button {
+    flex: 1 1 auto;
+    padding: 0 6px;
+    font-size: 14px;
+  }
+}
+
+.board-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px;
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: calc(var(--radius) / 2);
+  overflow-wrap: anywhere;
+  cursor: grab;
+}
+
+.board-card.lead {
+  cursor: default;
+}
+
+.board-card:active {
+  cursor: grabbing;
+}
+
+@media (max-width: 520px) {
+  .applicant-row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
+

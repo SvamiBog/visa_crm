@@ -1,0 +1,150 @@
+/* Аналитика: tables with thin bars; the numbers are always written next to them */
+.analytics {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  transition: opacity 0.15s;
+}
+
+.analytics.is-stale {
+  opacity: 0.6;
+}
+
+.analytics-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.analytics-hint {
+  margin: -8px 0 12px;
+}
+
+.analytics-sub {
+  margin: 20px 0 8px;
+  font-size: 14px;
+}
+
+.analytics-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-col {
+  min-width: 160px;
+}
+
+.cell-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+
+.bar-col .cell-bar {
+  justify-content: flex-start;
+}
+
+/* The number after a bar: a fixed width, so every bar in the column starts on one line */
+.cell-num {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A sum in EUR is wider than a count: room for «99 999,99», so the sums and the total under
+   them end on one line. In em, not ch: the bold total's «0» is wider in some themes' fonts. */
+.money-months .cell-num {
+  min-width: 6.5em;
+}
+
+.bar {
+  display: inline-flex;
+  gap: 2px;
+  flex: 1 1 80px;
+  min-width: 60px;
+  max-width: 200px;
+  height: 8px;
+  vertical-align: middle;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+}
+
+.bar.stacked {
+  width: 140px;
+  margin-right: 8px;
+}
+
+.tone-a {
+  background: var(--c-chart-a);
+}
+
+.tone-b {
+  background: var(--c-chart-b);
+}
+
+.tone-c {
+  background: var(--c-muted);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 8px;
+  color: var(--c-muted);
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.result-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 220px) minmax(60px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.result-list > li {
+  display: contents;
+}
+
+.result-list .bar {
+  max-width: none;
+}
+
+.center-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.center-note > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.center-note input {
+  flex: 1 1 180px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  color: inherit;
+}
+

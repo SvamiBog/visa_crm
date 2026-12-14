@@ -1,0 +1,251 @@
+/* Калькулятор 90/180: дни за 180 дней, поездки, проверка поездки */
+.stay-block {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* The column's gap is the only space between its parts: no margins on top of it, and
+   no gap for a list with no trips yet. */
+.stay-block > .card-head,
+.stay-block > .h2,
+.stay-block > p {
+  margin: 0;
+}
+
+.stay-list:empty {
+  display: none;
+}
+
+.stay-meter {
+  display: block;
+  height: 8px;
+  margin-top: 4px;
+  background: var(--c-row);
+  border-radius: var(--radius-chip);
+  overflow: hidden;
+}
+
+.stay-meter > span {
+  display: block;
+  height: 100%;
+  background: var(--c-primary);
+  border-radius: inherit;
+}
+
+.stay-meter.is-high > span {
+  background: var(--c-orange);
+}
+
+.stay-meter.is-full > span {
+  background: var(--c-red);
+}
+
+.stay-block .kpi-value {
+  font-size: 20px;
+}
+
+.stay-now {
+  align-self: flex-start;
+  margin: 0;
+}
+
+.stay-block .alert {
+  margin: 0;
+}
+
+/* The answer for one trip: a band under its fields, not small grey text */
+.stay-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 12px;
+  background: var(--c-row);
+  border-radius: var(--radius-sm);
+}
+
+.stay-usage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stay-usage .stay-meter {
+  flex: none;
+  width: 64px;
+  margin: 0;
+}
+
+.stay-pending,
+.stay-intro,
+.stay-hint {
+  margin: 0;
+}
+
+/* The trips on the left, the answer next to them while there is room */
+.stay-layout {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+
+/* Two figures side by side, in the narrow column of the card too */
+.stay-block .kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stay-again {
+  margin: 0;
+}
+
+@media (min-width: 1280px) {
+  .stay-layout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+
+  /* Stays in view while the dates are typed; scrolls inside if it is taller than the screen */
+  .stay-result {
+    position: sticky;
+    top: 16px;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+  }
+}
+
+/* The verdict of «Проверить поездку»: bold first, the figures behind it one to a line */
+.stay-verdict ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+/* Trips of the card: the country and its actions on top, then entry, exit and days in a
+   line, and below them how full the period was when the trip ended */
+.stay-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.stay-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.stay-item:last-child {
+  border-bottom: 0;
+}
+
+.stay-item.row-off {
+  color: var(--c-gray);
+}
+
+.stay-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stay-country {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.stay-country .stay-note {
+  flex-basis: 100%;
+}
+
+.stay-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin: -8px -8px 0 0;
+  white-space: nowrap;
+}
+
+.stay-dates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 4px 0 0;
+}
+
+.stay-dates dt {
+  font-size: 12px;
+  color: var(--c-muted);
+}
+
+.stay-dates dd {
+  margin: 0;
+}
+
+.stay-dates .stay-window {
+  grid-column: 1 / -1;
+}
+
+.stay-check {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-border);
+}
+
+/* In the client's card the check opens with «Проверить поездку» */
+.stay-check-toggle {
+  align-self: flex-start;
+}
+
+.stay-check-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stay-check-panel p {
+  margin: 0;
+}
+
+.stay-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stay-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 2fr) repeat(2, minmax(130px, 1fr)) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.stay-trip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stay-trip + .stay-trip {
+  padding-top: 12px;
+  border-top: 1px solid var(--c-border);
+}
+
+.stay-row > .link-button {
+  justify-self: start;
+  padding-bottom: 8px;
+}
+
+@media (max-width: 720px) {
+  .stay-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .stay-row > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+

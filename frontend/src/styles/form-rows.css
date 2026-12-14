@@ -1,0 +1,198 @@
+/* A record waiting for its deletion: in place, struck through, its buttons asleep. */
+.deleting {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+@media (max-width: 520px) {
+  .confirm-actions .btn {
+    flex: 1 1 auto;
+  }
+}
+
+.mono {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  flex: 1;
+}
+
+/* A field in a row of buttons is as tall as the row's small buttons (.btn-sm): compact
+   under a mouse, a finger's 44px on a touch screen (backlog 2.15) */
+.inline-form input,
+.row-editor input,
+.row-editor select {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--c-field-border);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  font: inherit;
+  color: inherit;
+}
+
+@media (pointer: coarse) {
+  .inline-form input,
+  .row-editor input,
+  .row-editor select {
+    min-height: 44px;
+  }
+}
+
+.inline-form input {
+  flex: 1 1 200px;
+}
+
+.rows-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.row-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Wide enough for «Фиксированная сумма»; on a phone each such select takes its own line */
+.row-editor select {
+  flex: 1 1 200px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* An amount and its currency wrap to the next line together */
+.row-editor-pair {
+  display: flex;
+  gap: 8px;
+}
+
+/* A currency code: stays beside its amount */
+.row-editor select.select-narrow {
+  flex: 0 1 90px;
+}
+
+/* A framed block's hint stands off the fields under it by the gap of `.city-block`
+   («Расчёты» and «Прайс талонов» of a registrar). */
+.module-block > p + .form-grid,
+.module-block > p + .rows-editor {
+  margin-top: 12px;
+}
+
+/* A hint under a row of fields (the fee of a consultation) stands off it */
+.module-block > .row-editor + p {
+  margin-top: 8px;
+}
+
+/* A gap under the «add a row» button of rows inside a framed block */
+.module-block > .rows-editor + .form-actions {
+  margin: 4px 0 12px;
+}
+
+.row-editor input {
+  flex: 0 1 110px;
+  min-width: 80px;
+}
+
+/* A date in a row shows its whole date and the calendar button: 110px cut the year
+   («Дата оплаты» of a consultation's fee) */
+.row-editor input[type="date"] {
+  flex-basis: 152px;
+}
+
+/* A checkbox in a row is a checkbox, not a field: «.row-editor input» stretched
+   «оплачено» to a field's width and gave it a field's border */
+.row-editor .checkbox input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+/* A block of a new client's form (Контакт, Анкета, Консультация, Заметка, Паспорт): a
+   line above it, the same gap inside as the form (backlog 1.15.16) */
+.form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--c-border);
+}
+
+/* The buttons of a long form stay at the screen's lower edge while it scrolls and are its
+   last line at its end; on a phone they stand on the bottom bar. They take the card's
+   padding, so the form's fields pass under an opaque strip. */
+.form-footer {
+  position: sticky;
+  bottom: var(--tabbar-h, 0px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -20px -20px;
+  padding: 12px 20px;
+  background: var(--c-surface);
+  border-top: 1px solid var(--c-border);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* With the on-screen keyboard open the bottom bar is gone and the room is the field's. */
+.shell.keyboard-open .form-footer {
+  position: static;
+}
+
+/* A field the focus comes to is scrolled clear of those buttons, and on a phone of the
+   bottom bar too (its height is .shell's --tabbar-h, which the page's root does not see). */
+html:has(.form-footer) {
+  scroll-padding-bottom: 96px;
+}
+
+@media (max-width: 720px) {
+  html:has(.form-footer) {
+    scroll-padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 96px);
+  }
+}
+
+/* A row of four fields is four, two or one in a line, never three and one left over;
+   a row of three keeps the fourth place empty (the messenger's contact comes there). */
+.form-grid-4 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 721px) {
+  .form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1200px) {
+  .form-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Two parts side by side on a wide screen (visas and refusals, two country pickers),
+   one under another on a phone */
+.form-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.alert-ok {
+  background: var(--c-green-bg);
+  color: var(--c-green);
+}
+

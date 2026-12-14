@@ -1,0 +1,239 @@
+/* Themes: the four styles of docs/prototype/Styles.dc.html. Blue (A) is the default;
+   each user picks one in Settings (users.ui_theme), applied as data-ui-theme on <html>.
+   The selectors are not tied to :root, so a settings preview can show any theme in place. */
+:root,
+[data-ui-theme="blue"] {
+  --c-primary: #2453d6;
+  --c-primary-hover: #1a3fa8;
+  --c-primary-soft: #e6edfc;
+  --c-on-primary: #ffffff;
+  --c-link: var(--c-primary);
+  --c-bg: #f4f5f8;
+  --c-surface: #ffffff;
+  --c-text: #17202e;
+  --c-muted: #5e6778;
+  --c-border: #e3e6ec;
+  --c-border-strong: #d3d8e1;
+  /* The edge of a text field or a list: 3:1 on the card and the page (WCAG 1.4.11), so an
+     empty field is seen without its label */
+  --c-field-border: #848d9e;
+  --c-row: #eef0f4;
+  /* An ordinary button: a fill of its own, off both the card and the page */
+  --c-btn: #edf0f5;
+  --c-btn-border: #d3d8e1;
+  --c-nav: #121a2b;
+  /* Behind a modal window: the page dims */
+  --c-backdrop: rgb(18 26 43 / 0.55);
+  --c-nav-text: #c9d1e2;
+  --c-nav-strong: #ffffff;
+  --c-nav-hover: #1e2940;
+  --c-nav-active: #2a3a5e;
+  --c-nav-line: #24314d;
+  --c-nav-muted: #8d97ad;
+  --c-red-bg: #fbe5e2;
+  --c-red: #a1281c;
+  --c-orange-bg: #fcebd8;
+  --c-orange: #8a4a0b;
+  --c-green-bg: #e2f3e9;
+  --c-green: #146c43;
+  --c-gray: #3a4356;
+  --font-body: "Onest", system-ui, sans-serif;
+  --font-heading: var(--font-body);
+  --font-num: var(--font-body);
+  /* Lines of a passport's machine-readable zone: every character the same width. */
+  --font-code: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-btn: 8px;
+  --radius-chip: 999px;
+  --radius-logo: 8px;
+  --h2-font: var(--font-body);
+  --h2-size: 14px;
+  --h2-case: none;
+  --h2-spacing: 0;
+  --h2-color: var(--c-text);
+  /* Charts: two series (visa / refusal), checked for colour blindness in this theme */
+  --c-chart-a: #2453d6;
+  --c-chart-b: #d06a12;
+  color-scheme: light;
+}
+
+/* B: dark, mint accent */
+[data-ui-theme="dark"] {
+  --c-primary: #34d399;
+  --c-primary-hover: #6ee7b7;
+  --c-primary-soft: #123528;
+  --c-on-primary: #062b1f;
+  --c-link: #34d399;
+  --c-bg: #0e1116;
+  --c-surface: #161a21;
+  --c-text: #e6e9ef;
+  --c-muted: #8b93a3;
+  --c-border: #232833;
+  --c-border-strong: #2f3542;
+  --c-field-border: #606a7d;
+  --c-row: #222731;
+  /* Raised above the card: on the dark theme a button is not a black box */
+  --c-btn: #252b36;
+  --c-btn-border: #3a4252;
+  --c-nav: #090b0f;
+  --c-backdrop: rgb(0 0 0 / 0.6);
+  --c-nav-text: #b5bcc9;
+  --c-nav-strong: #f4f6fa;
+  --c-nav-hover: #161a21;
+  /* The active item: a lighter background and the mint bar, seen at once on the dark menu */
+  --c-nav-active: #232a36;
+  --c-nav-active-mark: var(--c-primary);
+  --c-nav-line: #1c212b;
+  /* 5.3:1 on the menu: small text stays readable */
+  --c-nav-muted: #7d8597;
+  --c-red-bg: #3a1a17;
+  --c-red: #fca5a5;
+  --c-orange-bg: #3a2a12;
+  --c-orange: #f5b454;
+  --c-green-bg: #12301f;
+  --c-green: #6ee7b7;
+  --c-gray: #b5bcc9;
+  --font-body: "Inter", system-ui, sans-serif;
+  --h2-case: none;
+  --h2-spacing: 0;
+  /* Charts: two series (visa / refusal), checked for colour blindness in this theme */
+  --c-chart-a: #5b8def;
+  --c-chart-b: #d0702a;
+  color-scheme: dark;
+}
+
+/* C: warm, rounded, serif headings; the menu is light */
+[data-ui-theme="warm"] {
+  /* The accent, links and grey text: 4.5:1 on the page, the rows and the selected tab */
+  --c-primary: #a34b26;
+  --c-primary-hover: #8f3f1e;
+  --c-primary-soft: #f6e0d3;
+  --c-on-primary: #fff8f2;
+  --c-link: #a34b26;
+  --c-bg: #f6f1ea;
+  --c-surface: #fffdf9;
+  --c-text: #2b2420;
+  --c-muted: #70655c;
+  --c-border: #e8dfd2;
+  --c-border-strong: #dccfbf;
+  --c-field-border: #968878;
+  --c-row: #efe7da;
+  --c-btn: #f1e9de;
+  --c-btn-border: #dccfbf;
+  --c-nav: #ede4d8;
+  --c-backdrop: rgb(43 36 32 / 0.45);
+  --c-nav-text: #4a3f37;
+  --c-nav-strong: #2b2420;
+  --c-nav-hover: #e3d8c9;
+  --c-nav-active: #dccfbf;
+  --c-nav-line: #dccfbf;
+  /* The labels of the phone's bottom bar and the menu's headings: 4.5:1 on the menu */
+  --c-nav-muted: #675d54;
+  --c-red-bg: #f6d9d3;
+  --c-red: #9a2b1e;
+  --c-orange-bg: #f6e0d3;
+  --c-orange: #8a3b1a;
+  --c-green-bg: #e4ece0;
+  --c-green: #3f6b2f;
+  --c-gray: #6b5e50;
+  --font-body: "Manrope", system-ui, sans-serif;
+  --font-heading: "Lora", Georgia, serif;
+  --font-num: var(--font-heading);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --radius-btn: 999px;
+  --radius-logo: 50%;
+  --h2-font: var(--font-heading);
+  --h2-size: 16px;
+  --h2-case: none;
+  --h2-spacing: 0;
+  --h2-color: var(--c-text);
+  /* Charts: two series (visa / refusal), checked for colour blindness in this theme */
+  --c-chart-a: #2b6cb0;
+  --c-chart-b: #c2561e;
+  color-scheme: light;
+}
+
+/* D: minimal, white with a black accent and thin lines; chips are outlined */
+[data-ui-theme="minimal"] {
+  --c-primary: #111111;
+  --c-primary-hover: #3a3a3a;
+  --c-primary-soft: #eeeeee;
+  --c-on-primary: #ffffff;
+  --c-link: #1f5fbf;
+  --c-bg: #ffffff;
+  --c-surface: #ffffff;
+  --c-text: #111111;
+  --c-muted: #6b6b6b;
+  --c-border: #eaeaea;
+  --c-border-strong: #d4d4d4;
+  --c-field-border: #8f8f8f;
+  --c-row: #f0f0f0;
+  --c-btn: #f3f3f3;
+  --c-btn-border: #d4d4d4;
+  --c-nav: #fafafa;
+  --c-backdrop: rgb(17 17 17 / 0.4);
+  --c-nav-text: #333333;
+  --c-nav-strong: #111111;
+  --c-nav-hover: #f0f0f0;
+  --c-nav-active: #e6e6e6;
+  --c-nav-line: #eaeaea;
+  /* The labels of the phone's bottom bar and the menu's headings: 4.5:1 on the menu */
+  --c-nav-muted: #6b6b6b;
+  --c-red-bg: #fdf1ef;
+  --c-red: #b3261e;
+  --c-orange-bg: #fdf4ea;
+  --c-orange: #a3540a;
+  --c-green-bg: #eef7f1;
+  --c-green: #1b7a46;
+  --c-gray: #555555;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, monospace;
+  --radius: 6px;
+  --radius-sm: 4px;
+  --radius-btn: 4px;
+  --radius-chip: 4px;
+  --radius-logo: 4px;
+  --h2-size: 16px;
+  --h2-case: none;
+  --h2-spacing: 0;
+  --h2-color: var(--c-text);
+  /* Charts: two series (visa / refusal), checked for colour blindness in this theme */
+  --c-chart-a: #2453d6;
+  --c-chart-b: #d06a12;
+  color-scheme: light;
+}
+
+[data-ui-theme="minimal"] .chip {
+  background: transparent;
+  border: 1px solid currentColor;
+}
+
+[data-ui-theme="minimal"] .sidebar {
+  border-right: 1px solid var(--c-nav-line);
+}
+
+:root {
+  font-family: var(--font-body);
+  color: var(--c-text);
+  accent-color: var(--c-primary);
+  /* Telegram's blue, the same in every theme: the button that opens a client's chat. A
+     shade darker than the messenger's own #229ed9, which holds white text at only 3:1;
+     this one holds it at 4.6:1 (WCAG AA). */
+  --c-telegram: #1b7cab;
+  --c-telegram-press: #166f9a;
+  --c-on-telegram: #ffffff;
+  /* Motion, the same in every theme (decisions «Отклик на нажатие»). The built-in
+     easings are too weak: a strong ease-out for what answers a press or comes in, the
+     iOS sheet curve for a panel that slides up. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The page's width: 1240px, and on a screen wider in CSS px the same share of the room
+     beside the menu (232px and the page's margins, 28px each side) as on a 1920px screen
+     at 100 %. A specialist who zooms the browser out to 67 or 50 % to fit more gets a
+     page that shrinks as a whole, not a narrow column in the middle between empty bands.
+     Up to 1920px nothing changes. */
+  --page-max: max(1240px, (100vw - 288px) * 1240 / 1632);
+}
+

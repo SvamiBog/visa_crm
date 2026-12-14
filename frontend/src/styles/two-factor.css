@@ -1,0 +1,87 @@
+/* The code from the app (sign-in, switching two-factor login on): an ordinary field with
+   its label inside; only the digits are large, on a 24px line that fits under the raised
+   label. They start at the left edge, under the label: a label at the left over digits in
+   the middle reads as two separate things (docs/prototype/forms-floating-labels-special.html). */
+.field-box > input.code-input {
+  font-family: var(--font-num);
+  font-size: 22px;
+  line-height: 24px;
+  letter-spacing: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.setup-card {
+  max-width: 440px;
+}
+
+.steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qr-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm);
+}
+
+.qr-block img {
+  width: 200px;
+  height: 200px;
+}
+
+.secret {
+  font-size: 14px;
+  letter-spacing: 1px;
+  word-break: break-all;
+  text-align: center;
+  user-select: all;
+}
+
+.recovery-codes {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px 16px;
+  background: var(--c-bg);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+}
+
+.checkbox {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+/* No margin of the browser's own around the box (Chromium puts 3–4px, Safari its own):
+   the box stands on the left edge of the fields above it, and its label's text where a
+   hint under it can line up (backlog 1.15.20). */
+.checkbox input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+
+/* A short note under a checkbox, lined up with its label's text (the box, 20px, and the
+   gap, 10px), close under the label: a label of one line leaves air under its text, a
+   label of two lines on a phone almost none, so the note comes up only a little. First
+   for «Согласие на обработку данных не требуется» (backlog 1.15.20). Two classes, so it
+   keeps its margin in a dialog or a form card, which zero their paragraphs' margins. */
+.checkbox + .checkbox-hint {
+  margin: -4px 0 4px;
+  padding-left: 30px;
+}
+

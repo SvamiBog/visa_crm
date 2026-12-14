@@ -1,0 +1,196 @@
+/* Cards, headings, chips, tables — as in the prototype */
+.card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius);
+  padding: 20px;
+  min-width: 0;
+}
+
+/* The card's padding is the only space under its last part: a paragraph's own margin, a
+   list's or a form grid's spacing to the next part added 8–16px there, and a card came
+   out deeper at the bottom than at the top. A modal question (ConfirmDialog) may be the
+   last child in the markup; it keeps its own margins, which centre it. The new client's
+   strip of buttons (`.form-footer`) keeps its negative margin: it lies on the card's
+   bottom edge. */
+.card > :last-child:not(dialog, .form-footer) {
+  margin-bottom: 0;
+}
+
+/* A paragraph right under the card's heading stands at the heading's 12px, not at its own
+   1em (14px under «История загрузок») */
+.card > .h2 + p {
+  margin-top: 0;
+}
+
+.h2 {
+  margin: 0 0 12px;
+  font-family: var(--h2-font);
+  font-size: var(--h2-size);
+  font-weight: 600;
+  letter-spacing: var(--h2-spacing);
+  text-transform: var(--h2-case);
+  color: var(--h2-color);
+}
+
+.chip {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 2px 10px;
+  border-radius: var(--radius-chip);
+  white-space: nowrap;
+}
+
+/* A chip that is pressed (a city to add to a direction) is a button, which takes neither
+   the page's font nor its colours by itself: the theme's font, and an outline in the
+   chip's own colour (the minimal theme's chips have one already) instead of the
+   browser's black or white bevel. The outline keeps the chip 24px high for a finger. */
+button.chip {
+  font-family: inherit;
+  border: 1px solid currentColor;
+  cursor: pointer;
+}
+
+button.chip:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.st-red {
+  background: var(--c-red-bg);
+  color: var(--c-red);
+}
+
+.st-orange {
+  background: var(--c-orange-bg);
+  color: var(--c-orange);
+}
+
+.st-green {
+  background: var(--c-green-bg);
+  color: var(--c-green);
+}
+
+/* A table wider than the screen scrolls sideways, and a shade at the edge that hides more
+   columns says so. The shades stay at the box's edges (scroll); a band of the card's
+   colour at each end of the table (local) covers that end's shade once it is reached,
+   so a table that fits shows none. Every table sits on a card (--c-surface) and paints
+   no cell of its own. The two kinds of layer round to the screen's pixels apart when a
+   CSS pixel is not a whole number of them (the browser zoomed to 90 or 67 %, Windows at
+   125 or 150 %), and a grey line of shade showed down both sides of every table. So the
+   shades stand about a screen pixel in from each edge (--shade-inset, more CSS px when the
+   browser is zoomed out), and 1px in from the top and bottom. The insets are measured, not
+   exact: at Windows' 125 and 150 % 1px is 1.25 and 1.5 screen pixels and shows no line.
+   A table that scrolls keeps a bare strip that wide at its shaded edge. */
+.table-wrap {
+  --shade-inset: 1px;
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--c-surface) 12px, transparent) left / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--c-surface) 12px, transparent) right / 40px 100% no-repeat local,
+    linear-gradient(to right, var(--c-backdrop), transparent) left var(--shade-inset) center /
+      12px calc(100% - 2px) no-repeat scroll,
+    linear-gradient(to left, var(--c-backdrop), transparent) right var(--shade-inset) center /
+      12px calc(100% - 2px) no-repeat scroll;
+}
+
+@media (max-resolution: 0.99dppx) {
+  .table-wrap {
+    --shade-inset: 2px;
+  }
+}
+
+@media (max-resolution: 0.49dppx) {
+  .table-wrap {
+    --shade-inset: 4px;
+  }
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tbl th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--c-muted);
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--c-border);
+  white-space: nowrap;
+}
+
+.tbl td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--c-row);
+  vertical-align: middle;
+}
+
+/* A sortable column heading: the heading's full height is the button, the arrow shows the
+   order (faint until the column is sorted). The button keeps to the cell's side padding,
+   so its text starts and ends where the column's values do. */
+.tbl th.sortable {
+  padding: 0 8px;
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 32px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* A column of figures: the arrow goes before the heading, so the heading ends on the
+   figures' edge. */
+.tbl th.money-cell .sort-btn {
+  flex-direction: row-reverse;
+  justify-content: flex-start;
+}
+
+.tbl th[aria-sort] {
+  color: var(--c-text);
+}
+
+.sort-arrow {
+  opacity: 0.45;
+}
+
+.sort-arrow.on {
+  opacity: 1;
+}
+
+.sort-btn:focus-visible {
+  outline: 2px solid var(--c-primary);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .sort-btn:hover {
+    color: var(--c-text);
+  }
+}
+
+@media (pointer: coarse) {
+  .sort-btn {
+    min-height: 44px;
+  }
+}
+
+.tbl .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+

@@ -1,0 +1,159 @@
+/* The order of the client index on a phone, where the cards have no column headings to
+   press. A wider screen sorts by the headings. */
+.index-sort {
+  display: none;
+  margin-bottom: 12px;
+}
+
+/* Phone: a client of the index is two lines — name and stage, then country and date —
+   instead of a table scrolled sideways; the channel is in the filters. */
+@media (max-width: 720px) {
+  .clients-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .clients-table,
+  .clients-table tbody {
+    display: block;
+  }
+
+  .clients-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .clients-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .clients-table .cell-client {
+    grid-area: 1 / 1;
+  }
+
+  .clients-table .cell-stage {
+    grid-area: 1 / 2;
+  }
+
+  .clients-table .cell-where {
+    grid-area: 2 / 1;
+    color: var(--c-muted);
+  }
+
+  .clients-table .cell-next {
+    grid-area: 2 / 2;
+  }
+
+  .clients-table .cell-stage,
+  .clients-table .cell-next {
+    justify-self: end;
+    text-align: right;
+  }
+
+  .clients-table .cell-channel {
+    display: none;
+  }
+
+  .index-sort {
+    display: flex;
+  }
+}
+
+/* Phone: «Требует внимания» comes before the tiles — what to do today first. The grid
+   and its columns step aside, so their blocks line up in the page's own column. */
+@media (max-width: 720px) {
+  .home-grid,
+  .home-grid > .column {
+    display: contents;
+  }
+
+  .home-page > .page-header,
+  .home-page > .alert {
+    order: -2;
+  }
+
+  .home-page .attention {
+    order: -1;
+  }
+}
+
+.month-switch {
+  display: flex;
+  gap: 8px;
+}
+
+.funnel {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.funnel-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.funnel-bar {
+  height: 8px;
+  margin-top: 4px;
+  background: var(--c-row);
+  border-radius: var(--radius-chip);
+  overflow: hidden;
+}
+
+.funnel-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--c-primary);
+  border-radius: inherit;
+}
+
+.home-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.home-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--c-row);
+}
+
+.home-list > li:first-child {
+  border-top: 0;
+}
+
+/* Links that stand alone — «Все клиенты» of a card, a queue of the home page, «← Все
+   клиенты» above a client's card — are a finger's 44px tall on a touch screen; a list's
+   row with such a link loses its padding so it keeps its height (backlog 2.15) */
+@media (pointer: coarse) {
+  .card-head a.small,
+  .home-list a,
+  .page > a.small {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .home-list > li:has(> a) {
+    padding-block: 0;
+  }
+}
+

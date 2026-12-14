@@ -1,0 +1,55 @@
+/* A phone zooms the whole page into a text field whose letters are under 16px and leaves
+   it zoomed when the field is left. On a touch screen every field is 16px. These rules
+   repeat the fields' own selectors, so they win over their `font: inherit`: a new rule
+   for a field goes into this list too (frontend/e2e/touch.spec.ts checks the screens). */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  .field input,
+  .field select,
+  .field textarea,
+  .input-action input,
+  .inline-form input,
+  .row-editor input,
+  .row-editor select,
+  .timeline textarea,
+  .center-note input,
+  .import-prompt,
+  .import-unknown select,
+  .plain-list .actions select {
+    font-size: 16px;
+  }
+}
+
+/* A touch screen: a field with its label inside is 56px, its text and the label of an
+   empty one 16px, the size under which a phone zooms into the field (decisions «Подписи
+   внутри полей», frontend/e2e/touch.spec.ts). After the fields' own rules, so it wins. */
+@media (pointer: coarse) {
+  .field-box > input,
+  .field-box > select {
+    height: 56px;
+    padding-top: 24px;
+    font-size: 16px;
+  }
+
+  .field-box > textarea {
+    font-size: 16px;
+  }
+
+  .field-box > label {
+    top: 16px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .field-box:has(> textarea) > label {
+    top: 29px;
+  }
+
+  .field-file-name {
+    height: 56px;
+    padding-top: 24px;
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,88 @@
+/* Tabs, toolbars and lists of reference pages */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.tab {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  font: inherit;
+  color: var(--c-muted);
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:hover {
+    color: var(--c-text);
+  }
+}
+
+.tab.active {
+  color: var(--c-text);
+  font-weight: 600;
+  border-bottom-color: var(--c-primary);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.toolbar p {
+  margin: 0;
+  max-width: 68ch;
+}
+
+/* The client index: the search and «Фильтры» on the left, the view switch on the right */
+.toolbar-start {
+  flex: 1 1 320px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+}
+
+.hint-toggle {
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.field-inline {
+  min-width: min(100%, 260px);
+}
+
+.row-off td {
+  color: var(--c-muted);
+}
+
+.plain-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.plain-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--c-row);
+}
+
+.plain-list li.row-off {
+  color: var(--c-muted);
+}
+
