@@ -16,9 +16,11 @@ The readers are app/core/workbook.py (XLSX) and app/core/data_json.py (JSON, bac
 only while the IMPORT_JSON flag is on). With the flag on, the page offers the guide to the JSON
 file instead of the template (backlog 1.28, app/core/format_guide.py): the prompt with the
 workspace's lists, the field description and an example, for «только основное» or «всё».
-The engine is app/core/data_import/, the cards app/core/import_cards.py; the rules are in
-docs/decisions.md → «Формат данных VisaCRM», «Карточки до загрузки» and «Формат данных
-VisaCRM, версия 2: JSON».
+The visa form's address, work and trip dates (backlog 2.4.4) are in the files, the template,
+the guide and the prompts only of a workspace with «Данные для анкет» while APPLICANT_DATA is
+on (_modules). The engine is app/core/data_import/, the cards app/core/import_cards.py; the
+rules are in docs/decisions.md → «Формат данных VisaCRM», «Карточки до загрузки» and «Формат
+данных VisaCRM, версия 2: JSON».
 """
 
 import json
@@ -47,7 +49,7 @@ from app.core.audit import record
 from app.core.base_currency import hold_base
 from app.core.config import get_settings
 from app.core.data_export import FileFormat, export, template, workspace_lists
-from app.core.data_format import CREATABLE
+from app.core.data_format import APPLICANT_DATA, CREATABLE, format_modules
 from app.core.data_import import MAX_CHOICES, NEW, SKIP, Progress, WorkbookImport
 from app.core.data_json import read_file
 from app.core.db import get_sessionmaker, scope_to_tenant
@@ -398,6 +400,18 @@ def _json_only() -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
 
 
+async def _modules(session: AsyncSession, user: CurrentUser) -> set[str]:
+    """The modules whose columns the workspace's files have: with «Данные для анкет» also the
+    visa form's address, work and trip dates while APPLICANT_DATA is on (backlog 2.4.4)."""
+    modules = await effective_modules(session, user)
+    return format_modules(modules, applicant_data=get_settings().applicant_data_enabled)
+
+
+async def _applicant_data(session: AsyncSession, user: CurrentUser) -> bool:
+    """The guide names the visa form's fields only to a workspace that loads them."""
+    return APPLICANT_DATA in await _modules(session, user)
+
+
 async def _guide_lists(session: AsyncSession, user: CurrentUser, language: str) -> GuideLists:
     assert user.tenant_id is not None
     tenant = await session.get_one(Tenant, user.tenant_id)
@@ -450,7 +464,7 @@ async def _import(
         session,
         tenant=tenant,
         user_id=user.id,
-        modules=await effective_modules(session, user),
+        modules=list(await _modules(session, user)),
         choices=choices,
         today=await workspace_today(session, user.tenant_id),
         run_id=run.id,
@@ -758,6 +772,7 @@ async def download_template(
         language=language,
         workspace=tenant.name,
         base_currency=tenant.base_currency,
+        applicant_data=await _applicant_data(session, user),
     )
     name = "VisaCRM-шаблон.xlsx" if language == "ru" else "VisaCRM-template.xlsx"
     return Response(
@@ -782,7 +797,7 @@ async def export_data(
     made = await export(
         session,
         tenant=tenant,
-        modules=set(await effective_modules(session, user)),
+        modules=await _modules(session, user),
         language=body.language,
         with_passwords=body.with_passwords,
         file_format=body.format,
@@ -828,9 +843,11 @@ async def get_prompt(
     the one for a JSON file of the volume, with the workspace's lists; otherwise the one for the
     template."""
     if not get_settings().import_json_enabled:
-        return PromptOut(text=import_prompt(language))
+        on = await _applicant_data(session, user)
+        return PromptOut(text=import_prompt(language, applicant_data=on))
     lists = await _guide_lists(session, user, language)
-    return PromptOut(text=json_prompt(language, volume, lists))
+    on = await _applicant_data(session, user)
+    return PromptOut(text=json_prompt(language, volume, lists, applicant_data=on))
 
 
 @router.get("/format")
@@ -844,6 +861,7 @@ async def get_format(
     the page shows it to the specialist or her own script's author."""
     _json_only()
     lists = await _guide_lists(session, user, language)
+    on = await _applicant_data(session, user)
     titles = {name: title for name, title, _ in LIST_TITLES}
     return FormatOut(
         rules=rules(language),
@@ -865,7 +883,7 @@ async def get_format(
                     for line in s.lines
                 ],
             )
-            for s in guide(volume, language)
+            for s in guide(volume, language, applicant_data=on)
         ],
         values=[ValueOut(kind=k, how=h, example=e) for k, h, e in values(language)],
         currency=lists.currency,
@@ -883,13 +901,15 @@ async def get_format(
 @router.get("/example")
 async def download_example(
     user: Specialist,
+    session: TenantSession,
     language: Annotated[Language, Query()] = "ru",
     volume: Annotated[Volume, Query()] = "main",
 ) -> Response:
     """A JSON file of the format with invented clients, for the volume: what a file looks like
     for the AI or a script to follow. It loads into an empty workspace without a mistake."""
     _json_only()
-    content = json.dumps(example(volume, language), ensure_ascii=False, indent=2) + "\n"
+    made = example(volume, language, applicant_data=await _applicant_data(session, user))
+    content = json.dumps(made, ensure_ascii=False, indent=2) + "\n"
     words = {"ru": ("пример", "основное", "всё"), "en": ("example", "main", "all")}[language]
     name = f"VisaCRM-{words[0]}-{words[1] if volume == 'main' else words[2]}.json"
     return Response(

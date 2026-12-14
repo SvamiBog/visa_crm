@@ -14,6 +14,7 @@ case's inside the case, so it needs no codes to link them. Its sections and fiel
 same sheets and columns (Sheet.fields, SECTIONS); it is read by app/core/data_json.py.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -22,6 +23,10 @@ VERSION = 1
 JSON_FORMAT, JSON_VERSION = "visacrm", 2
 # A code: anything up to this long, unique on its sheet within the file.
 CODE_LENGTH = 64
+# The columns of what the visa form needs and the CRM kept nowhere before: the client's home
+# address and work, the case's trip dates (backlog 2.4.4). A pseudo-module: the workspace has
+# it with the module «Данные для анкет» while the APPLICANT_DATA flag is on (format_modules).
+APPLICANT_DATA = "applicant_data"
 
 
 class ValueType(StrEnum):
@@ -282,6 +287,29 @@ SHEETS: tuple[Sheet, ...] = (
             _date("passport_expires_on", "Паспорт действует до", "Passport valid until"),
             _text("passport_issued_by", "Кем выдан", "Issued by", 200),
             _text("birth_place", "Место рождения", "Place of birth", 200),
+            # For the visa form (backlog 2.4.4): kept only while the client has a case.
+            Column(
+                "home_country",
+                "Страна проживания",
+                "Country of residence",
+                V.COUNTRY,
+                module=APPLICANT_DATA,
+                extra=True,
+            ),
+            *(
+                _text(key, ru, en, length, module=APPLICANT_DATA, extra=True)
+                for key, ru, en, length in (
+                    ("home_city", "Город проживания", "City of residence", 100),
+                    ("home_postcode", "Индекс", "Postcode", 20),
+                    ("home_street", "Улица", "Street", 200),
+                    ("home_house", "Дом", "House", 20),
+                    ("home_flat", "Квартира", "Flat", 20),
+                    ("occupation", "Род занятий", "Occupation", 100),
+                    ("employer", "Место работы или учёбы", "Employer or school", 200),
+                    ("employer_address", "Адрес организации", "Employer's address", 300),
+                    ("employer_phone", "Телефон организации", "Employer's phone", 40),
+                )
+            ),
         ),
         "clients",
     ),
@@ -363,6 +391,10 @@ SHEETS: tuple[Sheet, ...] = (
             _date("visa_valid_from", "Виза с", "Visa valid from"),
             _date("visa_valid_to", "Виза до", "Visa valid to"),
             Column("stay_days", "Дней пребывания", "Days of stay", V.INT),
+            _date("arrival_on", "Дата прибытия", "Arrival date", module=APPLICANT_DATA, extra=True),
+            _date(
+                "departure_on", "Дата выезда", "Departure date", module=APPLICANT_DATA, extra=True
+            ),
             Column("price", "Стоимость", "Price", V.MONEY, module="finances"),
             Column("prepayment", "Предоплата", "Prepayment", V.MONEY, module="finances"),
             Column(
@@ -534,6 +566,23 @@ SHEETS: tuple[Sheet, ...] = (
     ),
 )
 BY_KEY = {sheet.key: sheet for sheet in SHEETS}
+
+
+def format_modules(modules: Iterable[str], *, applicant_data: bool) -> set[str]:
+    """The modules the workspace's files have columns of: its own, and APPLICANT_DATA with
+    the module «Данные для анкет» while that flag is on (`Settings.applicant_data_enabled`)."""
+    out = set(modules)
+    if applicant_data and "form_autofill" in out:
+        out.add(APPLICANT_DATA)
+    return out
+
+
+def shown(columns: Iterable[Column], *, applicant_data: bool) -> tuple[Column, ...]:
+    """The columns the template, the guide and the prompts name: those of APPLICANT_DATA
+    only while its flag is on, so nothing of a feature that is off shows."""
+    return tuple(c for c in columns if applicant_data or c.module != APPLICANT_DATA)
+
+
 # The JSON file: the sections at its top level, and those inside a client and a case.
 TOP_SECTIONS = ("clients", "accounts")
 SECTIONS = {

@@ -1717,6 +1717,7 @@
   "import.reason.needs_outcome": "needs a matching visa outcome",
   "import.reason.needs_removal": "a removal reason without a removal date",
   "import.reason.date_order": "the dates are out of order",
+  "import.reason.no_case": "address and work for the visa form are kept only for a client with a case — not imported",
   "import.reason.talon_without_registrar": "a talon without a registrar",
   "import.reason.rate_unavailable": "the site has no National Bank rate for this currency — give the rate",
   "import.reason.partner_terms": "does not fit the partner terms",

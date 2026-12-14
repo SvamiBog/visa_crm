@@ -14,6 +14,7 @@ from app.core.data_format import (
     SHEETS,
     ColumnKind,
     ValueType,
+    shown,
 )
 from app.core.data_values import (
     CellError,
@@ -235,16 +236,19 @@ def test_one_email_address():
 # --- The prompt --------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("applicant_data", [True, False])
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_the_prompt_lists_every_sheet_and_column_of_the_format(language: str):
-    text = import_prompt(language)
+def test_the_prompt_lists_every_sheet_and_column_of_the_format(language: str, applicant_data: bool):
+    # Without the visa form's data (backlog 2.4.4) its columns are not named, as in the template.
+    text = import_prompt(language, applicant_data=applicant_data)
     for sheet in SHEETS:
         title = getattr(sheet, language)
         match = re.search(rf"^{re.escape(title)}: (.+)$", text, re.M)
         assert match, title
         columns = [c.strip() for c in match.group(1).split(" | ")]
         names = [re.sub(r"\s*\(.*?\)", "", c).rstrip("*") for c in columns]
-        assert names == [getattr(c, language) for c in sheet.columns], title
+        shown_ = shown(sheet.columns, applicant_data=applicant_data)
+        assert names == [getattr(c, language) for c in shown_], title
         starred = {re.sub(r"\s*\(.*?\)", "", c).rstrip("*") for c in columns if "*" in c}
         assert starred == {getattr(c, language) for c in sheet.columns if c.required}, title
 
@@ -253,4 +257,4 @@ def test_the_russian_prompt_is_the_one_in_the_docs():
     docs = (Path(__file__).resolve().parents[2] / "docs" / "import-prompt.md").read_text("utf-8")
     xlsx = docs.split("## Промт для файла XLSX", 1)[1]
     block = xlsx.split("````text\n", 1)[1].split("\n````", 1)[0]
-    assert block + "\n" == import_prompt("ru")
+    assert block + "\n" == import_prompt("ru", applicant_data=True)

@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import inspect, select, text
+from sqlalchemy import exists, func, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +25,7 @@ from app.core.data_import.report import (
     SkipRow,
     _issue,
 )
-from app.core.data_import.rows import _around, _by_case, _Row, name_key
+from app.core.data_import.rows import _around, _by_case, _Row, applicant_column, name_key
 from app.core.data_values import normalize
 from app.core.workbook import Issue, Place, Row, SheetData, Workbook
 from app.models import (
@@ -113,6 +113,12 @@ class Engine:
         self.added: set[uuid.UUID] = set()
         # Payments and expenses a row of the file became: equal rows are each their own.
         self.taken: set[uuid.UUID] = set()
+        # The codes of the file's clients its case rows name, and the clients a row gave an
+        # address or work, with the row (backlog 2.4.4).
+        self.file_cases: set[str] = set()
+        self.applicant_written: dict[uuid.UUID, _Row] = {}
+        # Cards whose rows changed only that: undone, they are not counted as changed.
+        self.only_applicant_data: set[uuid.UUID] = set()
 
     # --- Loading ------------------------------------------------------------------------
 
@@ -321,6 +327,8 @@ class Engine:
         self.report.skipped_count += book.skipped_more
         self.report.warnings_count += book.warnings_more
         self._places(book)
+        if (cases := book.sheets.get("cases")) is not None and cases.spec.module in self.modules:
+            self.file_cases = {code for row in cases.rows if (code := row.values.get("client"))}
         await self.load()
         progress = self.progress
         progress.rows_total = sum(len(sheet.rows) for sheet in book.sheets.values())
@@ -345,7 +353,39 @@ class Engine:
                 progress.row = None
                 await self._families(sheet)
         progress.sheet = progress.row = None
+        await self._forget_without_case()
         return self.report
+
+    async def _forget_without_case(self) -> None:
+        """A client a row gave an address or work and who has no case now: the file's case
+        rows for them failed, or their last case in the CRM was deleted while the file was
+        loading. What the row kept goes (a client without a case has none,
+        app/core/applicant_data.py), and the report says so at the client's row; a card the
+        row changed in nothing else is not counted as changed."""
+        if not self.applicant_written:
+            return
+        await self.session.flush()
+        has_case = exists().where(VisaCase.contact_id == Contact.id)
+        lone = set(
+            await self.session.scalars(
+                select(Contact.id).where(Contact.id.in_(self.applicant_written), ~has_case)
+            )
+        )
+        for contact_id in lone:
+            r = self.applicant_written[contact_id]
+            contact = self.contacts.get(contact_id)
+            if contact is None or not contact.applicant_data:
+                continue
+            contact.applicant_data, contact.applicant_data_at = {}, func.now()
+            issue = r.issue("no_case", applicant_column(r))
+            self.report.warn(issue)
+            self._touch(r, [issue])
+            if contact_id in self.only_applicant_data and contact_id in self.changed:
+                self.changed.discard(contact_id)
+                self.report.updated["contacts"] -= 1
+                if self.report.updated["contacts"] <= 0:
+                    del self.report.updated["contacts"]
+        await self.session.flush()
 
     def _places(self, book: Workbook) -> None:
         """What the places of a JSON file's records say before the run (backlog 1.27)."""

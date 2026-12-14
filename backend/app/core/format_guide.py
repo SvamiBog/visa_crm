@@ -6,6 +6,8 @@ loads every section a file has.
 
 The sections, the field names, the required marks and «дополнительно» are those of
 app/core/data_format.py; here is only what a person reads about them, in Russian and English.
+The fields of the visa form's data (APPLICANT_DATA, backlog 2.4.4) are named only to a
+workspace whose files have them: the caller says so.
 Tests keep the lines here, the example and the prompt (app/core/import_prompt.py) in step with
 the format: a field added there and not described here fails them.
 """
@@ -19,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.data_format import (
+    APPLICANT_DATA,
     BY_KEY,
     CODE_LENGTH,
     JSON_FORMAT,
@@ -138,6 +141,35 @@ LINES: dict[str, tuple[Line, ...]] = {
             "passport_issued_by birth_place",
             "кем выдан, место рождения",
             "issued by, place of birth",
+        ),
+        _l(
+            "home_country home_city",
+            "страна и город домашнего адреса для анкеты, город латиницей; адрес и работа "
+            "загрузятся, только если у клиента есть кейс",
+            "country and city of the home address for the visa form, the city in Latin letters; "
+            "the address and work load only if the client has a case",
+        ),
+        _l(
+            "home_postcode home_street home_house home_flat",
+            "индекс, улица, дом, квартира латиницей; без страны и города адрес не загрузится",
+            "postcode, street, house, flat in Latin letters; the address doesn't load without "
+            "the country and city",
+            "текст до 20 знаков, улица до 200",
+            "text up to 20 characters, the street up to 200",
+        ),
+        _l(
+            "occupation",
+            "род занятий для анкеты, латиницей",
+            "occupation for the visa form, in Latin letters",
+        ),
+        _l(
+            "employer employer_address employer_phone",
+            "место работы или учёбы, его адрес и телефон латиницей; без рода занятий они не "
+            "загрузятся",
+            "employer or school, its address and phone in Latin letters; they don't load "
+            "without the occupation",
+            "текст: название до 200 знаков, адрес до 300, телефон до 40",
+            "text: the name up to 200 characters, the address up to 300, the phone up to 40",
         ),
     ),
     "notes": (
@@ -264,6 +296,11 @@ LINES: dict[str, tuple[Line, ...]] = {
             "registrar_fee_on registrar_fee_settled",
             "дата талона; талон оплачен до CRM",
             "the talon's date; paid before the CRM",
+        ),
+        _l(
+            "arrival_on departure_on",
+            "даты прибытия и выезда для анкеты",
+            "arrival and departure dates for the visa form",
         ),
     ),
     "payments": (
@@ -578,13 +615,19 @@ def _how(columns: list[Column], language: str) -> str:
     return ", ".join(parts)
 
 
-def section_guide(sheet: Sheet, volume: Volume, language: str) -> SectionGuide:
+def _hidden(column: Column, applicant_data: bool) -> bool:
+    return column.module == APPLICANT_DATA and not applicant_data
+
+
+def section_guide(
+    sheet: Sheet, volume: Volume, language: str, *, applicant_data: bool
+) -> SectionGuide:
     columns = {c.name: c for c in sheet.fields}
     lines: list[FieldLine] = []
     for line in LINES[sheet.key]:
         cols = [columns[name] for name in line.fields]
         extra = all(c.extra for c in cols)
-        if extra and volume == "main":
+        if (extra and volume == "main") or all(_hidden(c, applicant_data) for c in cols):
             continue
         how = _w(language, line.how_ru, line.how_en) if line.how_ru else _how(cols, language)
         lines.append(
@@ -606,9 +649,13 @@ def section_guide(sheet: Sheet, volume: Volume, language: str) -> SectionGuide:
     )
 
 
-def guide(volume: Volume, language: str) -> list[SectionGuide]:
-    """The sections of the volume with their fields' lines."""
-    return [section_guide(BY_KEY[s], volume, language) for s in sections_of(volume)]
+def guide(volume: Volume, language: str, *, applicant_data: bool) -> list[SectionGuide]:
+    """The sections of the volume with their fields' lines; the visa form's fields only with
+    `applicant_data`."""
+    return [
+        section_guide(BY_KEY[s], volume, language, applicant_data=applicant_data)
+        for s in sections_of(volume)
+    ]
 
 
 def rules(language: str) -> list[str]:
@@ -681,7 +728,7 @@ async def guide_lists(session: AsyncSession, language: str, currency: str) -> Gu
 # --- The text the prompt carries -------------------------------------------------------------
 
 
-def render(volume: Volume, language: str, lists: GuideLists | None) -> str:
+def render(volume: Volume, language: str, lists: GuideLists | None, *, applicant_data: bool) -> str:
     """The description as plain text, for the prompt: rules, sections, values, fields and,
     when given, the workspace's lists."""
     out = [
@@ -692,7 +739,7 @@ def render(volume: Volume, language: str, lists: GuideLists | None) -> str:
         )
     ]
     out += [f"- {rule}" for rule in rules(language)]
-    sections = guide(volume, language)
+    sections = guide(volume, language, applicant_data=applicant_data)
     out += ["", _w(language, "Разделы:", "Sections:")]
     out += [f"- `{s.name}` — {s.what}; {s.where}" for s in sections]
     out += ["", _w(language, "Как писать значения:", "How to write values:")]
@@ -765,6 +812,16 @@ _EXAMPLE_RU: dict[str, Any] = {
             "telegram": "@demo_anna",
             "birth_date": "1990-05-17",
             "channel": "Instagram",
+            "home_country": "Беларусь",
+            "home_city": "Minsk",
+            "home_postcode": "220004",
+            "home_street": "Prospekt Pobeditelei",
+            "home_house": "10",
+            "home_flat": "25",
+            "occupation": "Manager",
+            "employer": "Primer Trade LLC",
+            "employer_address": "Primernaya 1, 220000 Minsk, Belarus",
+            "employer_phone": "+375170000000",
             "notes": [{"date": "2026-01-15", "text": "Просит писать после 18:00"}],
             "consultations": [
                 {
@@ -802,6 +859,8 @@ _EXAMPLE_RU: dict[str, Any] = {
                     "visa_valid_from": "2026-04-01",
                     "visa_valid_to": "2027-03-31",
                     "stay_days": 90,
+                    "arrival_on": "2026-04-10",
+                    "departure_on": "2026-04-14",
                     "price": "400.00",
                     "registrar_fee": "50.00",
                     "registrar_fee_currency": "BYN",
@@ -889,6 +948,7 @@ _EN_TEXT = {
     "Иван": "Ivan",
     "Просит писать после 18:00": "Prefers messages after 6 pm",
     "Польша": "Poland",
+    "Беларусь": "Belarus",
     "Франция": "France",
     "Туризм": "Tourism",
     "Агентство Очередь": "Queue Agency",
@@ -909,28 +969,33 @@ def _english(value: Any) -> Any:
     return value
 
 
-def _main(record: dict[str, Any], section: str) -> dict[str, Any]:
-    """The record without its extra fields and sections."""
+def _trim(record: dict[str, Any], section: str, main: bool, applicant_data: bool) -> dict:
+    """The record without the fields and sections the guide leaves out: the extra ones for
+    «только основное», the visa form's without `applicant_data`."""
     sheet = BY_KEY[section]
-    extra = {c.name for c in sheet.fields if c.extra}
+    left_out = {c.name for c in sheet.fields if (main and c.extra) or _hidden(c, applicant_data)}
     out: dict[str, Any] = {}
     for name, value in record.items():
-        if name in extra:
+        if name in left_out:
             continue
         if name in SECTIONS.get(section, ()) or name in TOP_SECTIONS:
-            if BY_KEY[name].extra:
+            if main and BY_KEY[name].extra:
                 continue
-            value = [_main(child, name) for child in value]
+            value = [_trim(child, name, main, applicant_data) for child in value]
         out[name] = value
     return out
 
 
-def example(volume: Volume, language: str) -> dict[str, Any]:
-    """A file of the format with invented clients, for the volume, in the language."""
+def example(volume: Volume, language: str, *, applicant_data: bool) -> dict[str, Any]:
+    """A file of the format with invented clients, for the volume, in the language; the visa
+    form's fields only with `applicant_data`."""
     data = copy.deepcopy(_EXAMPLE_RU)
     if language != "ru":
         data = _english(data)
-    if volume == "main":
-        head = {k: v for k, v in data.items() if k not in TOP_SECTIONS}
-        data = {**head, "clients": [_main(c, "clients") for c in data["clients"]]}
-    return data
+    main = volume == "main"
+    head = {k: v for k, v in data.items() if k not in TOP_SECTIONS}
+    clients = [_trim(c, "clients", main, applicant_data) for c in data["clients"]]
+    if main:
+        return {**head, "clients": clients}
+    own = [_trim(a, "accounts", main, applicant_data) for a in data["accounts"]]
+    return {**head, "clients": clients, "accounts": own}

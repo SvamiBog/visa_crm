@@ -47,6 +47,7 @@ from app.core.data_format import (
     ColumnKind,
     Sheet,
     ValueType,
+    shown,
 )
 from app.core.data_json import UNSTORABLE
 from app.core.data_records import Localized, Record, Records
@@ -365,9 +366,15 @@ def _set(cell: Any, value: Any) -> None:
         cell.number_format = DATE_FORMAT
 
 
-def template(lists: Lists, *, language: str, workspace: str, base_currency: str) -> bytes:
-    """The empty workbook of the format, in the interface's language."""
-    return workbook(lists, language=language, workspace=workspace, base_currency=base_currency)
+def template(
+    lists: Lists, *, language: str, workspace: str, base_currency: str, applicant_data: bool
+) -> bytes:
+    """The empty workbook of the format, in the interface's language; the columns of the visa
+    form's data only with `applicant_data`."""
+    sheets = [(s, shown(s.columns, applicant_data=applicant_data)) for s in SHEETS]
+    return workbook(
+        lists, language=language, workspace=workspace, base_currency=base_currency, sheets=sheets
+    )
 
 
 async def _names(session: AsyncSession, model: Any) -> list[str]:

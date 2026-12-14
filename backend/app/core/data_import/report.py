@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.core.applicant_data import ADDRESS_FIELDS, WORK_FIELDS
 from app.core.data_format import ValueType
 from app.core.workbook import Issue
 from app.models import (
@@ -54,6 +55,11 @@ PASSPORT = (
     "passport_issued_by",
     "birth_place",
 )
+# The visa form's home address and work on the card (app/core/applicant_data.py,
+# backlog 2.4.4): the format's column → the part of its group it fills. The address's
+# columns are its parts with «home_»; the work's are its parts.
+ADDRESS = {f"home_{part}": part for part in ADDRESS_FIELDS}
+WORK = {part: part for part in WORK_FIELDS}
 # A choice for an unknown list value: add it, leave the cell empty, or an entry's id.
 NEW, SKIP = "new", "skip"
 # Sheets whose codes other sheets point to.
