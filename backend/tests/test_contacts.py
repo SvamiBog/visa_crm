@@ -654,6 +654,7 @@ NOTHING_GOES = {
     "templates": 0,
     "passport": False,
     "questionnaire": False,
+    "applicant_data": False,
 }
 
 

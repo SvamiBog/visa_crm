@@ -1,15 +1,19 @@
-"""The rows of the page «Для анкеты» (backlog 2.4.1, app/core/schengen_form.py)."""
+"""The rows of the page «Для анкеты» (backlog 2.4.1, app/core/schengen_form.py), with the
+address, the work and the trip's dates of backlog 2.4.2."""
 
 import uuid
 from dataclasses import replace
 from datetime import date
 
+from app.core.applicant_data import Address, Work
 from app.core.passport_purge import PURGED_FIELDS
 from app.core.questionnaire import Passport
 from app.core.schengen_form import (
+    APPLICANT_KEPT,
     KEPT,
     LISTS,
     Applicant,
+    FormApplicantData,
     FormBooking,
     FormCase,
     FormValue,
@@ -56,6 +60,7 @@ def form(
     visas: list[HistoryVisa] | None = None,
     bookings: list[FormBooking] | None = None,
     group_bookings: list[FormBooking] | None = None,
+    applicant_data: FormApplicantData | None = None,
 ) -> SchengenForm:
     return schengen_form(
         applicant,
@@ -63,6 +68,7 @@ def form(
         visas=visas or [],
         bookings=bookings or [],
         group_bookings=group_bookings or [],
+        applicant_data=applicant_data,
     )
 
 
@@ -396,3 +402,154 @@ def test_field_30_shows_the_hotels_of_the_group_when_the_case_has_none():
     assert [v.value for v in row(own, 30).values] == ["Own Hotel, Girona"]
     # A cancelled hotel is no hotel: the group's is shown.
     assert row(only_cancelled, 30).values == row(borrowed, 30).values
+
+
+# --- The address, the work and the trip's dates (backlog 2.4.2) ---------------------------
+
+HOME = Address(
+    country="BY", city="Minsk", postcode="220000", street="Prykladnaya str.", house="7", flat="21"
+)
+JOB = Work(
+    occupation="Engineer",
+    employer="OOO Demo Engineering",
+    employer_address="Testovaya str. 1, 220000 Minsk, Belarus",
+    employer_phone="+375 17 000-00-01",
+)
+NOTHING_YET = FormApplicantData(
+    address=None, country_en=None, work=None, arrival_on=None, departure_on=None
+)
+EVERYTHING = FormApplicantData(
+    address=HOME,
+    country_en="Belarus",
+    work=JOB,
+    arrival_on=date(2027, 1, 15),
+    departure_on=date(2027, 1, 24),
+)
+
+
+def parts(built: SchengenForm, num: int) -> list[tuple]:
+    return [(v.part, v.value, v.fill) for v in row(built, num).values]
+
+
+def test_with_applicant_data_fields_21_22_and_27_are_kept_and_counted_too():
+    built = form(applicant_data=NOTHING_YET)
+
+    assert [r.num for r in built.rows if r.kind == "kept"] == sorted([*KEPT, *APPLICANT_KEPT])
+    assert APPLICANT_KEPT == (21, 22, 27)
+    assert (built.filled, built.kept) == (13, 17)
+    # The address is one empty value to fill beside the email and the phone, and the row no
+    # longer says the CRM does not keep it.
+    assert parts(built, 19) == [
+        ("address", None, "address"),
+        ("email", "alina.demo@example.com", None),
+        ("phone", "+375290001414", None),
+    ]
+    assert row(built, 19).notes == ()
+    assert parts(built, 21) == [(None, None, "work")]
+    assert parts(built, 22) == [(None, None, "work")]
+    assert parts(built, 27) == [(None, None, "trip")]
+    assert row(built, 27).notes == ("entries",)
+    assert row(built, 27).values[0].kind == "date"
+
+
+def test_without_applicant_data_the_rows_are_those_of_the_page_before_it():
+    built = form()
+
+    assert [row(built, num).kind for num in (21, 22, 27)] == ["not_kept"] * 3
+    assert row(built, 19).notes == ("address",)
+    assert (built.filled, built.kept) == (14, 14)
+
+
+def test_a_full_address_is_copied_whole_and_by_parts():
+    built = form(applicant_data=EVERYTHING)
+
+    assert parts(built, 19) == [
+        ("wholeAddress", "Prykladnaya str. 7-21, 220000 Minsk, Belarus", None),
+        ("country", "BY", None),
+        ("city", "Minsk", None),
+        ("postcode", "220000", None),
+        ("street", "Prykladnaya str.", None),
+        ("house", "7", None),
+        ("flat", "21", None),
+        ("email", "alina.demo@example.com", None),
+        ("phone", "+375290001414", None),
+    ]
+    assert row(built, 19).values[1].kind == "country"
+    assert row(built, 19).filled
+    assert (built.filled, built.kept) == (17, 17)
+
+
+def test_the_parts_an_address_has_not_are_left_out():
+    village = Address(country="BY", city="Ratomka", house="12")
+    built = form(
+        applicant_data=replace(EVERYTHING, address=village),
+    )
+
+    assert parts(built, 19)[:4] == [
+        ("wholeAddress", "12, Ratomka, Belarus", None),
+        ("country", "BY", None),
+        ("city", "Ratomka", None),
+        ("house", "12", None),
+    ]
+    assert row(built, 19).filled
+
+
+def test_work_fills_fields_21_and_22_with_the_employer_its_address_and_phone():
+    built = form(applicant_data=EVERYTHING)
+
+    assert parts(built, 21) == [(None, "Engineer", None)]
+    assert parts(built, 22) == [
+        ("employer", "OOO Demo Engineering", None),
+        ("address", "Testovaya str. 1, 220000 Minsk, Belarus", None),
+        ("phone", "+375 17 000-00-01", None),
+    ]
+    assert row(built, 21).filled and row(built, 22).filled
+
+
+def test_an_occupation_without_an_employer_leaves_field_22_to_fill():
+    built = form(applicant_data=replace(EVERYTHING, work=Work(occupation="Pensioner")))
+
+    assert row(built, 21).filled
+    assert parts(built, 22) == [(None, None, "work")]
+    assert not row(built, 22).filled
+
+
+def test_the_trip_dates_are_copied_and_one_missing_is_to_fill():
+    both = form(applicant_data=EVERYTHING)
+    assert parts(both, 27) == [
+        ("arrival", date(2027, 1, 15), None),
+        ("departure", date(2027, 1, 24), None),
+    ]
+    assert row(both, 27).filled
+
+    one = form(applicant_data=replace(EVERYTHING, departure_on=None))
+    assert parts(one, 27) == [
+        ("arrival", date(2027, 1, 15), None),
+        ("departure", None, "trip"),
+    ]
+    assert not row(one, 27).filled
+
+
+def test_cyrillic_in_the_address_or_the_work_waits_to_be_fixed():
+    typed = FormApplicantData(
+        address=HOME.model_copy(update={"city": "Минск"}),
+        country_en="Belarus",
+        work=JOB.model_copy(update={"employer": "ООО Демо", "employer_phone": "+375 17 доб. 5"}),
+        arrival_on=None,
+        departure_on=None,
+    )
+    built = form(applicant_data=typed)
+
+    shown = {v.part: (v.not_latin, v.fill) for v in row(built, 19).values}
+    assert shown["wholeAddress"] == (True, "address")
+    assert shown["city"] == (True, "address")
+    assert shown["street"] == (False, None)
+    assert not row(built, 19).filled
+    work = {v.part: (v.not_latin, v.fill) for v in row(built, 22).values}
+    # A phone is not a name: only the words of the form are checked.
+    assert work == {
+        "employer": (True, "work"),
+        "address": (False, None),
+        "phone": (False, None),
+    }
+    assert not row(built, 22).filled

@@ -19,6 +19,8 @@ type CaseDeletion = CaseContents & {
   /** Given to the client for this case: they stay on the card. */
   vault_entries: number;
   templates: number;
+  /** The client's last case: the address and the work of «Для анкеты» go with it. */
+  applicant_data: boolean;
 };
 
 const KEPT_ON_CARD = ["vault_entries", "templates"] as const;
@@ -46,7 +48,10 @@ export function DeleteCase({
     mutationFn: async () => {
       await flushPending();
       const what = await apiGet<CaseDeletion>(`/cases/${c.id}/deletion`);
-      const items = contentLines(what, t, (amount) => `${money(amount)} ${base}`);
+      const items = [
+        ...contentLines(what, t, (amount) => `${money(amount)} ${base}`),
+        ...(what.applicant_data ? [t("cases.deletedWith.applicant_data")] : []),
+      ];
       const kept = KEPT_ON_CARD.filter((key) => what[key] > 0).map((key) =>
         t(`cases.kept.${key}`, { n: what[key] }),
       );

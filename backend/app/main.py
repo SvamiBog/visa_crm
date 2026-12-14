@@ -13,6 +13,7 @@ from starlette.types import Scope
 
 from app.api.admin import router as admin_router
 from app.api.analytics import router as analytics_router
+from app.api.applicant_data import router as applicant_data_router
 from app.api.application_form import router as application_form_router
 from app.api.audit import router as audit_router
 from app.api.auth import router as auth_router
@@ -205,6 +206,7 @@ def create_app() -> FastAPI:
         queues_router,
         bookings_router,
         application_form_router,
+        applicant_data_router,
         package_router,
         telegram_router,
         finances_router,

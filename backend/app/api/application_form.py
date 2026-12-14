@@ -8,10 +8,14 @@ opens the card for an employee's daily limit before anything is read, and so it 
 each member of the group whose hotels field 30 borrows. An employee sees the cases given to
 them and the rest of their submission groups (employee_scope, migration 0031). Nothing of
 the values is logged or written to the audit log beyond the cards' own «opened».
+
+With the APPLICANT_DATA flag (backlog 2.4.2) the page carries the client's home address and
+work and the case's trip dates too, as rows and as they are for the windows that change
+them; the windows write through app/api/applicant_data.py.
 """
 
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,12 +25,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.consultations import visa_history_of
 from app.api.deps import CurrentUser, TenantSession, require_module
+from app.core.applicant_data import Address, ApplicantData, Work
 from app.core.config import get_settings
 from app.core.employee_limits import open_card
 from app.core.questionnaire import Questionnaire
 from app.core.schengen_form import (
     Applicant,
     Fill,
+    FormApplicantData,
     FormBooking,
     FormCase,
     Note,
@@ -41,6 +47,7 @@ from app.models import (
     Booking,
     BookingKind,
     BookingStatus,
+    Consultation,
     Contact,
     Country,
     VisaCase,
@@ -102,6 +109,8 @@ class GroupCaseOut(BaseModel):
     case_id: uuid.UUID
     number: int
     full_name: str
+    # A result is in: the group's trip dates no longer go to this case (backlog 2.4.2).
+    has_result: bool
 
 
 class ApplicationFormOut(BaseModel):
@@ -116,6 +125,19 @@ class ApplicationFormOut(BaseModel):
     filled: int
     kept: int
     rows: list[FormRowOut]
+    # The address, the work and the trip's dates can be entered here (APPLICANT_DATA,
+    # backlog 2.4.2); the rest is given only then. The address and the work as stored, for
+    # the windows that change them.
+    applicant_data: bool = False
+    address: Address | None = None
+    work: Work | None = None
+    # When the address or the work last changed or were removed: a window sends it back,
+    # so one opened before a removal cannot put them back.
+    applicant_data_at: datetime | None = None
+    arrival_on: date | None = None
+    departure_on: date | None = None
+    # «Когда планирует поездку» of the case's consultation: a hint in the dates' window.
+    trip_planned_on: date | None = None
 
 
 @router.get("/cases/{case_id}/application-form")
@@ -147,6 +169,8 @@ async def application_form(
         HistoryVisa(**line.model_dump())
         for line in await visa_history_of(session, contact, with_cases=True)
     ]
+    applicant = get_settings().applicant_data_enabled
+    stored = ApplicantData.of(contact.applicant_data) if applicant else ApplicantData()
     built = schengen_form(
         Applicant(
             last_name_latin=contact.last_name_latin,
@@ -166,6 +190,7 @@ async def application_form(
         visas=visas,
         bookings=own,
         group_bookings=borrowed,
+        applicant_data=await _applicant_data(session, stored, case) if applicant else None,
     )
     return ApplicationFormOut(
         case_id=case.id,
@@ -178,7 +203,46 @@ async def application_form(
         filled=built.filled,
         kept=built.kept,
         rows=[FormRowOut.model_validate(row) for row in built.rows],
+        **(await _applicant_fields(session, stored, contact, case) if applicant else {}),
     )
+
+
+async def _applicant_data(
+    session: AsyncSession, stored: ApplicantData, case: VisaCase
+) -> FormApplicantData:
+    """The address with its country's English name, the work and the case's dates."""
+    country_en = None
+    if stored.address is not None:
+        country_en = await session.scalar(
+            select(Country.name_en).where(Country.code == stored.address.country)
+        )
+    return FormApplicantData(
+        address=stored.address,
+        country_en=country_en,
+        work=stored.work,
+        arrival_on=case.trip_arrival_on,
+        departure_on=case.trip_departure_on,
+    )
+
+
+async def _applicant_fields(
+    session: AsyncSession, stored: ApplicantData, contact: Contact, case: VisaCase
+) -> dict:
+    """The page's answer for the windows of the address, the work and the dates."""
+    planned = None
+    if case.consultation_id is not None:
+        planned = await session.scalar(
+            select(Consultation.trip_planned_on).where(Consultation.id == case.consultation_id)
+        )
+    return {
+        "applicant_data": True,
+        "address": stored.address,
+        "work": stored.work,
+        "applicant_data_at": contact.applicant_data_at,
+        "arrival_on": case.trip_arrival_on,
+        "departure_on": case.trip_departure_on,
+        "trip_planned_on": planned,
+    }
 
 
 async def _group_of(session: AsyncSession, case: VisaCase) -> list[tuple[GroupCaseOut, uuid.UUID]]:
@@ -186,14 +250,19 @@ async def _group_of(session: AsyncSession, case: VisaCase) -> list[tuple[GroupCa
     if case.group_id is None:
         return []
     rows = await session.execute(
-        select(VisaCase.id, VisaCase.number, Contact.full_name, Contact.id)
+        select(VisaCase.id, VisaCase.number, VisaCase.outcome, Contact.full_name, Contact.id)
         .join(Contact, Contact.id == VisaCase.contact_id)
         .where(VisaCase.group_id == case.group_id, VisaCase.id != case.id)
         .order_by(VisaCase.number)
     )
     return [
-        (GroupCaseOut(case_id=id_, number=number, full_name=name), contact_id)
-        for id_, number, name, contact_id in rows
+        (
+            GroupCaseOut(
+                case_id=id_, number=number, full_name=name, has_result=outcome is not None
+            ),
+            contact_id,
+        )
+        for id_, number, outcome, name, contact_id in rows
     ]
 
 

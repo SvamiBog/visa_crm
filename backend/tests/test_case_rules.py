@@ -112,6 +112,14 @@ def test_the_place_goes_as_a_whole():
     assert taken == PLACE
 
 
+def test_a_family_travels_together_unless_a_member_has_a_result():
+    """The trip's dates of the page «Для анкеты» (backlog 2.4.2) go as the group's do; the
+    stage stays."""
+    trip = {"trip_arrival_on": DATE, "trip_departure_on": DATE}
+    assert for_group_member(trip, {}, CaseStage.WAITING, CaseStage.WAITING, None) == trip
+    assert for_group_member(trip, {}, CaseStage.RESULT, CaseStage.RESULT, VisaOutcome.VISA) == {}
+
+
 def test_a_member_with_a_result_is_not_changed():
     changed = {"purpose_id": PURPOSE, "stage": CaseStage.SUBMISSION}
     for outcome in VisaOutcome:

@@ -172,7 +172,8 @@ async def test_the_page_gives_the_32_fields_of_the_case_with_its_group(
         (cases["eva"]["id"], cases["eva"]["number"], "Демидович Ева"),
     ]
     assert [r["num"] for r in page["rows"]] == list(range(1, 33))
-    assert (page["filled"], page["kept"]) == (14, 14)
+    # 2.4.1's 14 and the address, the work and the trip's dates of 2.4.2, none given yet.
+    assert (page["filled"], page["kept"]) == (13, 17)
     assert row(page, 13)["values"] == [
         {
             "kind": "text",
@@ -216,8 +217,8 @@ async def test_the_page_gives_the_32_fields_of_the_case_with_its_group(
 
     # Pavel's card has nothing yet: his kept fields say where to enter them.
     pavels = (await client.get(form_url(cases["pavel"]["id"]))).json()
-    assert (pavels["filled"], pavels["kept"]) == (2, 14)  # the purpose and the country
-    assert [v["fill"] for v in row(pavels, 19)["values"]] == ["email", "phone"]
+    assert (pavels["filled"], pavels["kept"]) == (2, 17)  # the purpose and the country
+    assert [v["fill"] for v in row(pavels, 19)["values"]] == ["address", "email", "phone"]
     assert [v["case_number"] for v in row(pavels, 30)["values"]] == [None]
 
 

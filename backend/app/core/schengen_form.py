@@ -7,7 +7,9 @@ when every part of it is, and an empty part can be entered in the CRM («Зап�
 or the place of birth not in Latin letters is not filled either: it waits to be fixed
 («Исправить», debt Д-45). The fields 28 (earlier Schengen visas) and 30 (hotels) are
 lists: «no visas» and «no hotels» are answers too, so they are never empty and not
-counted. The rest the CRM does not keep.
+counted. The rest the CRM does not keep. With the APPLICANT_DATA flag (backlog 2.4.2) it
+keeps the home address in field 19 and fields 21, 22 and 27 too: the client's occupation
+and employer or school, the case's trip dates (app/core/applicant_data.py).
 
 Pure: the API passes in the client's card, the case, the visa history and the hotels.
 Nothing is copied to or logged by the server; the values go only to the page."""
@@ -15,10 +17,11 @@ Nothing is copied to or logged by the server; the values go only to the page."""
 import unicodedata
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal
 
+from app.core.applicant_data import ADDRESS_FIELDS, Address, Work, whole_address
 from app.core.questionnaire import Passport
 from app.core.visa_history import HistoryVisa
 from app.models import BookingKind, BookingStatus, PurposeKind
@@ -27,6 +30,11 @@ FIELDS = 32
 # The fields the CRM keeps and counts, and the two lists (28, 30) it shows but does not.
 KEPT = (1, 3, 4, 5, 7, 8, 11, 13, 14, 15, 16, 19, 23, 25)
 LISTS = (28, 30)
+# Kept too with the APPLICANT_DATA flag (backlog 2.4.2): the occupation, the employer and the
+# trip's dates; field 19 gets the home address beside the email and the phone.
+APPLICANT_KEPT = (21, 22, 27)
+# The address's parts typed as text, after its country (field 19).
+ADDRESS_TEXTS = ADDRESS_FIELDS[1:]
 FORM_SEXES = ("F", "M")
 """Field 8 of the form: female or male; the card's «не указан» (X) is not one."""
 
@@ -34,6 +42,9 @@ RowKind = Literal["kept", "list", "not_kept"]
 ValueKind = Literal["text", "date", "country", "sex", "purpose", "visa", "hotel"]
 # Where an empty value is entered: a field of the client's form, or the case.
 Fill = Literal[
+    "address",
+    "work",
+    "trip",
     "last_name_latin",
     "first_name_latin",
     "birth_date",
@@ -48,9 +59,26 @@ Fill = Literal[
     "phone",
     "case",
 ]
-Part = Literal["email", "phone"]
+Part = Literal[
+    "email",
+    "phone",
+    # The home address (19): whole, then by parts; "address" alone while it is empty.
+    "address",
+    "wholeAddress",
+    "country",
+    "city",
+    "postcode",
+    "street",
+    "house",
+    "flat",
+    # The employer or school (22), its address and phone ("address", "phone").
+    "employer",
+    # The trip's dates (27).
+    "arrival",
+    "departure",
+]
 # What part of a kept field the CRM does not keep, said under its value.
-Note = Literal["nationality", "address", "otherDestinations", "visaNumber", "inviting"]
+Note = Literal["nationality", "address", "otherDestinations", "visaNumber", "inviting", "entries"]
 
 
 @dataclass(frozen=True)
@@ -89,6 +117,19 @@ class FormBooking:
     case_id: uuid.UUID | None = None
     case_number: int | None = None
     full_name: str | None = None
+
+
+@dataclass(frozen=True)
+class FormApplicantData:
+    """What the APPLICANT_DATA flag adds (backlog 2.4.2): the client's home address and work,
+    and the case's trip dates. Given, fields 21, 22 and 27 are kept and counted too."""
+
+    address: Address | None
+    # The address's country in English, for the whole address.
+    country_en: str | None
+    work: Work | None
+    arrival_on: date | None
+    departure_on: date | None
 
 
 @dataclass(frozen=True)
@@ -152,8 +193,10 @@ def schengen_form(
     visas: Sequence[HistoryVisa],
     bookings: Sequence[FormBooking],
     group_bookings: Sequence[FormBooking] = (),
+    applicant_data: FormApplicantData | None = None,
 ) -> SchengenForm:
-    """The 32 rows of the form for this applicant and case."""
+    """The 32 rows of the form for this applicant and case; with `applicant_data` (the
+    APPLICANT_DATA flag on), the address, the work and the trip's dates too."""
     p = applicant.passport
     kept: dict[int, FormRow] = {
         # The form takes the names and the place of birth in Latin letters only.
@@ -193,9 +236,73 @@ def schengen_form(
         28: FormRow(28, "list", _schengen_visas(visas, case.case_id), notes=("visaNumber",)),
         30: FormRow(30, "list", _hotels(bookings) or _hotels(group_bookings), notes=("inviting",)),
     }
+    if applicant_data is not None:
+        contacts = kept[19].values
+        kept |= {
+            19: _kept(19, *_address(applicant_data), *contacts),
+            21: _kept(21, *_occupation(applicant_data.work)),
+            22: _kept(22, *_employer(applicant_data.work)),
+            27: _kept(27, *_trip(applicant_data), notes=("entries",)),
+        }
     return SchengenForm(
         tuple(kept.get(num) or FormRow(num, "not_kept") for num in range(1, FIELDS + 1))
     )
+
+
+def _address(data: FormApplicantData) -> tuple[FormValue, ...]:
+    """Field 19's home address: one empty value to fill, or the whole line and then each part
+    the address has, all in Latin letters as the form asks. The whole line waits to be
+    fixed with any of its parts."""
+    address = data.address
+    if address is None:
+        return (_value("text", None, "address", part="address"),)
+    whole = _value("text", whole_address(address, data.country_en), "address", part="wholeAddress")
+    if any(not is_latin(text) for text in _texts(address, ADDRESS_TEXTS)):
+        whole = replace(whole, not_latin=True, fill="address")
+    return (
+        whole,
+        _value("country", address.country, "address", part="country"),
+        *(
+            _value("text", getattr(address, part), "address", part=part, latin=True)
+            for part in ADDRESS_TEXTS
+            if getattr(address, part)
+        ),
+    )
+
+
+def _occupation(work: Work | None) -> tuple[FormValue, ...]:
+    return (_value("text", work.occupation if work else None, "work", latin=True),)
+
+
+def _employer(work: Work | None) -> tuple[FormValue, ...]:
+    """Field 22: the employer or school with its address and phone, the ones given; the
+    phone is not words and is not checked for Latin letters. Without an employer, one
+    empty value to fill."""
+    if work is None or not work.employer:
+        return (_value("text", None, "work"),)
+    return tuple(
+        _value("text", value, "work", part=part, latin=latin)
+        for value, part, latin in (
+            (work.employer, "employer", True),
+            (work.employer_address, "address", True),
+            (work.employer_phone, "phone", False),
+        )
+        if value
+    )
+
+
+def _trip(data: FormApplicantData) -> tuple[FormValue, ...]:
+    """Field 27's arrival and departure; with neither, one empty value to fill."""
+    if data.arrival_on is None and data.departure_on is None:
+        return (_value("date", None, "trip"),)
+    return (
+        _value("date", data.arrival_on, "trip", part="arrival"),
+        _value("date", data.departure_on, "trip", part="departure"),
+    )
+
+
+def _texts(model: object, fields: tuple[str, ...]) -> list[str]:
+    return [value for field in fields if isinstance(value := getattr(model, field), str)]
 
 
 def _kept(num: int, *values: FormValue, notes: tuple[Note, ...] = ()) -> FormRow:

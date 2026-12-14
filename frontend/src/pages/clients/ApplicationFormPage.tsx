@@ -14,6 +14,10 @@ import {
 import { contactKey, type ContactCard } from "../../contacts";
 import { usePageTitle } from "../../components/pageTitle";
 import { useCountries, useLocalName, type Country } from "../../reference";
+import { AddressWindow } from "./applicationForm/AddressWindow";
+import { KeptData } from "./applicationForm/KeptData";
+import { TripWindow } from "./applicationForm/TripWindow";
+import { WorkWindow } from "./applicationForm/WorkWindow";
 import { cardPath, showCase } from "./cardTabs";
 import { ContactForm, type FocusField } from "./ContactForm";
 import { ErrorAlert } from "./ui";
@@ -23,9 +27,23 @@ import { ErrorAlert } from "./ui";
 // beside the consulate's site and copies the form from, field by field. The 32 fields in the
 // form's order: what the CRM keeps, highlighted where it is empty with «Заполнить», and
 // quiet rows for what it does not keep. Copying stays in the browser: nothing goes to the
-// server or the log, and there is no «copy all».
+// server or the log, and there is no «copy all». With APPLICANT_DATA (backlog 2.4.2) the
+// address (19), the work (21, 22) and the trip dates (27) are entered here, in windows of
+// their own, and «Удалить адрес и работу» is under the form.
 
 const COPIED_MS = 2000;
+
+/** The page's own windows (2.4.2), by what they keep. */
+type OwnWindow = "address" | "work" | "trip";
+const OWN_WINDOWS = new Set<string | null>(["address", "work", "trip"] satisfies OwnWindow[]);
+const isOwn = (target: string | null): target is OwnWindow => OWN_WINDOWS.has(target);
+/** «Изменить» under a row whose values a window keeps, with its label. */
+const EDIT: Partial<Record<number, { window: OwnWindow; label: string }>> = {
+  19: { window: "address", label: "visaForm.editAddress" },
+  21: { window: "work", label: "visaForm.edit" },
+  22: { window: "work", label: "visaForm.edit" },
+  27: { window: "trip", label: "visaForm.editDates" },
+};
 
 export function ApplicationFormPage() {
   const { t } = useTranslation();
@@ -33,7 +51,8 @@ export function ApplicationFormPage() {
   const form = useApplicationForm(caseId);
 
   if (form.isPending) return <div className="page muted">{t("common.loading")}</div>;
-  if (form.isError)
+  // A page read again in vain keeps what it showed: an open window and its values stay.
+  if (!form.data)
     return (
       <div className="page">
         <Link to="/app/clients" className="small">
@@ -71,6 +90,8 @@ function FormView({ form }: { form: ApplicationForm }) {
     card: ContactCard;
   } | null>(null);
   const [fillError, setFillError] = useState<unknown>(null);
+  // «Заполнить» or «Изменить» of the address, the work or the dates, and the row it was in.
+  const [own, setOwn] = useState<{ window: OwnWindow; num: number } | null>(null);
   const opening = useRef(false);
   const fill = async (focus: FocusField, num: number) => {
     // A double press opens one window.
@@ -223,7 +244,16 @@ function FormView({ form }: { form: ApplicationForm }) {
             )}
             {sub(v)}
           </span>
-          {target === "case" ? (
+          {isOwn(target) ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={label}
+              onClick={() => setOwn({ window: target, num: row.num })}
+            >
+              {action}
+            </button>
+          ) : target === "case" ? (
             <Link to={toCase} state={toCaseWindow} className="btn btn-sm" aria-label={label}>
               {action}
             </Link>
@@ -265,6 +295,35 @@ function FormView({ form }: { form: ApplicationForm }) {
           </button>
         )}
       </div>
+    );
+  };
+
+  // A row with what a window keeps: «Изменить» under it, unless a value of it already
+  // offers «Заполнить» or «Исправить» of the same window.
+  const edit = (row: FormRow) => {
+    const what = EDIT[row.num];
+    if (!form.applicant_data || !what) return null;
+    const kept =
+      what.window === "address"
+        ? form.address
+        : what.window === "work"
+          ? form.work
+          : form.arrival_on || form.departure_on;
+    if (!kept || row.values.some((v) => v.fill === what.window)) return null;
+    return (
+      <button
+        type="button"
+        className="link-button"
+        // A bare «Изменить» (21, 22) says which field to a screen reader.
+        aria-label={
+          what.label === "visaForm.edit"
+            ? t("visaForm.editLabel", { what: fieldName(row.num) })
+            : undefined
+        }
+        onClick={() => setOwn({ window: what.window, num: row.num })}
+      >
+        {t(what.label)}
+      </button>
     );
   };
 
@@ -346,6 +405,7 @@ function FormView({ form }: { form: ApplicationForm }) {
                     {t(`visaForm.note.${note}`)}
                   </p>
                 ))}
+                {edit(row)}
               </div>
             </li>
           ))}
@@ -354,6 +414,34 @@ function FormView({ form }: { form: ApplicationForm }) {
           {said}
         </p>
       </section>
+
+      {form.applicant_data && <KeptData form={form} />}
+
+      {own?.window === "address" && (
+        <AddressWindow
+          form={form}
+          nationality={
+            form.rows.find((r) => r.num === 7)?.values.find((v) => v.kind === "country")
+              ?.value ?? null
+          }
+          returnFocus={afterFill(own.num)}
+          onClose={() => setOwn(null)}
+        />
+      )}
+      {own?.window === "work" && (
+        <WorkWindow form={form} returnFocus={afterFill(own.num)} onClose={() => setOwn(null)} />
+      )}
+      {own?.window === "trip" && (
+        <TripWindow
+          form={form}
+          caseName={[
+            t("cases.number", { number: form.number }),
+            name.country(country(form.destination)) || form.destination,
+          ].join(" · ")}
+          returnFocus={afterFill(own.num)}
+          onClose={() => setOwn(null)}
+        />
+      )}
 
       {filling !== null && (
         <ContactForm
