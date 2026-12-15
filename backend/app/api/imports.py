@@ -58,6 +58,7 @@ from app.core.format_guide import (
     LIST_TITLES,
     GuideLists,
     Volume,
+    counts_france_window,
     example,
     guide,
     guide_lists,
@@ -908,7 +909,12 @@ async def download_example(
     """A JSON file of the format with invented clients, for the volume: what a file looks like
     for the AI or a script to follow. It loads into an empty workspace without a mistake."""
     _json_only()
-    made = example(volume, language, applicant_data=await _applicant_data(session, user))
+    made = example(
+        volume,
+        language,
+        applicant_data=await _applicant_data(session, user),
+        france_window=await counts_france_window(session),
+    )
     content = json.dumps(made, ensure_ascii=False, indent=2) + "\n"
     words = {"ru": ("пример", "основное", "всё"), "en": ("example", "main", "all")}[language]
     name = f"VisaCRM-{words[0]}-{words[1] if volume == 'main' else words[2]}.json"
