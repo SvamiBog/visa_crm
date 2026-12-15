@@ -89,8 +89,11 @@ export function EmployeesPage() {
       <header className="page-header">
         <div>
           <h1>{t("employees.title")}</h1>
-          <div className="muted">{t("employees.subtitle")}</div>
-          <div className="muted small">{t("employees.casesHint")}</div>
+          {/* One text under the title, as on every page: the second line in a smaller
+              size looked like a slip (check of 15.12.2026). */}
+          <div className="muted">
+            {t("employees.subtitle")} {t("employees.casesHint")}
+          </div>
         </div>
         <button type="button" className="btn btn-p" onClick={() => setFormOpen(true)}>
           {t("employees.add")}
