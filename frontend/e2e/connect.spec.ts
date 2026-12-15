@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 
 // The specialist connects her own Claude (backlog 3.20.2, EP-49a): Claude opens the
 // authorization address, she signs in (here with a temporary password she replaces), sees
-// the consent, ticks the three confirmations, types a code from her authenticator app and
-// allows; the browser goes back to Claude with a one-time code, which Claude swaps for a
-// token that opens /mcp. Without two-factor sign-in the page refuses; «Отказать» sends
-// Claude a refusal. Claude's own pages are stubbed: the jump to claude.ai is caught, never
+// the short consent (decisions → «Короткий экран подключения»), chooses the rights, types a
+// code from her authenticator app and allows; the browser goes back to Claude with a
+// one-time code, which Claude swaps for a token that opens /mcp. Without two-factor sign-in
+// the page refuses; «Отказать» sends Claude a refusal. Claude's own pages are stubbed: the jump to claude.ai is caught, never
 // made. Each language gets a fresh workspace from the admin with the connector's module, so
 // the demo specialist's sign-in, which the other tests share, never changes.
 //
@@ -21,19 +21,19 @@ const LOCALES: Record<Lang, Record<string, string>> = {
   en: JSON.parse(readFileSync(new URL("../src/locales/en.json", import.meta.url), "utf8")),
 };
 
-/** The consent text as the server keeps it (backend/app/core/notices): every line of it is
- * on the page, as she agrees to it. */
+/** The consent text as the server keeps it (backend/app/core/notices, version 2): every line
+ * of it is on the page, as she agrees to it. */
 type Notice = { text: Record<string, string | string[]> };
 const NOTICES: Record<Lang, Notice> = {
   ru: JSON.parse(
     readFileSync(
-      new URL("../../backend/app/core/notices/connector-consent-v1.ru.json", import.meta.url),
+      new URL("../../backend/app/core/notices/connector-consent-v2.ru.json", import.meta.url),
       "utf8",
     ),
   ),
   en: JSON.parse(
     readFileSync(
-      new URL("../../backend/app/core/notices/connector-consent-v1.en.json", import.meta.url),
+      new URL("../../backend/app/core/notices/connector-consent-v2.en.json", import.meta.url),
       "utf8",
     ),
   ),
@@ -216,31 +216,26 @@ for (const lang of ["ru", "en"] as const) {
     const form = page.locator("form.consent-card");
     const allow = form.getByRole("button", { name: t("connector.consent.allow"), exact: true });
     await expect(allow).toBeVisible();
-    await expect(form.getByText(email, { exact: true })).toBeVisible();
-    await expect(form.locator("h1")).not.toBeEmpty();
+    // Who asks, for which workspace, and who she is signed in as.
+    await expect(form.locator("h1")).toContainText(`Claude (${new URL(CALLBACK).hostname})`);
+    await expect(form.locator("h1")).toContainText(`Claude E2E ${lang}`);
+    await expect(form.getByText(email)).toBeVisible();
     await expect(allow).toBeDisabled();
-    await expect(form.getByText(t("connector.consent.checkAll"), { exact: true })).toBeVisible();
+    await expect(form.getByText(t("connector.consent.needCode"), { exact: true })).toBeVisible();
     expect(await fitsTheScreen(page), "no sideways scrolling").toBe(true);
 
-    // The whole text she agrees to is on the page; the note on edits only with edits.
+    // The whole text she agrees to is on the page, and nothing to tick.
     const notice = NOTICES[lang].text;
     for (const [key, value] of Object.entries(notice)) {
       for (const line of Array.isArray(value) ? value : [value]) {
-        if (key === "writeNote" || line.includes("{")) continue; // filled in, or shown later
+        if (line.includes("{")) continue; // filled in: checked above
         await expect(form.getByText(line, { exact: true }).first(), key).toBeVisible();
       }
     }
-    const writeNote = form.getByText(notice.writeNote as string, { exact: true });
-    await expect(writeNote).toHaveCount(0);
+    await expect(form.locator('input[type="checkbox"]')).toHaveCount(0);
 
-    // Reading and edits; the three confirmations, none ticked for her, then the code.
+    // Reading and edits, then the code.
     await form.locator(`input[type="radio"][value="${BOTH_SCOPES}"]`).check();
-    await expect(writeNote).toBeVisible();
-    const boxes = form.locator('.consent-checks input[type="checkbox"]');
-    await expect(boxes).toHaveCount(3);
-    for (const box of await boxes.all()) await expect(box).not.toBeChecked();
-    for (const box of await boxes.all()) await box.check();
-    await expect(form.getByText(t("connector.consent.needCode"), { exact: true })).toBeVisible();
     await expect(allow).toBeDisabled();
     await form.getByLabel(t("twoFactor.code"), { exact: true }).fill(totp(secret, currentStep() + 1));
     await expect(allow).toBeEnabled();

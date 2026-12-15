@@ -22,9 +22,10 @@ import type { Language } from "../i18n";
 // (backlog 3.20.2, EP-49a; mockup docs/prototype/connector-consent.html). It stands alone,
 // like the login, and only for someone signed in (App.tsx brings her back here after the
 // login, the second step and a temporary password). The consent's text is the server's,
-// versioned and hashed; the page adds only its frame. «Разрешить» needs the three
-// confirmations and a code from the authenticator app: a session left open on someone
-// else's computer is not enough to give Claude the workspace.
+// versioned and hashed; the page adds only its frame. The screen is short (decisions →
+// «Короткий экран подключения»): who asks, the rights, a code from the authenticator app and
+// two lines; a session left open on someone else's computer is not enough to give Claude
+// the workspace.
 
 /** How the page leaves for Claude: the address the server gave and what to say meanwhile. */
 type Leaving = { redirect: string; outcome: "read" | "write" | "denied" };
@@ -41,7 +42,7 @@ export function ConnectPage() {
   // A refusal or a dead request that came only with «Разрешить» (the module was taken away
   // or the link grew old while she read).
   const [stopped, setStopped] = useState<Refusal | "invalid" | null>(null);
-  // The text changed while she read: the new form says why its boxes are empty again.
+  // The text changed while she read: the new form says why it asks for the code again.
   const [textChanged, setTextChanged] = useState(false);
 
   useEffect(() => {
@@ -117,21 +118,13 @@ function ConsentForm({
   const text = consent.notice.text;
   const canWrite = consent.scopes.includes(WRITE_SCOPE);
   const [scope, setScope] = useState(READ_SCOPE);
-  const [plan, setPlan] = useState(false);
-  const [country, setCountry] = useState(false);
-  const [clients, setClients] = useState(false);
   const [code, setCode] = useState("");
   const allow = useAllow();
   const deny = useDeny();
   const errors = useFieldErrors(allow.error, { codes: { invalid_code: "code" } });
 
-  const confirmed = plan && country && clients;
-  const ready = confirmed && code.length === CODE_LENGTH;
-  const missing = !confirmed
-    ? t("connector.consent.checkAll")
-    : code.length < CODE_LENGTH
-      ? t("connector.consent.needCode")
-      : null;
+  const ready = code.length === CODE_LENGTH;
+  const missing = ready ? null : t("connector.consent.needCode");
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -143,9 +136,6 @@ function ConsentForm({
         version: consent.notice.version,
         hash: consent.notice.hash,
         scope,
-        team_plan: true,
-        country: true,
-        clients_informed: true,
         code,
       },
       {
@@ -184,113 +174,39 @@ function ConsentForm({
       <h1 className="auth-title" id="consent-title">
         {text.title}
       </h1>
-      <p>{text.lead}</p>
+      <p className="muted">{text.lead}</p>
+      <p>{text.started}</p>
 
-      <div>
-        <div className="kv">
-          <span className="muted">{t("connector.consent.app")}</span>
-          <span>{consent.app}</span>
-        </div>
-        <div className="kv">
-          <span className="muted">{t("connector.consent.returnTo")}</span>
-          <span>{consent.host}</span>
-        </div>
-        <div className="kv">
-          <span className="muted">{t("connector.consent.workspace")}</span>
-          <span>{consent.workspace}</span>
-        </div>
-        <div className="kv">
-          <span className="muted">{t("connector.consent.account")}</span>
-          <span>{consent.email}</span>
-        </div>
-      </div>
-
-      <div className="alert alert-warn">{text.leadWarning}</div>
-      <p>{text.transfer}</p>
-
-      <div className="consent-part">
-        <fieldset className="booking-options">
-          <legend className="h2">{text.scope}</legend>
+      <fieldset className="booking-options">
+        <legend className="h2">{text.scope}</legend>
+        <label className="booking-option">
+          <input
+            type="radio"
+            name="scope"
+            value={READ_SCOPE}
+            checked={scope === READ_SCOPE}
+            onChange={() => setScope(READ_SCOPE)}
+          />
+          <span>
+            <span className="booking-option-title">{text.scopeRead}</span>
+            <span className="muted small">{text.scopeReadHint}</span>
+          </span>
+        </label>
+        {canWrite ? (
           <label className="booking-option">
             <input
               type="radio"
               name="scope"
-              value={READ_SCOPE}
-              checked={scope === READ_SCOPE}
-              onChange={() => setScope(READ_SCOPE)}
+              value={WRITE_SCOPE}
+              checked={scope === WRITE_SCOPE}
+              onChange={() => setScope(WRITE_SCOPE)}
             />
             <span>
-              <span className="booking-option-title">{text.scopeRead}</span>
-              <span className="muted small">{text.scopeReadHint}</span>
+              <span className="booking-option-title">{text.scopeWrite}</span>
+              <span className="muted small">{text.scopeWriteHint}</span>
             </span>
           </label>
-          {canWrite ? (
-            <label className="booking-option">
-              <input
-                type="radio"
-                name="scope"
-                value={WRITE_SCOPE}
-                checked={scope === WRITE_SCOPE}
-                onChange={() => setScope(WRITE_SCOPE)}
-              />
-              <span>
-                <span className="booking-option-title">{text.scopeWrite}</span>
-                <span className="muted small">{text.scopeWriteHint}</span>
-              </span>
-            </label>
-          ) : null}
-        </fieldset>
-        {scope === WRITE_SCOPE ? <p>{text.writeNote}</p> : null}
-      </div>
-
-      <div className="consent-lists">
-        <div className="consent-part">
-          <h2 className="h2">{text.gets}</h2>
-          <p>{text.getsIntro}</p>
-          <ul className="consent-list">
-            {text.getsItems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-        <div className="consent-part">
-          <h2 className="h2">{text.withheld}</h2>
-          <ul className="consent-list">
-            {text.withheldItems.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-      <p className="muted small">{text.withheldOutro}</p>
-
-      <p>{text.controller}</p>
-      <div className="alert alert-warn">{text.notesWarning}</div>
-      <p>{text.memory}</p>
-
-      <fieldset className="consent-checks">
-        <legend className="h2">{text.confirm}</legend>
-        <Confirmation
-          label={text.checkPlan}
-          hint={text.checkPlanHint}
-          id="plan"
-          checked={plan}
-          onChange={setPlan}
-        />
-        <Confirmation
-          label={text.checkCountry}
-          hint={text.checkCountryHint}
-          id="country"
-          checked={country}
-          onChange={setCountry}
-        />
-        <Confirmation
-          label={text.checkClients}
-          hint={text.checkClientsHint}
-          id="clients"
-          checked={clients}
-          onChange={setClients}
-        />
+        ) : null}
       </fieldset>
 
       <Field
@@ -313,8 +229,7 @@ function ConsentForm({
         )}
       </Field>
 
-      <p className="muted small">{text.revoke}</p>
-      <p className="muted small">{text.revokeHistory}</p>
+      <p>{text.instruction}</p>
 
       <div className="form-footer">
         {failure ? (
@@ -353,41 +268,6 @@ function ConsentForm({
         </div>
       </div>
     </form>
-  );
-}
-
-/** One of the three confirmations: the box at the label's first line, its note under it. */
-function Confirmation({
-  label,
-  hint,
-  id,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  id: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  const hintId = `consent-${id}-hint`;
-  return (
-    <>
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={checked}
-          aria-describedby={hint ? hintId : undefined}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        {label}
-      </label>
-      {hint ? (
-        <p className="checkbox-hint muted small" id={hintId}>
-          {hint}
-        </p>
-      ) : null}
-    </>
   );
 }
 

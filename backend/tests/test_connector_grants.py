@@ -37,9 +37,6 @@ CONSENT = Consent(
     version=connector.CONSENT_VERSION,
     language="ru",
     text_hash="0" * 64,
-    team_plan=True,
-    country=True,
-    clients_informed=True,
 )
 
 
@@ -242,42 +239,6 @@ async def test_a_code_is_good_once_and_its_second_use_ends_the_grant(
         await exchange()
     assert not await accepted(sessionmaker, pair.access_token)
     assert await grants(owner_engine) == 0
-
-
-async def test_no_grant_without_the_three_confirmations(
-    make_user: MakeUser, owner_engine: AsyncEngine, sessionmaker: Sessions
-):
-    await specialist(make_user, owner_engine)
-    account = await user_of(sessionmaker, "anna@example.com")
-    for missing in ("team_plan", "country", "clients_informed"):
-        consent = Consent(**{**CONSENT.__dict__, missing: False})
-        async with sessionmaker() as session:
-            scope_to_system(session)
-            with pytest.raises(ValueError):
-                await connector.start_grant(
-                    session,
-                    user=account,
-                    client_id=CLIENT,
-                    redirect_uri=CALLBACK,
-                    resource=RESOURCE,
-                    scope="crm.read",
-                    consent=consent,
-                    code_challenge=CHALLENGE.decode(),
-                    now=now(),
-                )
-    # The database holds it too, for a statement the code never sends.
-    async with owner_engine.connect() as conn:
-        with pytest.raises(DBAPIError, match="all_confirmed"):
-            await conn.execute(
-                text(
-                    "INSERT INTO connector_grants (id, tenant_id, user_id, client_id, "
-                    "redirect_uri, resource, scope, consent_version, consent_language, "
-                    "consent_hash, dataset_version, team_plan_confirmed, country_confirmed, "
-                    "clients_informed, expires_at) SELECT gen_random_uuid(), tenant_id, id, "
-                    "'c', 'r', 'm', 'crm.read', 1, 'ru', 'h', 1, true, true, false, now() "
-                    "FROM users"
-                )
-            )
 
 
 async def test_the_grant_ends_after_ninety_days_however_often_it_is_refreshed(
@@ -665,9 +626,8 @@ PLANT = {
     "connector_grants": (
         "INSERT INTO connector_grants (id, tenant_id, user_id, client_id, redirect_uri, "
         "resource, scope, consent_version, consent_language, consent_hash, dataset_version, "
-        "team_plan_confirmed, country_confirmed, clients_informed, created_at, expires_at) "
-        "VALUES (gen_random_uuid(), :t, :u, 'c', 'r', 'x', 'crm.read', 1, 'ru', "
-        "repeat('0', 64), 1, true, true, true, now(), now() + interval '90 days')"
+        "created_at, expires_at) VALUES (gen_random_uuid(), :t, :u, 'c', 'r', 'x', "
+        "'crm.read', 1, 'ru', repeat('0', 64), 1, now(), now() + interval '90 days')"
     ),
     "connector_tokens": (
         "INSERT INTO connector_tokens (id, tenant_id, grant_id, kind, token_hash, expires_at, "

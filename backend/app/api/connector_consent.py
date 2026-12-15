@@ -6,16 +6,22 @@ through the usual login if needed. The page asks:
 
 - `POST /api/connector/consent` — may this account connect Claude, and the consent text in
   her language with the app, the workspace and the account filled in;
-- `POST /api/connector/consent/allow` — her choice of rights, the three confirmations, the
-  text's version and hash as she saw them, and a code from her authenticator app: the
-  grant is made, written in the log, she gets a letter, and the page sends the browser
-  back to Claude with the code;
+- `POST /api/connector/consent/allow` — her choice of rights, the text's version and hash
+  as she saw them, and a code from her authenticator app: the grant is made, written in the
+  log, she gets a letter, and the page sends the browser back to Claude with the code;
 - `POST /api/connector/consent/deny` — back to Claude with access_denied.
 
 Only the workspace owner with two-factor login connects, and only while the workspace has
 the `ai_connector` module. The code from the app is asked on «Разрешить» as for erasing
 the workspace: a stolen session alone must not open the clients' data to someone else's
 Claude for 90 days. Recovery codes are not taken.
+
+The screen is short (decisions → «Короткий экран подключения», 15.12.2026): who asks, the
+rights, the code and two lines — «Разрешить» is her instruction under the «Подключённые
+приложения» section of her agreement with VisaCRM, and she allows it only if she started
+the connection herself from her Claude organization on Team or Enterprise. What the tools
+give out, the plan, the country and the clients' notice are in that agreement, not on the
+screen; the letter after the connection reminds her of the rest.
 """
 
 import logging
@@ -60,9 +66,6 @@ class AllowIn(ConsentIn):
     version: int
     hash: str = Field(min_length=64, max_length=64)
     scope: str = Field(max_length=32)
-    team_plan: bool
-    country: bool
-    clients_informed: bool
     code: str = Field(min_length=6, max_length=32)
 
 
@@ -174,8 +177,22 @@ async def consent(
 
 
 def grant_letter(to: str, scope: str) -> Mail:
-    rights_ru = "чтение и правки" if connector.WRITE_SCOPE in scope.split() else "только чтение"
-    rights_en = "read and edit" if connector.WRITE_SCOPE in scope.split() else "read only"
+    """The letter after a connection: a warning in case it was not her, and what the short
+    screen no longer says (decisions → «Короткий экран подключения»)."""
+    edits = connector.WRITE_SCOPE in scope.split()
+    rights_ru = "чтение и правки" if edits else "только чтение"
+    rights_en = "read and edit" if edits else "read only"
+    edits_ru = (
+        "Не выбирайте в Claude «Always allow» («Разрешать всегда») для правок: "
+        "он может ошибиться клиентом или датой.\n"
+        if edits
+        else ""
+    )
+    edits_en = (
+        "Don't choose “Always allow” for edits in Claude: it may pick the wrong client or date.\n"
+        if edits
+        else ""
+    )
     return Mail(
         to=to,
         subject="VisaCRM: Claude подключён к вашему кабинету",
@@ -183,9 +200,28 @@ def grant_letter(to: str, scope: str) -> Mail:
             f"К вашему кабинету VisaCRM подключён Claude ({rights_ru}).\n"
             "Если это сделали не вы, сразу смените пароль в «Настройках» VisaCRM. "
             "Тогда доступ Claude закроется вместе с другими входами в аккаунт.\n\n"
+            "Доступ действует не дольше 90 дней. Что Claude получает из кабинета, а что нет, "
+            "написано в разделе «Подключённые приложения» договора с VisaCRM "
+            f"(перечень данных версии {connector.DATASET_VERSION}).\n"
+            "Заметки уходят в Claude как написаны. Скрывается только то, что похоже на номер "
+            "документа, телефон или почту. Не держите в заметках сведения о здоровье, "
+            "судимости, национальности, религии, политических взглядах, интимной жизни и "
+            "ориентации клиента.\n"
+            f"{edits_ru}"
+            "Для работы с клиентами выключите в Claude память. То, что Claude уже получил, "
+            "остаётся в ваших чатах, и удалить это можно только в самом Claude.\n\n"
             f"Claude was connected to your VisaCRM workspace ({rights_en}).\n"
             "If it wasn't you, change your password in VisaCRM Settings right away. "
-            "That ends Claude's access along with your other sign-ins.\n"
+            "That ends Claude's access along with your other sign-ins.\n\n"
+            "The access lasts 90 days at most. What Claude gets from the workspace and what "
+            "it doesn't is in the “Connected apps” section of your agreement with VisaCRM "
+            f"(data list version {connector.DATASET_VERSION}).\n"
+            "Notes go to Claude as written. Only what looks like a document number, a phone or "
+            "an email is hidden. Do not keep a client's health, criminal record, ethnicity, "
+            "religion, political views, sex life or orientation in notes.\n"
+            f"{edits_en}"
+            "Turn Claude's memory off for client work. What Claude has already received stays "
+            "in your chats, and it can only be deleted in Claude itself.\n"
         ),
     )
 
@@ -205,8 +241,6 @@ async def allow(
         raise HTTPException(status.HTTP_409_CONFLICT, "connector_consent_changed")
     if body.scope not in connect.scopes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "connector_request_invalid")
-    if not (body.team_plan and body.country and body.clients_informed):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "connector_confirmations_required")
 
     await _workspace_still_open(session, user)
     owner = await session.get_one(User, user.id, with_for_update=True, populate_existing=True)
@@ -244,14 +278,7 @@ async def allow(
         redirect_uri=connect.redirect_uri,
         resource=connect.resource,
         scope=body.scope,
-        consent=Consent(
-            version=notice.version,
-            language=body.language,
-            text_hash=notice.hash,
-            team_plan=body.team_plan,
-            country=body.country,
-            clients_informed=body.clients_informed,
-        ),
+        consent=Consent(version=notice.version, language=body.language, text_hash=notice.hash),
         code_challenge=connect.code_challenge,
         now=now,
     )
@@ -268,7 +295,6 @@ async def allow(
             "consent_language": body.language,
             "consent_hash": notice.hash,
             "dataset_version": connector.DATASET_VERSION,
-            "confirmed": ["team_plan", "country", "clients_informed"],
             "client_host": urlsplit(connect.client_id).hostname,
             "redirect_host": connect.host,
         },

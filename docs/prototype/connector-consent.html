@@ -2,16 +2,18 @@
 <!-- Mockup of backlog 3.20.2 «Вход Claude: OAuth и экран согласия» (EP-49a): the page /connect
      that Claude opens when the specialist presses «Подключить» at VisaCRM's connector. Static
      HTML on the app's own stylesheet; every workspace, name and address here is made up.
-     The page stands alone, without the app's menu, like the login (pages/LoginPage.tsx,
-     styles/login.css): `.auth-screen` and `.card.auth-card`, the logo, `.auth-title`. Its long
-     text keeps the buttons at the screen's lower edge with the new client's strip
-     (`.form-footer`, styles/form-rows.css); the choice of rights repeats the cards of
-     «Направления» and «Импорт» (`.booking-options`, styles/directions.css); the three
-     confirmations are the app's `.checkbox` with `.checkbox-hint` (styles/two-factor.css).
-     The text of the consent (marked `notice:` below) comes from the versioned files of
-     backend/app/core/notices/ (ru, en), not the locales: its version and hash go into the
-     grant and the audit event. The legal wording is legal-advisor's draft of 14.12.2026 and
-     may still change a little. Everything else is marked `key:` (frontend/src/locales). -->
+     The short screen of 15.12.2026 (docs/decisions/claude-connector.md → «Короткий экран
+     подключения», text version 2): who asks, the rights, the code from the authenticator app
+     and two lines; the lists of data, the plan, the country and the clients' notice are in
+     the specialist's agreement with VisaCRM. The page stands alone, without the app's menu,
+     like the login (pages/LoginPage.tsx, styles/login.css): `.auth-screen` and
+     `.card.auth-card`, the logo, `.auth-title`. On a phone the buttons stay at the screen's
+     lower edge with the new client's strip (`.form-footer`, styles/form-rows.css); the choice
+     of rights repeats the cards of «Направления» and «Импорт» (`.booking-options`,
+     styles/directions.css). The text of the consent (marked `notice:` below) is the file
+     backend/app/core/notices/connector-consent-v2.{ru,en}.json, not the locales: its version
+     and hash go into the grant and the audit event. Everything else is marked `key:`
+     (frontend/src/locales). Regenerated from those files. -->
 <html lang="ru" data-ui-theme="blue">
 <head>
 <meta charset="utf-8">
@@ -19,13 +21,14 @@
 <title>Макет: согласие на доступ Claude (3.20.2)</title>
 <link rel="stylesheet" href="../../frontend/src/styles.css">
 <style>
-/* NEW: goes to styles/connector.css — a file of its own for the new screen, imported in
-   styles.css among the screens, before touch.css. */
+/* As styles/connector.css. */
 
-/* The consent: the login's card, wider for its text. 600px is a form window's width: lines
-   of about 80 characters on a desktop; on a phone the card takes the width as the login's. */
+/* The login's card, wider for the two cards of rights side by side. 600px is a form
+   window's width; on a phone the card takes the width as the login's. A long workspace
+   name or e-mail breaks inside the card instead of running off a phone's screen. */
 .consent-card {
   max-width: 600px;
+  overflow-wrap: anywhere;
 }
 
 /* The strip of «Разрешить» and «Отказать» (`.form-footer`, the new client's) lies on the
@@ -35,15 +38,15 @@
   padding: 12px 24px;
 }
 
-/* A part of the consent: its heading 12px over its text, as a card's heading. */
-.consent-part {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* Rights of one line keep their own height beside a card whose note takes three. */
+.consent-card .booking-options {
+  align-items: start;
 }
 
-.consent-part > .h2 {
-  margin: 0 0 4px;
+/* «Открыть «Настройки»» under a refusal starts at the text's edge, not in the middle. */
+.auth-card > .consent-settings-link {
+  align-self: flex-start;
+  padding-inline: 0;
 }
 
 /* A fieldset's caption reads as the headings around it, not as the 12px grey legend of the
@@ -53,46 +56,6 @@
   padding: 0;
   font-size: var(--h2-size);
   color: var(--h2-color);
-}
-
-/* «Что Claude получит» and «Что не получит»: side by side on a desktop, one under the
-   other on a phone. */
-.consent-lists {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 16px;
-}
-
-.consent-list {
-  margin: 0;
-  padding-left: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* The three confirmations. A label of two or three lines on a phone: the box stands at its
-   first line, not in the middle of the text; one line still makes a 44px row. */
-.consent-checks {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.consent-checks legend.h2 {
-  margin-bottom: 0;
-}
-
-.consent-checks .checkbox {
-  align-items: flex-start;
-  padding-block: 12px;
-}
-
-/* Two confirmations with no note between them stand 16px apart, as a note and the next
-   confirmation do, not 24px (two rows' padding). */
-.consent-checks .checkbox + .checkbox {
-  margin-top: -8px;
 }
 
 /* A phone: «Разрешить» and «Отказать» share the row, as in a form window's foot. */
@@ -151,29 +114,22 @@ html {
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="О макете">
-  <h2 class="h2 mock-caption">Макет 3.20.2: экран согласия коннектора Claude (/connect)</h2>
+  <h2 class="h2 mock-caption">Макет 3.20.2: экран согласия коннектора Claude (/connect), короткий</h2>
   <p class="muted">Визовик в своём Claude нажимает «Подключить» у коннектора VisaCRM, и браузер открывает этот экран. Если она не вошла, сначала обычный вход (пароль, код, смена временного пароля), потом снова этот экран. Экран стоит отдельно, без меню, как вход: логотип, заголовок, карточка по центру, под ней переключатель языка.</p>
-  <p class="muted">Сверху вниз: кто просит (приложение, куда вернёмся, кабинет, аккаунт), выбор «Только чтение» или «Чтение и правки», что Claude получит и чего не получит, куда уйдут данные, предупреждение о заметках, три обязательные отметки и строка об отключении. «Разрешить» и «Отказать» с подсказкой, почему «Разрешить» неактивна, всегда у нижнего края экрана, на телефоне тоже: та же полоса, что у «Нового клиента» (.form-footer). В конце текста полоса ложится на край карточки. Так кнопки не нужно искать под длинным текстом, а отметки остаются после текста, который они подтверждают.</p>
-  <p class="muted">Ничего не спрятано: это согласие, его текст должен быть виден целиком. На компьютере карточка шире входа (600 px, как окно формы), списки «получит» и «не получит» стоят рядом.</p>
-  <p class="muted">Текст согласия (помечен notice:) берётся из файлов с версией в backend/app/core/notices/, а не из локалей. Остальное помечено key:. Название «Claude» и адрес claude.ai берутся из списка приложений VisaCRM по адресу возврата, а не из имени, которое приложение сообщило при регистрации: это имя может написать кто угодно.</p>
+  <p class="muted">Сверху вниз: кто просит (Claude и его адрес, кабинет) и под каким аккаунтом она вошла, строка «разрешайте, только если сами начали подключение», выбор «Только чтение» или «Чтение и правки», код из приложения-аутентификатора и строка о том, что значит «Разрешить». Галочек нет: тариф, страна и уведомление клиентов — условия договора с VisaCRM, их проверяет админ перед включением модуля (решение «Короткий экран подключения», 15.12.2026).</p>
+  <p class="muted">«Разрешить» и «Отказать» с подсказкой, почему «Разрешить» неактивна, у нижнего края экрана, на телефоне тоже: та же полоса, что у «Нового клиента» (.form-footer). Текст экрана (помечен notice:) берётся из файлов с версией в backend/app/core/notices/, а не из локалей. Остальное помечено key:. Название «Claude» и адрес claude.ai берутся из списка приложений VisaCRM по адресу возврата.</p>
 </section>
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="Состояние 1">
-  <h2 class="h2 mock-caption">Состояние 1: по умолчанию. «Только чтение», три отметки пустые, кода нет, «Разрешить» неактивна и подсказка над ней</h2>
+  <h2 class="h2 mock-caption">Состояние 1: по умолчанию. «Только чтение», кода нет, «Разрешить» неактивна и подсказка над ней</h2>
 
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
-      <h1 class="auth-title">Claude просит доступ к VisaCRM</h1><!-- key: connector.consent.title -->
-      <p>Вы разрешаете Claude (Anthropic) читать данные клиентов кабинета «Визы Анны Демо» от вашего имени.</p><!-- notice: lead (с «Чтение и правки» — leadWrite) -->
-
-      <div>
-        <div class="kv"><span class="muted">Приложение</span><span>Claude (Anthropic)</span></div><!-- key: connector.consent.app -->
-        <div class="kv"><span class="muted">Вернёмся на</span><span>claude.ai</span></div><!-- key: connector.consent.returnTo -->
-        <div class="kv"><span class="muted">Кабинет</span><span>Визы Анны Демо</span></div><!-- key: connector.consent.workspace -->
-        <div class="kv"><span class="muted">Аккаунт</span><span>anna.demo@example.com</span></div><!-- key: connector.consent.account -->
-      </div>
+      <h1 class="auth-title">Подключить Claude (claude.ai) к кабинету «Визы Анны Демо»?</h1><!-- notice: title -->
+      <p class="muted">Вы вошли как anna.demo@example.com.</p><!-- notice: lead -->
+      <p>Разрешайте, только если сами начали подключение из своей организации Claude на тарифе Team или Enterprise.</p><!-- notice: started -->
 
       <fieldset class="booking-options">
         <legend class="h2">Что разрешить</legend><!-- notice: scope -->
@@ -181,64 +137,24 @@ html {
           <input type="radio" name="scope-1" value="read" checked>
           <span>
             <span class="booking-option-title">Только чтение</span><!-- notice: scopeRead -->
-            <span class="muted small">Claude находит клиентов и читает карточки, кейсы, документы и сроки. В VisaCRM ничего не меняет.</span><!-- notice: scopeReadHint -->
+            <span class="muted small">Claude находит клиентов и отвечает на вопросы о них. В CRM он ничего не меняет.</span><!-- notice: scopeReadHint -->
           </span>
         </label>
         <label class="booking-option">
           <input type="radio" name="scope-1" value="write">
           <span>
             <span class="booking-option-title">Чтение и правки</span><!-- notice: scopeWrite -->
-            <span class="muted small">Ещё отмечает документы в пакете, добавляет заметки, брони и поездки, меняет этап кейса. Ничего не удаляет.</span><!-- notice: scopeWriteHint -->
+            <span class="muted small">Ещё Claude сможет отмечать пункты пакета документов, добавлять заметки и поездки, вносить уже сделанные брони и переводить кейсы на другой этап, кроме «Результата». Удалять записи, менять деньги и сейф он не сможет.</span><!-- notice: scopeWriteHint -->
           </span>
         </label>
       </fieldset>
 
-      <div class="consent-lists">
-        <div class="consent-part">
-          <h2 class="h2">Claude получит</h2><!-- notice: gets -->
-          <ul class="consent-list"><!-- notice: getsItems -->
-            <li>ФИО и год рождения</li>
-            <li>страну, цель и этап кейса</li>
-            <li>даты и брони</li>
-            <li>список и статусы документов</li>
-            <li>заметки и напоминания</li>
-          </ul>
-        </div>
-        <div class="consent-part">
-          <h2 class="h2">Claude не получит</h2><!-- notice: withheld -->
-          <ul class="consent-list"><!-- notice: withheldItems -->
-            <li>пароли сейфа</li>
-            <li>файлы</li>
-            <li>платежи</li>
-            <li>полный номер паспорта</li>
-            <li>кейсы с целью «Лечение»</li>
-          </ul>
-        </div>
-      </div>
+      <div class="field"><div class="field-box"><label for="code-1">Код из приложения</label><input id="code-1" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-1"></div><div class="field-notes"><small id="code-hint-1" class="muted small">Из приложения-аутентификатора, как при входе. Так мы убедимся, что доступ разрешаете именно вы.</small></div></div><!-- key: twoFactor.code, connector.consent.codeHint -->
 
-      <div class="consent-part">
-        <h2 class="h2">Куда уйдут данные</h2><!-- notice: transfer -->
-        <p>Данные попадут в ваш чат Claude и будут обрабатываться Anthropic, в том числе в США, по вашему договору с Anthropic.</p><!-- notice: transferText -->
-        <p>Администратор данных клиентов — вы. VisaCRM передаёт данные по вашему поручению; Anthropic не подрядчик VisaCRM.</p><!-- notice: controller -->
-      </div>
-
-      <div class="alert alert-warn">Заметки передаются как написаны: не пишите в них сведения о здоровье и судимости.</div><!-- notice: notesWarning -->
-
-      <fieldset class="consent-checks">
-        <legend class="h2">Подтвердите</legend><!-- notice: confirm -->
-        <label class="checkbox"><input type="checkbox" aria-describedby="plan-hint-1"> У меня аккаунт Claude Team или Enterprise</label><!-- notice: checkPlan -->
-        <p class="checkbox-hint muted small" id="plan-hint-1">На тарифах Free, Pro, Max и Ultra подключать данные клиентов нельзя: там Anthropic может учить модели на чатах.</p><!-- notice: checkPlanHint -->
-        <label class="checkbox"><input type="checkbox"> Я зарегистрирована и работаю в стране, где Anthropic предоставляет Claude</label><!-- notice: checkCountry -->
-        <label class="checkbox"><input type="checkbox" aria-describedby="notice-hint-1"> Мои клиенты знают, что я использую ИИ-сервис</label><!-- notice: checkClients -->
-        <p class="checkbox-hint muted small" id="notice-hint-1">Строка об этом есть в моём уведомлении о данных.</p><!-- notice: checkClientsHint -->
-      </fieldset>
-
-      <div class="field"><div class="field-box"><label for="code-1">Код из приложения</label><input id="code-1" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-1"></div><div class="field-notes"><small id="code-hint-1" class="muted small">Код из приложения-аутентификатора, как при входе. Так мы знаем, что доступ разрешаете именно вы.</small></div></div><!-- key: twoFactor.code (есть), hint connector.consent.codeHint; NEW: шаг с кодом из приложения на «Разрешить» -->
-
-      <p class="muted small">Отключить можно в «Настройках» VisaCRM или в Claude. История чатов остаётся в Claude.</p><!-- notice: revoke -->
+      <p>Нажимая «Разрешить», вы поручаете VisaCRM передавать данные клиентов этого кабинета в ваш Claude (Anthropic, в том числе в США) по перечню и на условиях раздела «Подключённые приложения» договора с VisaCRM.</p><!-- notice: instruction -->
 
       <div class="form-footer">
-        <p class="muted small" id="why-1">Отметьте все три пункта, чтобы разрешить</p><!-- key: connector.consent.checkAll; когда отмечены, но нет кода — connector.consent.needCode «Введите код из приложения, чтобы разрешить» -->
+        <p class="muted small" id="why-1">Введите код из приложения-аутентификатора, чтобы разрешить</p><!-- key: connector.consent.needCode -->
         <div class="form-actions">
           <button type="submit" class="btn btn-p" disabled aria-describedby="why-1">Разрешить</button><!-- key: connector.consent.allow -->
           <button type="button" class="btn">Отказать</button><!-- key: connector.consent.deny -->
@@ -251,87 +167,39 @@ html {
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="Состояние 2">
-  <h2 class="h2 mock-caption">Состояние 2: «Чтение и правки», все три отметки и код из приложения. Под выбором абзац о правках, в первой фразе «читать и править», подсказки над кнопками нет, «Разрешить» доступна</h2>
+  <h2 class="h2 mock-caption">Состояние 2: «Чтение и правки» и код из приложения. Подсказки над кнопками нет, «Разрешить» доступна</h2>
 
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
-      <h1 class="auth-title">Claude просит доступ к VisaCRM</h1>
-      <p>Вы разрешаете Claude (Anthropic) читать и править данные клиентов кабинета «Визы Анны Демо» от вашего имени.</p><!-- notice: leadWrite -->
+      <h1 class="auth-title">Подключить Claude (claude.ai) к кабинету «Визы Анны Демо»?</h1>
+      <p class="muted">Вы вошли как anna.demo@example.com.</p>
+      <p>Разрешайте, только если сами начали подключение из своей организации Claude на тарифе Team или Enterprise.</p>
 
-      <div>
-        <div class="kv"><span class="muted">Приложение</span><span>Claude (Anthropic)</span></div>
-        <div class="kv"><span class="muted">Вернёмся на</span><span>claude.ai</span></div>
-        <div class="kv"><span class="muted">Кабинет</span><span>Визы Анны Демо</span></div>
-        <div class="kv"><span class="muted">Аккаунт</span><span>anna.demo@example.com</span></div>
-      </div>
-
-      <div class="consent-part">
-        <fieldset class="booking-options">
-          <legend class="h2">Что разрешить</legend>
-          <label class="booking-option">
-            <input type="radio" name="scope-2" value="read">
-            <span>
-              <span class="booking-option-title">Только чтение</span>
-              <span class="muted small">Claude находит клиентов и читает карточки, кейсы, документы и сроки. В VisaCRM ничего не меняет.</span>
-            </span>
-          </label>
-          <label class="booking-option">
-            <input type="radio" name="scope-2" value="write" checked>
-            <span>
-              <span class="booking-option-title">Чтение и правки</span>
-              <span class="muted small">Ещё отмечает документы в пакете, добавляет заметки, брони и поездки, меняет этап кейса. Ничего не удаляет.</span>
-            </span>
-          </label>
-        </fieldset>
-        <p>Правки вы подтверждаете в Claude. Если включить там «Разрешать всегда», Claude будет править без вопроса. Каждая правка помечена «через Claude» и видна в журнале действий.</p><!-- notice: writeNote; только при «Чтение и правки» -->
-      </div>
-
-      <div class="consent-lists">
-        <div class="consent-part">
-          <h2 class="h2">Claude получит</h2>
-          <ul class="consent-list">
-            <li>ФИО и год рождения</li>
-            <li>страну, цель и этап кейса</li>
-            <li>даты и брони</li>
-            <li>список и статусы документов</li>
-            <li>заметки и напоминания</li>
-          </ul>
-        </div>
-        <div class="consent-part">
-          <h2 class="h2">Claude не получит</h2>
-          <ul class="consent-list">
-            <li>пароли сейфа</li>
-            <li>файлы</li>
-            <li>платежи</li>
-            <li>полный номер паспорта</li>
-            <li>кейсы с целью «Лечение»</li>
-          </ul>
-        </div>
-      </div>
-
-      <div class="consent-part">
-        <h2 class="h2">Куда уйдут данные</h2>
-        <p>Данные попадут в ваш чат Claude и будут обрабатываться Anthropic, в том числе в США, по вашему договору с Anthropic.</p>
-        <p>Администратор данных клиентов — вы. VisaCRM передаёт данные по вашему поручению; Anthropic не подрядчик VisaCRM.</p>
-      </div>
-
-      <div class="alert alert-warn">Заметки передаются как написаны: не пишите в них сведения о здоровье и судимости.</div>
-
-      <fieldset class="consent-checks">
-        <legend class="h2">Подтвердите</legend>
-        <label class="checkbox"><input type="checkbox" checked aria-describedby="plan-hint-2"> У меня аккаунт Claude Team или Enterprise</label>
-        <p class="checkbox-hint muted small" id="plan-hint-2">На тарифах Free, Pro, Max и Ultra подключать данные клиентов нельзя: там Anthropic может учить модели на чатах.</p>
-        <label class="checkbox"><input type="checkbox" checked> Я зарегистрирована и работаю в стране, где Anthropic предоставляет Claude</label>
-        <label class="checkbox"><input type="checkbox" checked aria-describedby="notice-hint-2"> Мои клиенты знают, что я использую ИИ-сервис</label>
-        <p class="checkbox-hint muted small" id="notice-hint-2">Строка об этом есть в моём уведомлении о данных.</p>
+      <fieldset class="booking-options">
+        <legend class="h2">Что разрешить</legend>
+        <label class="booking-option">
+          <input type="radio" name="scope-2" value="read">
+          <span>
+            <span class="booking-option-title">Только чтение</span>
+            <span class="muted small">Claude находит клиентов и отвечает на вопросы о них. В CRM он ничего не меняет.</span>
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="scope-2" value="write" checked>
+          <span>
+            <span class="booking-option-title">Чтение и правки</span>
+            <span class="muted small">Ещё Claude сможет отмечать пункты пакета документов, добавлять заметки и поездки, вносить уже сделанные брони и переводить кейсы на другой этап, кроме «Результата». Удалять записи, менять деньги и сейф он не сможет.</span>
+          </span>
+        </label>
       </fieldset>
 
-      <div class="field"><div class="field-box"><label for="code-2">Код из приложения</label><input id="code-2" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913" aria-describedby="code-hint-2"></div><div class="field-notes"><small id="code-hint-2" class="muted small">Код из приложения-аутентификатора, как при входе. Так мы знаем, что доступ разрешаете именно вы.</small></div></div>
+      <div class="field"><div class="field-box"><label for="code-2">Код из приложения</label><input id="code-2" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913" aria-describedby="code-hint-2"></div><div class="field-notes"><small id="code-hint-2" class="muted small">Из приложения-аутентификатора, как при входе. Так мы убедимся, что доступ разрешаете именно вы.</small></div></div>
 
-      <p class="muted small">Отключить можно в «Настройках» VisaCRM или в Claude. История чатов остаётся в Claude.</p>
+      <p>Нажимая «Разрешить», вы поручаете VisaCRM передавать данные клиентов этого кабинета в ваш Claude (Anthropic, в том числе в США) по перечню и на условиях раздела «Подключённые приложения» договора с VisaCRM.</p>
 
       <div class="form-footer">
+
         <div class="form-actions">
           <button type="submit" class="btn btn-p">Разрешить</button>
           <button type="button" class="btn">Отказать</button>
@@ -431,60 +299,92 @@ html {
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="Состояние 6">
-  <h2 class="h2 mock-caption">Состояние 6: «Разрешить» не прошло (нет связи или ошибка сервера). Ошибка над кнопками, отметки остаются; верх карточки — как в состоянии 2</h2>
+  <h2 class="h2 mock-caption">Состояние 6: «Разрешить» не прошло (нет связи или ошибка сервера). Ошибка над кнопками, выбор прав остаётся, код нужно ввести заново</h2>
 
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
-      <h1 class="auth-title">Claude просит доступ к VisaCRM</h1>
-      <p class="muted small">… кто просит, выбор, списки и текст — как в состоянии 2 …</p><!-- mockup only -->
+      <h1 class="auth-title">Подключить Claude (claude.ai) к кабинету «Визы Анны Демо»?</h1>
+      <p class="muted">Вы вошли как anna.demo@example.com.</p>
+      <p>Разрешайте, только если сами начали подключение из своей организации Claude на тарифе Team или Enterprise.</p>
 
-      <fieldset class="consent-checks">
-        <legend class="h2">Подтвердите</legend>
-        <label class="checkbox"><input type="checkbox" checked aria-describedby="plan-hint-6"> У меня аккаунт Claude Team или Enterprise</label>
-        <p class="checkbox-hint muted small" id="plan-hint-6">На тарифах Free, Pro, Max и Ultra подключать данные клиентов нельзя: там Anthropic может учить модели на чатах.</p>
-        <label class="checkbox"><input type="checkbox" checked> Я зарегистрирована и работаю в стране, где Anthropic предоставляет Claude</label>
-        <label class="checkbox"><input type="checkbox" checked aria-describedby="notice-hint-6"> Мои клиенты знают, что я использую ИИ-сервис</label>
-        <p class="checkbox-hint muted small" id="notice-hint-6">Строка об этом есть в моём уведомлении о данных.</p>
+      <fieldset class="booking-options">
+        <legend class="h2">Что разрешить</legend>
+        <label class="booking-option">
+          <input type="radio" name="scope-6" value="read">
+          <span>
+            <span class="booking-option-title">Только чтение</span>
+            <span class="muted small">Claude находит клиентов и отвечает на вопросы о них. В CRM он ничего не меняет.</span>
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="scope-6" value="write" checked>
+          <span>
+            <span class="booking-option-title">Чтение и правки</span>
+            <span class="muted small">Ещё Claude сможет отмечать пункты пакета документов, добавлять заметки и поездки, вносить уже сделанные брони и переводить кейсы на другой этап, кроме «Результата». Удалять записи, менять деньги и сейф он не сможет.</span>
+          </span>
+        </label>
       </fieldset>
 
-      <p class="muted small">Отключить можно в «Настройках» VisaCRM или в Claude. История чатов остаётся в Claude.</p>
+      <div class="field"><div class="field-box"><label for="code-6">Код из приложения</label><input id="code-6" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-6"></div><div class="field-notes"><small id="code-hint-6" class="muted small">Из приложения-аутентификатора, как при входе. Так мы убедимся, что доступ разрешаете именно вы.</small></div></div>
+
+      <p>Нажимая «Разрешить», вы поручаете VisaCRM передавать данные клиентов этого кабинета в ваш Claude (Anthropic, в том числе в США) по перечню и на условиях раздела «Подключённые приложения» договора с VisaCRM.</p>
 
       <div class="form-footer">
-        <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div><!-- key: errors.network (есть); иначе errors.unknown -->
+        <div class="alert alert-error" role="alert">Нет связи с сервером. Проверьте интернет.</div>
+        <p class="muted small" id="why-6">Введите код из приложения-аутентификатора, чтобы разрешить</p>
         <div class="form-actions">
-          <button type="submit" class="btn btn-p">Разрешить</button>
+          <button type="submit" class="btn btn-p" disabled aria-describedby="why-6">Разрешить</button>
           <button type="button" class="btn">Отказать</button>
         </div>
       </div>
     </form>
+    <button type="button" class="link-button">English</button>
   </div>
 </section>
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="Состояние 7">
-  <h2 class="h2 mock-caption">Состояние 7: длинное название кабинета и длинная почта. Переносятся внутри карточки, вбок ничего не уходит; ниже — как в состоянии 1</h2>
+  <h2 class="h2 mock-caption">Состояние 7: длинное название кабинета и длинная почта. Переносятся внутри карточки, вбок ничего не уходит</h2>
 
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
-      <h1 class="auth-title">Claude просит доступ к VisaCRM</h1>
-      <p>Вы разрешаете Claude (Anthropic) читать данные клиентов кабинета «Визовый центр «Северное сияние» — Анна Константинопольская-Демо» от вашего имени.</p>
-      <div>
-        <div class="kv"><span class="muted">Приложение</span><span>Claude (Anthropic)</span></div>
-        <div class="kv"><span class="muted">Вернёмся на</span><span>claude.ai</span></div>
-        <div class="kv"><span class="muted">Кабинет</span><span>Визовый центр «Северное сияние» — Анна Константинопольская-Демо</span></div>
-        <div class="kv"><span class="muted">Аккаунт</span><span>anna.konstantinopolskaya-demo.visas@example.com</span></div>
-      </div>
-      <p class="muted small">… дальше как в состоянии 1 …</p><!-- mockup only -->
+      <h1 class="auth-title">Подключить Claude (claude.ai) к кабинету «Визовый центр «Анна и партнёры» — Варшава, Краков и Вроцлав»?</h1>
+      <p class="muted">Вы вошли как anna.konstantinopolskaya.visas.warsaw@protonmail.com.</p>
+      <p>Разрешайте, только если сами начали подключение из своей организации Claude на тарифе Team или Enterprise.</p>
+
+      <fieldset class="booking-options">
+        <legend class="h2">Что разрешить</legend>
+        <label class="booking-option">
+          <input type="radio" name="scope-7" value="read" checked>
+          <span>
+            <span class="booking-option-title">Только чтение</span>
+            <span class="muted small">Claude находит клиентов и отвечает на вопросы о них. В CRM он ничего не меняет.</span>
+          </span>
+        </label>
+        <label class="booking-option">
+          <input type="radio" name="scope-7" value="write">
+          <span>
+            <span class="booking-option-title">Чтение и правки</span>
+            <span class="muted small">Ещё Claude сможет отмечать пункты пакета документов, добавлять заметки и поездки, вносить уже сделанные брони и переводить кейсы на другой этап, кроме «Результата». Удалять записи, менять деньги и сейф он не сможет.</span>
+          </span>
+        </label>
+      </fieldset>
+
+      <div class="field"><div class="field-box"><label for="code-7">Код из приложения</label><input id="code-7" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-7"></div><div class="field-notes"><small id="code-hint-7" class="muted small">Из приложения-аутентификатора, как при входе. Так мы убедимся, что доступ разрешаете именно вы.</small></div></div>
+
+      <p>Нажимая «Разрешить», вы поручаете VisaCRM передавать данные клиентов этого кабинета в ваш Claude (Anthropic, в том числе в США) по перечню и на условиях раздела «Подключённые приложения» договора с VisaCRM.</p>
+
       <div class="form-footer">
-        <p class="muted small" id="why-7">Отметьте все три пункта, чтобы разрешить</p>
+        <p class="muted small" id="why-7">Введите код из приложения-аутентификатора, чтобы разрешить</p>
         <div class="form-actions">
           <button type="submit" class="btn btn-p" disabled aria-describedby="why-7">Разрешить</button>
           <button type="button" class="btn">Отказать</button>
         </div>
       </div>
     </form>
+    <button type="button" class="link-button">English</button>
   </div>
 </section>
 
@@ -495,15 +395,9 @@ html {
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
-      <h1 class="auth-title">Claude is asking for access to VisaCRM</h1>
-      <p>You allow Claude (Anthropic) to read the client data of the workspace “Anna Demo Visas” on your behalf.</p>
-
-      <div>
-        <div class="kv"><span class="muted">App</span><span>Claude (Anthropic)</span></div>
-        <div class="kv"><span class="muted">Returns to</span><span>claude.ai</span></div>
-        <div class="kv"><span class="muted">Workspace</span><span>Anna Demo Visas</span></div>
-        <div class="kv"><span class="muted">Account</span><span>anna.demo@example.com</span></div>
-      </div>
+      <h1 class="auth-title">Connect Claude (claude.ai) to the “Anna's Visas Demo” workspace?</h1>
+      <p class="muted">You are signed in as anna.demo@example.com.</p>
+      <p>Allow only if you started this connection yourself, from your own Claude organization on the Team or Enterprise plan.</p>
 
       <fieldset class="booking-options">
         <legend class="h2">What to allow</legend>
@@ -511,64 +405,24 @@ html {
           <input type="radio" name="scope-8" value="read" checked>
           <span>
             <span class="booking-option-title">Read only</span>
-            <span class="muted small">Claude finds clients and reads their cards, cases, documents and deadlines. It changes nothing in VisaCRM.</span>
+            <span class="muted small">Claude finds clients and answers questions about them. It changes nothing in the CRM.</span>
           </span>
         </label>
         <label class="booking-option">
           <input type="radio" name="scope-8" value="write">
           <span>
             <span class="booking-option-title">Read and edit</span>
-            <span class="muted small">It also marks documents in a package, adds notes, bookings and trips, and moves a case to another stage. It deletes nothing.</span>
+            <span class="muted small">Claude will also be able to mark items of the document package, add notes and trips, enter bookings already made and move cases to another stage, except “Result”. It will not be able to delete records or change money or the vault.</span>
           </span>
         </label>
       </fieldset>
 
-      <div class="consent-lists">
-        <div class="consent-part">
-          <h2 class="h2">Claude will get</h2>
-          <ul class="consent-list">
-            <li>full name and year of birth</li>
-            <li>country, purpose and stage of a case</li>
-            <li>dates and bookings</li>
-            <li>the list and status of documents</li>
-            <li>notes and reminders</li>
-          </ul>
-        </div>
-        <div class="consent-part">
-          <h2 class="h2">Claude will not get</h2>
-          <ul class="consent-list">
-            <li>vault passwords</li>
-            <li>files</li>
-            <li>payments</li>
-            <li>the full passport number</li>
-            <li>cases with the purpose “Medical reasons”</li>
-          </ul>
-        </div>
-      </div>
+      <div class="field"><div class="field-box"><label for="code-8">Code from the app</label><input id="code-8" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-8"></div><div class="field-notes"><small id="code-hint-8" class="muted small">From your authenticator app, as at sign-in. This way we can be sure it's you giving access.</small></div></div>
 
-      <div class="consent-part">
-        <h2 class="h2">Where the data goes</h2>
-        <p>The data will reach your Claude chat and will be processed by Anthropic, including in the USA, under your own agreement with Anthropic.</p>
-        <p>You are the controller of your clients’ data. VisaCRM passes it on your instruction; Anthropic is not a processor for VisaCRM.</p>
-      </div>
-
-      <div class="alert alert-warn">Notes are passed on as written: do not put health or criminal record details in them.</div>
-
-      <fieldset class="consent-checks">
-        <legend class="h2">Confirm</legend>
-        <label class="checkbox"><input type="checkbox" aria-describedby="plan-hint-8"> I have a Claude Team or Enterprise account</label>
-        <p class="checkbox-hint muted small" id="plan-hint-8">Client data must not be connected on the Free, Pro, Max and Ultra plans: there Anthropic may train its models on chats.</p>
-        <label class="checkbox"><input type="checkbox"> I am registered and work in a country where Anthropic offers Claude</label>
-        <label class="checkbox"><input type="checkbox" aria-describedby="notice-hint-8"> My clients know that I use an AI service</label>
-        <p class="checkbox-hint muted small" id="notice-hint-8">My data notice says so.</p>
-      </fieldset>
-
-      <div class="field"><div class="field-box"><label for="code-8">Code from the app</label><input id="code-8" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-8"></div><div class="field-notes"><small id="code-hint-8" class="muted small">The code from your authenticator app, as at sign-in. This is how we know it's you who allows access.</small></div></div>
-
-      <p class="muted small">You can disconnect it in VisaCRM Settings or in Claude. Chat history stays in Claude.</p>
+      <p>By clicking Allow, you instruct VisaCRM to send this workspace's client data to your Claude (Anthropic, including in the USA), as listed in and under the “Connected apps” section of your agreement with VisaCRM.</p>
 
       <div class="form-footer">
-        <p class="muted small" id="why-8">Tick all three to allow</p>
+        <p class="muted small" id="why-8">Enter the code from your authenticator app to allow</p>
         <div class="form-actions">
           <button type="submit" class="btn btn-p" disabled aria-describedby="why-8">Allow</button>
           <button type="button" class="btn">Deny</button>

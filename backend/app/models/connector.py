@@ -2,7 +2,7 @@
 docs/decisions/claude-connector.md).
 
 A grant is one connection of one Claude app to one account: the rights she chose, the
-version and hash of the text she read, her three confirmations and how long it may live.
+version and hash of the text she allowed it on and how long it may live.
 Its tokens — the one-time authorization code, the hour's access token and the refresh
 token — are kept only as SHA-256 hashes. Revoking a grant deletes it, its tokens with it;
 the audit log keeps that it was given and when it ended (auth.connector_granted,
@@ -54,11 +54,6 @@ class ConnectorGrant(Base):
             name="fk_connector_grants_user_id_same_tenant",
         ),
         CheckConstraint("scope IN ('crm.read', 'crm.read crm.write')", name="known_scope"),
-        # «Разрешить» stays off until all three are ticked; the database holds it too.
-        CheckConstraint(
-            "team_plan_confirmed AND country_confirmed AND clients_informed",
-            name="all_confirmed",
-        ),
         CheckConstraint("consent_language IN ('ru', 'en')", name="known_language"),
         CheckConstraint("consent_hash ~ '^[0-9a-f]{64}$'", name="sha256_hash"),
     )
@@ -81,9 +76,6 @@ class ConnectorGrant(Base):
     consent_language: Mapped[str] = mapped_column(String(2))
     consent_hash: Mapped[str] = mapped_column(String(64))
     dataset_version: Mapped[int] = mapped_column(SmallInteger)
-    team_plan_confirmed: Mapped[bool]
-    country_confirmed: Mapped[bool]
-    clients_informed: Mapped[bool]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # 90 days from the connection at most, however often its tokens are refreshed.
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
