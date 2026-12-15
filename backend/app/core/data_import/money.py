@@ -84,6 +84,9 @@ class MoneySheets:
         if official is not None and payment.official != official:
             payment.official = official
             changed = True
+        # Money paid for a case dates it, as its queue does: a table of old cases often
+        # keeps only the payments (check of 15.12.2026).
+        self._starts(case, v["paid_on"])
         if not made:
             self._changed(r, payment, "payments", changed)
         self._made_id = payment.id
@@ -148,6 +151,7 @@ class MoneySheets:
                 "amount_base": ("amount", base),
             },
         )
+        self._starts(case, v["spent_on"])
         if not made:
             self._changed(r, expense, "expenses", changed)
         self._made_id = expense.id

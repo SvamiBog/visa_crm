@@ -197,7 +197,8 @@ class Steps:
         return rate, to_base(amount, rate)
 
     def _starts(self, case: VisaCase, day: date | None) -> None:
-        """A case made in this run without «Дата открытия» starts at its earliest date."""
+        """A case made in this run without «Дата открытия» starts at its earliest date: its
+        queue, its France attempts, its payments and expenses move it back, never forward."""
         if day is None or case.id not in self.dated:
             return
         if (at := self._opened_at(day)) < case.created_at:

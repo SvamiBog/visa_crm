@@ -1670,6 +1670,42 @@ async def test_a_new_case_opens_on_the_specialists_today_west_of_utc(
     assert await _opened_on(owner_engine, tenant, "America/New_York") == today
 
 
+@pytest.mark.parametrize(
+    ("paid", "spent", "opened"),
+    [(-20, None, -20), (-20, -30, -30), (5, None, 0)],
+    ids=["a-payment", "an-expense-before-the-payment", "a-payment-ahead"],
+)
+async def test_a_new_case_without_an_opening_date_starts_on_its_first_money(
+    client: AsyncClient,
+    make_user: MakeUser,
+    owner_engine: AsyncEngine,
+    paid: int,
+    spent: int | None,
+    opened: int,
+):
+    """A table of old cases often keeps only the money: a case paid for on the 10th
+    existed on the 10th, so it does not open on the day of the import (check of
+    15.12.2026). A payment ahead is a plan, as a submission ahead is."""
+    tenant = await make_user("spec@example.com")
+    await login(client, "spec@example.com")
+    today = workspace_today()
+    book = _opening()
+    book["Платежи"] = [
+        ["Код кейса", "Дата", "Сумма", "Валюта"],
+        ["Кейс-1", today + timedelta(days=paid), 100, "BYN"],
+    ]
+    if spent is not None:
+        book["Расходы"] = [
+            ["Код кейса", "Дата", "Описание", "Сумма"],
+            ["Кейс-1", today + timedelta(days=spent), "Перевод справки", 30],
+        ]
+
+    report = await run(client, book)
+
+    assert report["skipped"] == []
+    assert await _opened_on(owner_engine, tenant, "Europe/Minsk") == today + timedelta(days=opened)
+
+
 ANNA_LOGIN = "anna@example.com"
 
 
