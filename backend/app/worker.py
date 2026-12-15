@@ -1,5 +1,8 @@
 """The worker: runs the background jobs of the queue (backlog 4.1.1, EN-05a; the queue —
-app/core/jobs.py). Started as `python -m app.worker` from the same image as the web
+app/core/jobs.py). It also keeps the schedule of the platform's own
+jobs: the National Bank's rates, the removal of passport data after the decision and the
+queue's cleanup (4.1.2), each a job with its kind as key, so however many workers run, each
+runs once. Started as `python -m app.worker` from the same image as the web
 service, or inside the web process itself (WORKER_IN_WEB, on by default, app/main.py): the
 queue's locks make either safe, and both at once too.
 
@@ -26,7 +29,7 @@ from functools import partial
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import jobs
+from app.core import jobs, logs, passport_purge, rates
 from app.core.config import get_settings
 from app.core.db import get_engine, get_sessionmaker, scope_to_system, scope_to_tenant
 from app.core.error_reports import start_error_reports
@@ -49,6 +52,8 @@ HEARTBEAT = jobs.LEASE / 3
 PAUSE_AFTER_ERROR = 10
 # Seconds between two checks that every scheduled kind is in the queue.
 RESCHEDULE = 600
+# Seconds between two cleanups of the queue's finished jobs.
+CLEAN_EVERY = 24 * 3600
 # Seconds a handler may run unless its kind names another limit.
 TIMEOUT = 600
 
@@ -70,9 +75,31 @@ class Kind:
     timeout: float = TIMEOUT
 
 
+async def _refresh_rates(session: AsyncSession, job: Job) -> float:
+    return await rates.refresh_on_schedule()
+
+
+async def _purge_passports(session: AsyncSession, job: Job) -> None:
+    await passport_purge.purge_on_schedule()
+
+
+async def _clean_queue(session: AsyncSession, job: Job) -> None:
+    await jobs.clean(session)
+
+
 # Every kind the worker runs. A worker takes only the kinds it knows: during a deploy an
 # older one leaves the newer kinds to the new one.
-KINDS: dict[str, Kind] = {}
+KINDS: dict[str, Kind] = {
+    # The site keeps the National Bank's rates itself: requests never ask the bank.
+    # The bank answers in seconds (each request has its own 5-second limit).
+    "rates.refresh": Kind(_refresh_rates, platform=True, every=rates.REFRESH_EVERY, timeout=120),
+    # The passport's data goes a week after the decision (backlog 2.8); a run goes through
+    # every workspace.
+    "passport.purge": Kind(
+        _purge_passports, platform=True, every=passport_purge.RUN_EVERY, timeout=1800
+    ),
+    "jobs.clean": Kind(_clean_queue, platform=True, every=CLEAN_EVERY, timeout=300),
+}
 
 
 async def run_one(kinds: Mapping[str, Kind] | None = None) -> bool:
@@ -189,6 +216,24 @@ async def stopped(task: asyncio.Task[None], stop: asyncio.Event) -> None:
             await task
 
 
+def log_purge_switch() -> None:
+    """Say at start how the removal of passport data is switched in this process, the web
+    service and the worker service alike: one that lacks the other's PASSPORT_PURGE_FROM
+    would else remove nothing, or remove with no notice on the pages, without a word
+    (docs/deploy.md)."""
+    logger.info("Passport data removal: %s", purge_switch())
+
+
+def purge_switch() -> str:
+    """How the removal of passport data is switched in this process."""
+    settings = get_settings()
+    if settings.env != "production":
+        return "on (a stand)"
+    if settings.passport_purge_from is None:
+        return "off (PASSPORT_PURGE_FROM is not set)"
+    return f"on from {settings.passport_purge_from.isoformat()}"
+
+
 async def _keep_lease(job: Job) -> None:
     """Extend the job's lease while it runs, so no other worker takes it."""
     while True:
@@ -237,6 +282,7 @@ async def _serve() -> None:
     loop = asyncio.get_running_loop()
     for number in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(number, stop.set)
+    log_purge_switch()
     task = asyncio.create_task(run(stop))
     waiting = asyncio.create_task(stop.wait())
     await asyncio.wait({task, waiting}, return_when=asyncio.FIRST_COMPLETED)
@@ -248,9 +294,7 @@ async def _serve() -> None:
 
 def main() -> None:
     """`python -m app.worker`: the worker as its own service (docs/deploy.md)."""
-    # The app's own lines from INFO; other libraries only warn.
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    logging.getLogger("app").setLevel(logging.INFO)
+    logs.show()
     start_error_reports(get_settings())
     asyncio.run(_serve())
 

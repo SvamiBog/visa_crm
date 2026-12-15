@@ -126,10 +126,12 @@ class Settings(BaseSettings):
     def _env_in_any_case(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("stand_today", mode="before")
+    @field_validator("stand_today", "passport_purge_from", mode="before")
     @classmethod
-    def _empty_stand_date_is_none(cls, value: object) -> object:
-        # An empty variable is no stand date: the site lives in the real calendar.
+    def _empty_date_is_none(cls, value: object) -> object:
+        # An empty variable is no date: the site lives in the real calendar, and the removal
+        # of passport data stays off (a reference to another service's deleted variable is
+        # empty, and the worker must still start).
         return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("sentry_dsn")

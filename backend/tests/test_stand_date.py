@@ -4,7 +4,6 @@ the browser tests stop failing on the calendar. Production does not start with i
 staging stand and the PR stands leave it unset.
 """
 
-import asyncio
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -82,8 +81,8 @@ async def test_a_stand_with_a_fixed_date_does_not_ask_the_bank(
 
     monkeypatch.setattr(rates, "_fetch", fetch)
     environment(STAND_TODAY=STAND_DAY.isoformat())
-    # Returns at once instead of refreshing every few hours.
-    await asyncio.wait_for(rates.keep_fresh(), timeout=5)
+    # The scheduled run does nothing and comes back at its usual pause.
+    assert await rates.refresh_on_schedule() == rates.REFRESH_EVERY
     assert asked == []
 
 
