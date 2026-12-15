@@ -203,6 +203,9 @@ jobs:
       # demo rates instead of the National Bank: the pages look the same on any day
       # (backlog 3.11.2, docs/staging.md).
       STAND_TODAY: "2026-11-15"
+      # The Claude connector's issuer and resource (backlog 3.20.2): outside ENV=local|test
+      # they come only from the settings, and Railway's domain is not here.
+      PUBLIC_URL: http://localhost:8000
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

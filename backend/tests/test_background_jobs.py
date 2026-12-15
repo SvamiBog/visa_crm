@@ -1,7 +1,7 @@
 """The queue of background jobs and the worker (backlog 4.1.1, EN-05a): a job is added in the
 transaction of its action, runs once in its workspace's scope, is tried again when it fails
 and given up after the last attempt; a vanished worker's job is taken again after its lease,
-a working one's is not. A workspace sees and adds only its own jobs (migration 0056)."""
+a working one's is not. A workspace sees and adds only its own jobs (migration 0057)."""
 
 import asyncio
 import logging

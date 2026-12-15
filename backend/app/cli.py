@@ -37,11 +37,12 @@ from app.core.demo import DemoRefused, DemoSettings, already_seeded, check_setti
 from app.core.error_reports import send_test_report
 from app.core.passport_purge import purge_due
 from app.core.security import MIN_PASSWORD_LENGTH, hash_password
+from app.core.sign_ins import end_sign_ins
 from app.core.storage import StorageFailed
 from app.core.telegram import TelegramFailed
 from app.core.two_factor import reset_two_factor, upgrade_legacy_recovery_codes
 from app.core.vault import RekeyFailed, rekey_workspace, reseal_with_current_master_key
-from app.models import AuditAction, RecoveryCode, Tenant, User, UserRole, UserSession
+from app.models import AuditAction, RecoveryCode, Tenant, User, UserRole
 
 
 async def create_admin(email: str, password: str) -> None:
@@ -77,7 +78,7 @@ async def reset_user_two_factor(email: str) -> None:
             sys.exit(f"User {email} not found")
         reset_two_factor(user)
         await session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
-        await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+        await end_sign_ins(session, reason="two_factor_reset", actor=None, user_id=user.id)
         record(
             session,
             AuditAction.TWO_FACTOR_RESET,
@@ -125,7 +126,8 @@ async def _reset_everyones_two_factor() -> int:
                 count += 1
             reset_two_factor(user)
         await session.execute(delete(RecoveryCode))
-        await session.execute(delete(UserSession))
+        # Every session and every Claude grant: the leaked key may have opened the way in.
+        await end_sign_ins(session, reason="rekey_after_leak", actor=None, everyone=True)
         await session.commit()
     return count
 

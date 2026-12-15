@@ -1,6 +1,6 @@
 """The queue of background jobs (backlog 4.1.1, EN-05a; docs/decisions/platform-and-stack.md
 → «Фоновые задачи: очередь в Postgres и воркер»): a table of the same database
-(`background_jobs`, migration 0056), not a separate service.
+(`background_jobs`, migration 0057), not a separate service.
 
 A job is added in the transaction of the action that needs it (`enqueue`): if the action
 rolls back, so does the job. The worker (app/worker.py) takes a due job with FOR UPDATE SKIP
@@ -41,7 +41,7 @@ MAX_ATTEMPTS = len(RETRY_AFTER) + 1
 KEEP_DONE_DAYS = 7
 KEEP_FAILED_DAYS = 30
 # The states as literal SQL in the worker's lookup, so the database uses the partial
-# indexes of migration 0056 however it plans the statement.
+# indexes of migration 0057 however it plans the statement.
 _QUEUED = literal_column("'queued'")
 _RUNNING = literal_column("'running'")
 _DONE = literal_column("'done'")
@@ -74,7 +74,7 @@ async def enqueue(
     """Add a job in the session's transaction, due in `delay` seconds. False when a job with
     the same key still waits or runs: then nothing is added.
 
-    An employee's session cannot add a job (the `employee_scope` policy of migration 0056):
+    An employee's session cannot add a job (the `employee_scope` policy of migration 0057):
     an action an employee may take adds its job in a session of its own."""
     added = await session.execute(
         insert(BackgroundJob)

@@ -19,6 +19,7 @@ from app.core.audit import record
 from app.core.employee_limits import MAX_LIMIT
 from app.core.modules import ModuleList
 from app.core.security import generate_temporary_password, make_password_hash
+from app.core.sign_ins import end_sign_ins
 from app.core.two_factor import reset_two_factor
 from app.models import (
     AuditAction,
@@ -28,7 +29,6 @@ from app.models import (
     RecoveryCode,
     User,
     UserRole,
-    UserSession,
     VaultEntry,
     VaultSystem,
 )
@@ -236,8 +236,11 @@ async def update_employee(
     return await _out_one(session, employee)
 
 
-async def _sign_out(session: TenantSession, employee: User) -> None:
-    await session.execute(delete(UserSession).where(UserSession.user_id == employee.id))
+async def _sign_out(
+    session: TenantSession, employee: User, specialist: CurrentUser, reason: str
+) -> None:
+    """Sessions and any Claude grant of the employee end (backlog 3.20.1)."""
+    await end_sign_ins(session, reason=reason, actor=specialist, user_id=employee.id)
 
 
 @router.post("/{employee_id}/block")
@@ -246,7 +249,7 @@ async def block_employee(
 ) -> EmployeeOut:
     employee = await _get_employee(session, specialist, employee_id)
     employee.is_active = False
-    await _sign_out(session, employee)
+    await _sign_out(session, employee, specialist, "employee_blocked")
     _record(session, AuditAction.EMPLOYEE_BLOCKED, specialist, employee)
     await session.commit()
     return await _out_one(session, employee)
@@ -276,7 +279,7 @@ async def reset_employee_password(
     employee.locked_until = None
     reset_two_factor(employee)
     await session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == employee.id))
-    await _sign_out(session, employee)
+    await _sign_out(session, employee, specialist, "password_reset")
     _record(session, AuditAction.EMPLOYEE_PASSWORD_RESET, specialist, employee)
     await session.commit()
     return TemporaryPassword(temporary_password=password)

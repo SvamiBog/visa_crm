@@ -8,7 +8,7 @@ jobs (the rates, the passport purge, the queue's cleanup). The payload holds ids
 technical facts only, as the audit log's details do: never a client's data.
 
 Only the system scope changes a row; a workspace adds its jobs, reads and deletes them
-(migration 0056).
+(migration 0057).
 """
 
 import uuid

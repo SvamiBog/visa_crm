@@ -11,7 +11,7 @@
 //   design    frontend/src/**/*.tsx, *.css, frontend/index.html  agent design-qa
 //   copy      frontend/src/locales/, backend/app/core/notices/  agent copy-editor
 //   security  login, sessions, access, vault, files, uploads, portal, signing, PDFs,
-//             the Telegram bot (SECURITY and SECURITY_BY_NAME below)
+//             the Telegram bot, the Claude connector (SECURITY and SECURITY_BY_NAME below)
 //                                                               agent ecc-security-reviewer
 //   legal     what clients are told and agree to (LEGAL below)  agent legal-advisor
 //
@@ -42,10 +42,12 @@ const SECURITY = new RegExp(
     "passport_purge|modules|case_deletion|applicant_data)\\.py)$",
 );
 // What the client reaches from outside or signs: the portal, signing and PDFs, the Telegram
-// bot and its webhooks, client links and consent. Matched by name so that a module added
-// later (core/signing.py, api/telegram_webhook.py, a bot package) is covered from its first PR.
+// bot and its webhooks, client links and consent, and the Claude connector (OAuth, /mcp,
+// backlog 3.20.1). Matched by name so that a module added later (core/signing.py,
+// api/telegram_webhook.py, a bot package, core/connector_tools.py) is covered from its first PR.
 const SECURITY_BY_NAME = new RegExp(
-  "^backend/app/((api|core)/[^/]*(sign|pdf|gotenberg|telegram|bot|portal|webhook|client_link|consent)[^/]*\\.py|" +
+  "^backend/app/((api|core)/[^/]*(sign|pdf|gotenberg|telegram|bot|portal|webhook|client_link|consent|" +
+    "oauth|mcp|connector)[^/]*\\.py|" +
     "(bot|telegram|signing|esign)/.*)$",
 );
 

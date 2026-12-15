@@ -29,6 +29,9 @@ MODULES: tuple[Module, ...] = (
     Module("package_check", "documents", 2),
     Module("stay_calculator", "tools", 2),
     Module("ai_documents", "documents", 2),
+    # The specialist's own Claude reads her workspace (backlog 3.20): never on by default,
+    # the admin turns it on after checking her country (docs/decisions/claude-connector.md).
+    Module("ai_connector", "tools", 3),
     Module("client_bot", "communications", 4),
     Module("specialist_bot", "communications", 4),
     Module("inbox", "communications", 4),

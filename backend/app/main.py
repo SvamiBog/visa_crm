@@ -23,6 +23,7 @@ from app.api.case_access import router as case_access_router
 from app.api.cases import router as cases_router
 from app.api.checklists import admin_router as admin_checklists_router
 from app.api.checklists import router as checklists_router
+from app.api.connector_consent import router as connector_consent_router
 from app.api.consultations import router as consultations_router
 from app.api.contacts import router as contacts_router
 from app.api.deps import current_user_any
@@ -34,7 +35,9 @@ from app.api.finances import router as finances_router
 from app.api.health import router as health_router
 from app.api.home import router as home_router
 from app.api.imports import router as imports_router
+from app.api.mcp import router as mcp_router
 from app.api.mrz import router as mrz_router
+from app.api.oauth import router as oauth_router
 from app.api.overview import features_router as admin_features_router
 from app.api.overview import router as overview_router
 from app.api.package import router as package_router
@@ -53,6 +56,7 @@ from app.api.two_factor import router as two_factor_router
 from app.api.vault import router as vault_router
 from app.api.workspace import router as workspace_router
 from app.core import logs
+from app.core.access_log import drop_connector_queries
 from app.core.audit import client_address, client_ip
 from app.core.config import get_settings
 from app.core.employee_limits import LimitReached
@@ -75,6 +79,9 @@ MAX_VALIDATION_ERRORS = 100
 # was the client's upload page (backlog 2.9, removed in 2.16, docs/decisions.md → «Отмена
 # формы загрузки документов клиентов»).
 RETIRED_PAGES = ("u/",)
+# Addresses of the Claude connector's protocols (app/api/oauth.py, app/api/mcp.py): what is
+# not served there is a 404, never the app's page.
+PROTOCOL_PATHS = ("oauth/", ".well-known/", "mcp/")
 
 
 class BuiltAssets(StaticFiles):
@@ -116,6 +123,7 @@ def create_app() -> FastAPI:
     # Before the app is built: the SDK hooks into Starlette as it starts. Without
     # SENTRY_DSN it does not start at all.
     start_error_reports(settings)
+    drop_connector_queries()
     # The schema maps every endpoint and error code: developers have it, the stands and the
     # real site do not. ReDoc is off everywhere: the site's CSP blocks its scripts.
     docs = settings.api_docs
@@ -183,6 +191,7 @@ def create_app() -> FastAPI:
         auth_router,
         email_change_router,
         two_factor_router,
+        connector_consent_router,
         admin_router,
         admin_subscriptions_router,
         admin_features_router,
@@ -220,6 +229,10 @@ def create_app() -> FastAPI:
         vault_router,
     ):
         app.include_router(router, prefix="/api")
+    # The Claude connector (backlog 3.20): where the MCP and OAuth standards put them, not
+    # under /api, and before the app's pages below. Each answers 404 while MCP_SERVER is off.
+    app.include_router(oauth_router)
+    app.include_router(mcp_router)
 
     # In production the built React app is served from the same origin as the API,
     # so session cookies work without CORS. In local dev Vite serves it and proxies /api.
@@ -235,7 +248,7 @@ def create_app() -> FastAPI:
 
         @app.get("/{path:path}", include_in_schema=False)
         async def spa(path: str) -> Response:
-            if path.startswith(("api/", *RETIRED_PAGES)):
+            if path == "mcp" or path.startswith(("api/", *RETIRED_PAGES, *PROTOCOL_PATHS)):
                 raise HTTPException(status_code=404)
             # resolve() + is_relative_to() blocks "../" paths escaping frontend/dist.
             file = (dist / path).resolve()

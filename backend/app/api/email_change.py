@@ -11,17 +11,23 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
-from app.api.auth import MeOut, _me, check_current_password
+from app.api.auth import (
+    MeOut,
+    _me,
+    check_current_password,
+    drop_unfinished_two_factor,
+    sign_out_other_devices,
+)
 from app.api.deps import CurrentUser, SystemSession, current_user
 from app.core.audit import record
 from app.core.mail import Mail, MailFailed, MailNotConfigured, send_mail
 from app.core.security import MAX_PASSWORD_LENGTH, check_password, make_password_hash
-from app.models import AuditAction, AuditEvent, EmailChange, User, UserSession
+from app.models import AuditAction, AuditEvent, EmailChange, User
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +183,7 @@ async def request_change(
 @router.post("/confirm")
 async def confirm_change(
     body: CodeIn,
+    response: Response,
     current: Annotated[CurrentUser, Depends(current_user)],
     session: SystemSession,
 ) -> MeOut:
@@ -227,12 +234,9 @@ async def confirm_change(
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "email_taken") from error
     await session.delete(pending)
-    # Sign out every other device, as after a password change.
-    await session.execute(
-        delete(UserSession).where(
-            UserSession.user_id == user.id, UserSession.id != current.session_id
-        )
-    )
+    # Sign out every other device and end the Claude grants, as after a password change.
+    drop_unfinished_two_factor(user)
+    await sign_out_other_devices(session, current, "email_changed", response)
     await session.commit()
 
     try:

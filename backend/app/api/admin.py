@@ -16,13 +16,15 @@ from sqlalchemy import delete, select
 
 from app.api.base_currency import change_base
 from app.api.deps import CurrentUser, SystemSession, require_admin
+from app.core import connector
 from app.core.audit import record
 from app.core.dictionaries import add_default_dictionaries
 from app.core.modules import DEFAULT_MODULES, ModuleList, TaxRate
 from app.core.money import Currency
 from app.core.security import generate_temporary_password, make_password_hash
+from app.core.sign_ins import end_sign_ins
 from app.core.two_factor import reset_two_factor
-from app.models import AuditAction, RecoveryCode, Tenant, User, UserRole, UserSession
+from app.models import AuditAction, RecoveryCode, Tenant, User, UserRole
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -119,12 +121,11 @@ def _record_on_tenant(
     )
 
 
-async def _sign_out_tenant(session: SystemSession, tenant_id: uuid.UUID) -> None:
-    await session.execute(
-        delete(UserSession).where(
-            UserSession.user_id.in_(select(User.id).where(User.tenant_id == tenant_id))
-        )
-    )
+async def _sign_out_tenant(
+    session: SystemSession, admin: CurrentUser, tenant_id: uuid.UUID
+) -> None:
+    """Every session and Claude grant of the workspace's accounts ends (backlog 3.20.1)."""
+    await end_sign_ins(session, reason="workspace_blocked", actor=admin, tenant_id=tenant_id)
 
 
 @router.get("/specialists")
@@ -213,6 +214,11 @@ async def update_specialist(
         setattr(tenant, field, value)
     if changes:
         _record_on_tenant(session, AuditAction.SPECIALIST_UPDATED, admin, tenant_id, details)
+    if connector.MODULE in details.get("modules_off", []):
+        # Without the module her Claude has nothing to come back to (backlog 3.20.1).
+        await connector.revoke_grants(
+            session, reason="module_off", actor=admin, tenant_id=tenant_id
+        )
     await session.commit()
     return _out(tenant, owner)
 
@@ -223,7 +229,7 @@ async def block_specialist(
 ) -> SpecialistOut:
     tenant, owner = await _get_specialist(session, tenant_id)
     tenant.is_active = False
-    await _sign_out_tenant(session, tenant_id)
+    await _sign_out_tenant(session, admin, tenant_id)
     _record_on_tenant(session, AuditAction.SPECIALIST_BLOCKED, admin, tenant_id)
     await session.commit()
     return _out(tenant, owner)
@@ -235,6 +241,9 @@ async def unblock_specialist(
 ) -> SpecialistOut:
     tenant, owner = await _get_specialist(session, tenant_id)
     tenant.is_active = True
+    # A session that slipped past the block (a sign-in or a new password committed just
+    # ahead of it) is useless while blocked; ending it here keeps it from coming back.
+    await _sign_out_tenant(session, admin, tenant_id)
     _record_on_tenant(session, AuditAction.SPECIALIST_UNBLOCKED, admin, tenant_id)
     await session.commit()
     return _out(tenant, owner)
@@ -254,7 +263,7 @@ async def reset_specialist_password(
     owner.locked_until = None
     reset_two_factor(owner)
     await session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == owner.id))
-    await session.execute(delete(UserSession).where(UserSession.user_id == owner.id))
+    await end_sign_ins(session, reason="password_reset", actor=admin, user_id=owner.id)
     _record_on_tenant(session, AuditAction.SPECIALIST_PASSWORD_RESET, admin, tenant_id)
     await session.commit()
     return TemporaryPassword(temporary_password=password)

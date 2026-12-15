@@ -12,6 +12,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -120,6 +121,24 @@ class Settings(BaseSettings):
     # app/worker.py): on by default, so the site works without a service of its own for it.
     # Once the `worker` service runs in Railway (docs/deploy.md), WORKER_IN_WEB=false here.
     worker_in_web: bool = True
+    # The connector for the specialist's own Claude (backlog 3.20, EP-49a): /mcp, /oauth/*,
+    # /.well-known/oauth-* and the consent screen. Unset: on at the stands, off in
+    # production until the owner turns it on with MCP_SERVER=true; a workspace also needs
+    # the `ai_connector` module (docs/decisions/claude-connector.md).
+    mcp_server: bool | None = None
+    # The site's public address (https://…, no slash at the end): the OAuth issuer and the
+    # resource Claude asks for. Unset: Railway's RAILWAY_PUBLIC_DOMAIN; on a developer's
+    # machine and in tests, the address the request came to.
+    public_url: str = ""
+    railway_public_domain: str = ""
+    # Where Claude may be sent back with a code: Anthropic's callback of the Claude apps
+    # (claude.com/docs/connectors/building/authentication), comma-separated. Claude Code's
+    # loopback addresses are not here: it is not connected in the first release.
+    connector_redirect_uris: str = (
+        "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback"
+    )
+    # The hosts a client id (a Client ID Metadata Document URL) may be on: Claude's own.
+    connector_client_hosts: str = "claude.ai,claude.com"
 
     @field_validator("env", mode="before")
     @classmethod
@@ -133,6 +152,20 @@ class Settings(BaseSettings):
         # of passport data stays off (a reference to another service's deleted variable is
         # empty, and the worker must still start).
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("public_url")
+    @classmethod
+    def _public_url_is_a_site(cls, value: str) -> str:
+        # The issuer Claude records and compares (RFC 9207): one exact form, no path.
+        value = value.strip().rstrip("/")
+        if not value:
+            return value
+        parts = urlsplit(value)
+        if parts.scheme not in ("https", "http") or not parts.hostname:
+            raise ValueError("must be https://<host>")
+        if parts.path or parts.query or parts.fragment or parts.username or parts.password:
+            raise ValueError("must be https://<host> with nothing after the host")
+        return value
 
     @field_validator("sentry_dsn")
     @classmethod
@@ -189,6 +222,13 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _public_url_in_production(self) -> Self:
+        # Claude sends its token to the address the issuer names: never in the clear.
+        if self.env == "production" and urlsplit(self.public_url).scheme == "http":
+            raise ValueError("PUBLIC_URL must be https:// in production")
+        return self
+
+    @model_validator(mode="after")
     def _stand_date_outside_production(self) -> Self:
         # A fixed «today» would move every deadline, reminder and purge of the real site.
         if self.stand_today is not None and self.env == "production":
@@ -228,6 +268,20 @@ class Settings(BaseSettings):
         if self.platform_analytics is None:
             return self.env != "production"
         return self.platform_analytics
+
+    @property
+    def mcp_server_enabled(self) -> bool:
+        return self.env != "production" if self.mcp_server is None else self.mcp_server
+
+    @property
+    def connector_redirects(self) -> frozenset[str]:
+        return frozenset(u.strip() for u in self.connector_redirect_uris.split(",") if u.strip())
+
+    @property
+    def connector_hosts(self) -> frozenset[str]:
+        return frozenset(
+            h.strip().lower() for h in self.connector_client_hosts.split(",") if h.strip()
+        )
 
     @property
     def cookie_secure(self) -> bool:

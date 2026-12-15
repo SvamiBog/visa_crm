@@ -3,6 +3,7 @@ from app.models.activity import WorkspaceActivityDay
 from app.models.audit import AuditAction, AuditEvent
 from app.models.booking import Booking, BookingKind, BookingStatus
 from app.models.checklist import ChecklistItem, OwnChecklistItem
+from app.models.connector import ConnectorGrant, ConnectorToken, TokenKind
 from app.models.consultation import Consultation, Decision
 from app.models.contact import (
     Contact,
@@ -80,6 +81,8 @@ __all__ = [
     "CasePayment",
     "CaseStage",
     "ChecklistItem",
+    "ConnectorGrant",
+    "ConnectorToken",
     "Consultation",
     "Contact",
     "ContactDocument",
@@ -120,6 +123,7 @@ __all__ = [
     "SubscriptionPayment",
     "Tariff",
     "Tenant",
+    "TokenKind",
     "Trip",
     "UiTheme",
     "User",

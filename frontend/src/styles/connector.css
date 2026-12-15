@@ -1,0 +1,99 @@
+/* The consent of the Claude connector, /connect (backlog 3.20.2, pages/ConnectPage.tsx;
+   mockup docs/prototype/connector-consent.html). The page stands alone like the login
+   (styles/login.css); its long text keeps the buttons at the screen's lower edge with the
+   new client's strip (`.form-footer`, styles/form-rows.css); the choice of rights repeats
+   the cards of «Направления» and «Импорт» (`.booking-options`, styles/directions.css); the
+   three confirmations are the app's `.checkbox` with `.checkbox-hint`
+   (styles/two-factor.css). */
+
+/* The login's card, wider for its text. 600px is a form window's width: lines of about 80
+   characters on a desktop; on a phone the card takes the width as the login's. */
+.consent-card {
+  max-width: 600px;
+}
+
+/* The strip of «Разрешить» and «Отказать» lies on the card's lower edge: an auth card's
+   padding is 28px and 24px, not a card's 20px. On an iPhone it clears the home strip, as a
+   form window's foot does (styles/dialogs.css). */
+.auth-card > .form-footer {
+  margin: 0 -24px -28px;
+  padding: 12px 24px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Rights of one line keep their own height beside a card whose note takes three. */
+.consent-card .booking-options {
+  align-items: start;
+}
+
+/* «Открыть «Настройки»» under a refusal starts at the text's edge, not in the middle. */
+.auth-card > .consent-settings-link {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+
+/* A part of the consent: its heading 12px over its text, as a card's heading. */
+.consent-part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.consent-part > .h2 {
+  margin: 0 0 4px;
+}
+
+/* A fieldset's caption reads as the headings around it, not as the 12px grey legend of the
+   cards it holds (`.booking-options legend`). */
+.consent-card legend.h2 {
+  margin: 0 0 12px;
+  padding: 0;
+  font-size: var(--h2-size);
+  color: var(--h2-color);
+}
+
+/* «Что получит Claude» and «Чего Claude не получит»: side by side on a desktop, one under
+   the other on a phone. */
+.consent-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 16px;
+}
+
+.consent-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The three confirmations. A label of two or three lines on a phone: the box stands at its
+   first line, not in the middle of the text; one line still makes a 44px row. */
+.consent-checks {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.consent-checks legend.h2 {
+  margin-bottom: 0;
+}
+
+.consent-checks .checkbox {
+  align-items: flex-start;
+  padding-block: 12px;
+}
+
+/* Two confirmations with no note between them stand 16px apart, as a note and the next
+   confirmation do, not 24px (two rows' padding). */
+.consent-checks .checkbox + .checkbox {
+  margin-top: -8px;
+}
+
+/* A phone: «Разрешить» and «Отказать» share the row, as in a form window's foot. */
+@media (max-width: 520px) {
+  .consent-card .form-actions .btn {
+    flex: 1 1 auto;
+  }
+}

@@ -16,7 +16,9 @@ async def as_admin(client: AsyncClient, make_user: MakeUser) -> None:
 
 
 def test_registry_matches_prd_module_map():
-    assert len(MODULES) == 23
+    # 24 since the Claude connector (backlog 3.20, PRD → «Карта модулей»).
+    assert len(MODULES) == 24
+    assert "ai_connector" not in DEFAULT_MODULES
     assert DEFAULT_MODULES == (
         "clients",
         "cases",
