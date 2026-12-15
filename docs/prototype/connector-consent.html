@@ -160,7 +160,7 @@ html {
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="Состояние 1">
-  <h2 class="h2 mock-caption">Состояние 1: по умолчанию. «Только чтение», три отметки пустые, «Разрешить» неактивна и подсказка над ней</h2>
+  <h2 class="h2 mock-caption">Состояние 1: по умолчанию. «Только чтение», три отметки пустые, кода нет, «Разрешить» неактивна и подсказка над ней</h2>
 
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
@@ -233,10 +233,12 @@ html {
         <p class="checkbox-hint muted small" id="notice-hint-1">Строка об этом есть в моём уведомлении о данных.</p><!-- notice: checkClientsHint -->
       </fieldset>
 
+      <div class="field"><div class="field-box"><label for="code-1">Код из приложения</label><input id="code-1" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-1"></div><div class="field-notes"><small id="code-hint-1" class="muted small">Код из приложения-аутентификатора, как при входе. Так мы знаем, что доступ разрешаете именно вы.</small></div></div><!-- key: twoFactor.code (есть), hint connector.consent.codeHint; NEW: шаг с кодом из приложения на «Разрешить» -->
+
       <p class="muted small">Отключить можно в «Настройках» VisaCRM или в Claude. История чатов остаётся в Claude.</p><!-- notice: revoke -->
 
       <div class="form-footer">
-        <p class="muted small" id="why-1">Отметьте все три пункта, чтобы разрешить</p><!-- key: connector.consent.checkAll -->
+        <p class="muted small" id="why-1">Отметьте все три пункта, чтобы разрешить</p><!-- key: connector.consent.checkAll; когда отмечены, но нет кода — connector.consent.needCode «Введите код из приложения, чтобы разрешить» -->
         <div class="form-actions">
           <button type="submit" class="btn btn-p" disabled aria-describedby="why-1">Разрешить</button><!-- key: connector.consent.allow -->
           <button type="button" class="btn">Отказать</button><!-- key: connector.consent.deny -->
@@ -249,7 +251,7 @@ html {
 
 <!-- ================================================================== -->
 <section class="mock-state" aria-label="Состояние 2">
-  <h2 class="h2 mock-caption">Состояние 2: «Чтение и правки» и все три отметки. Под выбором абзац о правках, в первой фразе «читать и править», подсказки над кнопками нет, «Разрешить» доступна</h2>
+  <h2 class="h2 mock-caption">Состояние 2: «Чтение и правки», все три отметки и код из приложения. Под выбором абзац о правках, в первой фразе «читать и править», подсказки над кнопками нет, «Разрешить» доступна</h2>
 
   <div class="auth-screen">
     <form class="card auth-card consent-card" onsubmit="return false">
@@ -325,6 +327,8 @@ html {
         <p class="checkbox-hint muted small" id="notice-hint-2">Строка об этом есть в моём уведомлении о данных.</p>
       </fieldset>
 
+      <div class="field"><div class="field-box"><label for="code-2">Код из приложения</label><input id="code-2" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913" aria-describedby="code-hint-2"></div><div class="field-notes"><small id="code-hint-2" class="muted small">Код из приложения-аутентификатора, как при входе. Так мы знаем, что доступ разрешаете именно вы.</small></div></div>
+
       <p class="muted small">Отключить можно в «Настройках» VisaCRM или в Claude. История чатов остаётся в Claude.</p>
 
       <div class="form-footer">
@@ -370,7 +374,7 @@ html {
     <div class="card auth-card">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
       <h1 class="auth-title">Подключить Claude нельзя</h1>
-      <p>В кабинете «Визы Анны Демо» коннектор Claude не включён. Его включает администратор VisaCRM: напишите ему, а после включения снова нажмите «Подключить» в Claude.</p><!-- key: connector.denied.module -->
+      <p>В вашем кабинете не включён коннектор для Claude. Попросите администратора VisaCRM его включить, а потом подключитесь из Claude ещё раз.</p><!-- key: connector.denied.module -->
       <a class="btn btn-block" href="#">Вернуться в Claude</a>
     </div>
   </div>
@@ -380,7 +384,7 @@ html {
     <div class="card auth-card">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
       <h1 class="auth-title">Сначала включите двухфакторный вход</h1><!-- key: connector.denied.twoFactorTitle -->
-      <p>Claude подключается только к аккаунту с двухфакторным входом. Включите его в <a href="#">«Настройках»</a>, а потом снова нажмите «Подключить» в Claude.</p><!-- key: connector.denied.twoFactor; ссылка — /app/settings -->
+      <p>Claude подключается только к аккаунту с двухфакторным входом. Включите его в <a href="#">«Настройках»</a>, а потом подключитесь из Claude ещё раз.</p><!-- key: connector.denied.twoFactor; ссылка — /app/settings -->
       <a class="btn btn-block" href="#">Вернуться в Claude</a>
     </div>
   </div>
@@ -394,7 +398,7 @@ html {
     <div class="card auth-card">
       <div class="logo"><span class="logo-mark" aria-hidden="true">V</span>VisaCRM</div>
       <h1 class="auth-title">Ссылка не работает</h1><!-- key: connector.invalid.title -->
-      <p>Ссылка на подключение устарела или открыта не из Claude. Вернитесь в Claude и снова нажмите «Подключить» у VisaCRM.</p><!-- key: connector.invalid.text -->
+      <p>Ссылка на подключение устарела или открыта не из Claude. Вернитесь в Claude и подключите VisaCRM ещё раз.</p><!-- key: connector.invalid.text -->
       <a class="btn btn-block" href="#">Открыть VisaCRM</a><!-- key: connector.openApp -->
     </div>
   </div>
@@ -558,6 +562,8 @@ html {
         <label class="checkbox"><input type="checkbox" aria-describedby="notice-hint-8"> My clients know that I use an AI service</label>
         <p class="checkbox-hint muted small" id="notice-hint-8">My data notice says so.</p>
       </fieldset>
+
+      <div class="field"><div class="field-box"><label for="code-8">Code from the app</label><input id="code-8" class="code-input" placeholder=" " inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-describedby="code-hint-8"></div><div class="field-notes"><small id="code-hint-8" class="muted small">The code from your authenticator app, as at sign-in. This is how we know it's you who allows access.</small></div></div>
 
       <p class="muted small">You can disconnect it in VisaCRM Settings or in Claude. Chat history stays in Claude.</p>
 

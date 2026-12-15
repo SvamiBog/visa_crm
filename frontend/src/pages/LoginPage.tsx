@@ -1,21 +1,31 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { apiPost, errorCode } from "../api";
 import { forgetAccount, homePath, ME_KEY, useMe, type Me } from "../auth";
 import { Field, useFieldErrors } from "../components/Field";
+import { connectReturn } from "../connector";
 import { LanguageSwitch } from "../components/LanguageSwitch";
 import { Logo } from "../components/Logo";
 import { PasswordField } from "../components/PasswordField";
 
 type LoginResult = Me | { mfa_required: true };
 
+/** Where a signed-in user goes from the login: the Claude connector's consent page when the
+ * login started there (after a temporary password is replaced), else the user's home. */
+function afterLogin(user: Me, back: string | null): { to: string; state?: { from: string } } {
+  if (!back) return { to: homePath(user) };
+  return user.must_change_password ? { to: homePath(user), state: { from: back } } : { to: back };
+}
+
 export function LoginPage() {
   const { t } = useTranslation();
   const me = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const back = connectReturn((location.state as { from?: unknown } | null)?.from);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [secondStep, setSecondStep] = useState(false);
@@ -25,7 +35,8 @@ export function LoginPage() {
     // account: whatever the last one left goes before its screens open (audit N14).
     forgetAccount(queryClient);
     queryClient.setQueryData(ME_KEY, user);
-    navigate(homePath(user), { replace: true });
+    const next = afterLogin(user, back);
+    navigate(next.to, { replace: true, state: next.state });
   };
 
   const login = useMutation({
@@ -38,7 +49,10 @@ export function LoginPage() {
   // The text names both fields; the password is the one typed again.
   const errors = useFieldErrors(login.error, { codes: { invalid_credentials: "password" } });
 
-  if (me.data) return <Navigate to={homePath(me.data)} replace />;
+  if (me.data) {
+    const next = afterLogin(me.data, back);
+    return <Navigate to={next.to} replace state={next.state} />;
+  }
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

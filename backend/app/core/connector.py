@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Select, any_, delete, literal, or_, select, update
+from sqlalchemy import Select, any_, delete, func, literal, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record
@@ -65,6 +65,10 @@ CODE_TTL = timedelta(seconds=60)
 ACCESS_TTL = timedelta(hours=1)
 REFRESH_TTL = timedelta(days=30)
 GRANT_TTL = timedelta(days=90)
+# At most this many refreshes of one grant in the window (decisions → «Токен только на
+# `/mcp`»: limits are counted in the database, not by address).
+REFRESHES_PER_WINDOW = 30
+REFRESH_WINDOW = timedelta(hours=1)
 # last_used_at is written at most this often: not one UPDATE per call.
 LAST_USED_STEP = timedelta(minutes=1)
 # RFC 7636: the code verifier is 43–128 of these.
@@ -367,6 +371,7 @@ async def refresh_tokens(
     client_id: str,
     resource: str | None,
     now: datetime,
+    scope: str | None = None,
 ) -> TokenPair:
     """A new pair for a refresh token, which is spent (RFC 6749 §6, OAuth 2.1 §4.3.1).
     A spent one shown again ends the grant: either Claude or someone with a copy used it.
@@ -385,6 +390,21 @@ async def refresh_tokens(
         or not await _still_usable(session, grant, now)
     ):
         raise ConnectorError("invalid_grant")
+    if scope is not None and not set(scope.split()) <= set(grant.scope.split()):
+        raise ConnectorError("invalid_scope")  # RFC 6749 §6: no wider than granted
+    # Claude refreshes about once an hour; many more is someone else with the token, or a
+    # loop. The token stays unspent: the next try after the hour goes through.
+    recent = await session.scalar(
+        select(func.count())
+        .select_from(ConnectorToken)
+        .where(
+            ConnectorToken.grant_id == grant.id,
+            ConnectorToken.kind == TokenKind.REFRESH,
+            ConnectorToken.created_at > now - REFRESH_WINDOW,
+        )
+    )
+    if (recent or 0) >= REFRESHES_PER_WINDOW:
+        raise ConnectorError("slow_down")
     token.used_at = now
     # Spent and expired tokens of the grant are no longer needed, except the spent refresh
     # tokens still in date: they are how a stolen copy is noticed.
