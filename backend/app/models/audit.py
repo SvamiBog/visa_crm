@@ -30,6 +30,11 @@ class AuditAction(StrEnum):
     TWO_FACTOR_DISABLED = "auth.two_factor_disabled"
     EMAIL_CHANGE_REQUESTED = "auth.email_change_requested"
     EMAIL_CHANGED = "auth.email_changed"
+    # The specialist's Claude got access to her workspace, or lost it (backlog 3.20.1,
+    # 3.20.2): details carry the grant's rights, the consent text's version and hash and
+    # the reason it ended, never a token.
+    CONNECTOR_GRANTED = "auth.connector_granted"
+    CONNECTOR_REVOKED = "auth.connector_revoked"
     ADMIN_CREATED = "admin.admin_created"
     SPECIALIST_CREATED = "admin.specialist_created"
     SPECIALIST_BLOCKED = "admin.specialist_blocked"

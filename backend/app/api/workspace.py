@@ -23,7 +23,7 @@ from app.api.deps import (
     require_tenant_user,
 )
 from app.api.subscriptions import SubscriptionState, subscription_state
-from app.core import import_jobs, import_uploads, storage
+from app.core import connector, import_jobs, import_uploads, storage
 from app.core.audit import record
 from app.core.config import get_settings
 from app.core.erase import erase_workspace
@@ -137,6 +137,18 @@ async def erase(
     if upload is not None:
         import_uploads.drop(upload)
 
+    # The workspace row first, as the admin's block takes it: a «Разрешить» on its way
+    # waits for the whole erasure instead of slipping a grant in between. key_share=True
+    # without read=True is FOR NO KEY UPDATE, which «Разрешить»'s FOR SHARE waits for; a
+    # FOR KEY SHARE would let it through.
+    await session.execute(
+        select(Tenant.id).where(Tenant.id == user.tenant_id).with_for_update(key_share=True)
+    )
+    # Claude's access ends with the data, in the log with why (decisions → «Отзыв удаляет
+    # доступ»); erase_workspace would only delete the rows.
+    await connector.revoke_grants(
+        session, reason="workspace_erased", actor=user, tenant_id=user.tenant_id
+    )
     keys = await erase_workspace(session, user.tenant_id)
     record(session, AuditAction.WORKSPACE_ERASED, actor=user, details={"files": len(keys)})
     await session.commit()

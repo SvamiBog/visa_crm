@@ -133,6 +133,9 @@ class Contact(Base):
     # The first run only: its list shows from the release day, not two days before.
     passport_notice_from: Mapped[date | None] = mapped_column(Date)
     created_by: Mapped[uuid.UUID | None]
+    # The client objected to the AI assistant (GDPR art. 21): the Claude connector gives out
+    # neither them nor their cases (backlog 3.20.1; the card's switch is 3.20.8).
+    not_for_claude: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

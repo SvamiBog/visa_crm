@@ -26,6 +26,7 @@ from app.api.deps import (
     set_session_cookie,
     signed_in_user,
 )
+from app.core import connector
 from app.core.audit import client_ip, record
 from app.core.security import (
     MAX_PASSWORD_LENGTH,
@@ -37,6 +38,7 @@ from app.core.security import (
     new_session_token,
     password_needs_rehash,
 )
+from app.core.sign_ins import end_sign_ins
 from app.core.two_factor import (
     looks_like_recovery_code,
     unseal_secret,
@@ -159,9 +161,10 @@ async def _register_failure(session: SystemSession, user: User, now: datetime, r
 
 
 async def _sign_out_locked(session: SystemSession, user: User) -> NoReturn:
-    """A locked account loses every session, the asking one too: whoever guesses the
-    password through a stolen session has to go back to the login, which is locked."""
-    await session.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    """A locked account loses every session, the asking one too, and its Claude grants:
+    whoever guesses the password through a stolen session has to go back to the login,
+    which is locked."""
+    await end_sign_ins(session, reason="account_locked", actor=user, user_id=user.id)
     await session.commit()
     raise HTTPException(status.HTTP_423_LOCKED, "account_locked")
 
@@ -173,15 +176,32 @@ async def refuse_if_locked(session: SystemSession, user: User) -> None:
         await _sign_out_locked(session, user)
 
 
-async def sign_out_other_devices(session: SystemSession, current: CurrentUser) -> None:
-    """End every session of the user but the asking one, logins waiting for their code
-    included: a change to how the account signs in must lock out whoever held a session
-    from before."""
-    await session.execute(
-        delete(UserSession).where(
-            UserSession.user_id == current.id, UserSession.id != current.session_id
-        )
-    )
+def drop_unfinished_two_factor(user: User) -> None:
+    """A two-factor setup begun and not confirmed goes with the old password or address:
+    whoever began it with their own app must not finish it afterwards."""
+    if user.totp_enabled_at is None:
+        user.totp_secret_encrypted = None
+
+
+async def sign_out_other_devices(
+    session: SystemSession, current: CurrentUser, reason: str, response: Response
+) -> None:
+    """End every session of the user, logins waiting for their code included, and every
+    Claude grant (backlog 3.20.1): a change to how the account signs in must lock out whoever
+    held a session or a token from before. The asking browser stays signed in, in a new
+    session with a new cookie until the old one's end: a copy of its cookie taken before
+    the change (from that very browser) ends with the rest.
+
+    Only a session that was still there gets a new one: a block, a lockout or another
+    change that ended it while this request waited for the account's row is not undone
+    (the caller's transaction rolls back with the 401)."""
+    ended = await end_sign_ins(session, reason=reason, actor=current, user_id=current.id)
+    if current.session_id not in ended:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not_authenticated")
+    token, token_hash = new_session_token()
+    ends = current.session_expires_at
+    session.add(UserSession(user_id=current.id, token_hash=token_hash, expires_at=ends))
+    set_session_cookie(response, token, ends - datetime.now(UTC))
 
 
 async def reject_wrong_secret(
@@ -309,6 +329,7 @@ async def login(
     await session.execute(
         delete(UserSession).where(UserSession.user_id == user.id, UserSession.expires_at <= now)
     )
+    await connector.drop_dead_grants(session, user_id=user.id, now=now)
     token, token_hash = new_session_token()
     mfa_pending = user.totp_enabled_at is not None
     ttl = MFA_TTL if mfa_pending else SESSION_TTL
@@ -428,6 +449,7 @@ async def update_preferences(
 @router.post("/change-password")
 async def change_password(
     body: ChangePasswordIn,
+    response: Response,
     current: Annotated[CurrentUser, Depends(signed_in_user)],
     session: SystemSession,
 ) -> MeOut:
@@ -438,8 +460,10 @@ async def change_password(
 
     user.password_hash = await make_password_hash(body.new_password)
     user.must_change_password = False
-    # A changed password must lock out whoever knew the old one.
-    await sign_out_other_devices(session, current)
+    # A changed password must lock out whoever knew the old one, with the two-factor setup
+    # they may have begun with their own app.
+    drop_unfinished_two_factor(user)
+    await sign_out_other_devices(session, current, "password_changed", response)
     record(session, AuditAction.PASSWORD_CHANGED, actor=user)
     await session.commit()
     return _me(user)

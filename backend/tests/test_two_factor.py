@@ -19,6 +19,7 @@ from tests.support.helpers import (
     PASSWORD,
     TOTP_SECRET,
     MakeUser,
+    copy_of_browser,
     enable_two_factor,
     login,
     login_first_step,
@@ -224,6 +225,7 @@ async def test_turning_two_factor_on_or_off_signs_out_other_devices(
     halfway = AsyncClient(transport=client._transport, base_url=client.base_url)
     await login_first_step(halfway, "anna@example.com")
     await login(client, "anna@example.com")
+    stolen = copy_of_browser(client)
 
     if turn == "on":
         await enable_two_factor(client)
@@ -237,8 +239,11 @@ async def test_turning_two_factor_on_or_off_signs_out_other_devices(
         assert verify.json() == {"detail": "login_expired"}
     assert (await client.get("/api/auth/me")).status_code == 200
     assert (await other_device.get("/api/auth/me")).status_code == 401
+    # A copy of the session that made the change ends too: that browser got a new one.
+    assert (await stolen.get("/api/auth/me")).status_code == 401
     await other_device.aclose()
     await halfway.aclose()
+    await stolen.aclose()
 
 
 async def test_admin_may_work_without_two_factor(client: AsyncClient, make_user: MakeUser):

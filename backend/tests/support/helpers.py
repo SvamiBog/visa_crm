@@ -129,6 +129,32 @@ async def login(
     return response
 
 
+async def lock_waiters(owner_engine: AsyncEngine, count: int, *, seconds: float = 5) -> bool:
+    """Whether `count` requests of this test's database came to wait for a row lock: a
+    race test lines its requests up this way instead of sleeping."""
+    for _ in range(int(seconds / 0.05)):
+        async with owner_engine.connect() as conn:
+            waiting = await conn.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE wait_event_type = 'Lock' AND datname = current_database()"
+                )
+            )
+        if waiting >= count:
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+def copy_of_browser(client: AsyncClient) -> AsyncClient:
+    """Another client holding a copy of the client's cookies, as a thief who took them from
+    the browser would."""
+    copy = AsyncClient(transport=client._transport, base_url=client.base_url)
+    for cookie in client.cookies.jar:
+        copy.cookies.set(cookie.name, cookie.value)
+    return copy
+
+
 async def login_first_step(client: AsyncClient, email: str, password: str = PASSWORD) -> Response:
     return await client.post("/api/auth/login", json={"email": email, "password": password})
 

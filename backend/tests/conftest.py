@@ -210,6 +210,8 @@ WORKSPACE_TABLES = (
     "import_runs",
     "user_recovery_codes",
     "email_changes",
+    "connector_tokens",
+    "connector_grants",
     "user_sessions",
     "waiting_list_entries",
     "application_attempts",
