@@ -152,9 +152,30 @@ jobs:
             writable="$(find /srv -writable -print)"
             [ -z "$writable" ] || { echo "Writable by the app:"; echo "$writable"; exit 1; }
             [ -w "$TMPDIR" ] || { echo "The temporary directory is not writable."; exit 1; }'
+      - name: The worker starts from the same image and stops on a signal
+        run: |
+          # The background jobs' own service (backlog 4.1.1, docs/deploy.md): same image,
+          # another command. A deploy stops it with SIGTERM; it must end cleanly.
+          docker run -d --name worker --network host \
+            -e ENV=production \
+            -e DATABASE_URL=postgresql://visacrm:visacrm@localhost:5432/visacrm \
+            -e VAULT_MASTER_KEY="$(openssl rand -base64 32)" \
+            -e SECRET_KEY="$(openssl rand -base64 48)" \
+            visacrm:ci python -m app.worker
+          for _ in $(seq 1 30); do
+            if docker logs worker 2>&1 | grep -q "The worker runs"; then break; fi
+            sleep 1
+          done
+          docker logs worker 2>&1 | grep -q "The worker runs" || { echo "The worker did not start."; exit 1; }
+          docker stop -t 25 worker
+          code="$(docker inspect worker --format '{{.State.ExitCode}}')"
+          docker logs worker 2>&1 | grep -q "The worker stopped" || { echo "No clean stop in the log."; exit 1; }
+          [ "$code" = 0 ] || { echo "The worker stopped with code $code."; exit 1; }
       - name: Container log
         if: always()
-        run: docker logs app 2>&1 | tail -n 100 || true
+        run: |
+          docker logs app 2>&1 | tail -n 100 || true
+          docker logs worker 2>&1 | tail -n 30 || true
 
   # Forms in a real browser against the app with demo data (frontend/e2e): the fields of
   # a row line up in both languages and at every width.

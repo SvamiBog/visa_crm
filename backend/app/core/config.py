@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     # subscription money (backlog 3.9, EP-24a). Unset: on at the stands, off in production
     # until the owner turns it on with PLATFORM_ANALYTICS=true.
     platform_analytics: bool | None = None
+    # The web process runs the worker of the background jobs itself (backlog 4.1.1,
+    # app/worker.py): on by default, so the site works without a service of its own for it.
+    # Once the `worker` service runs in Railway (docs/deploy.md), WORKER_IN_WEB=false here.
+    worker_in_web: bool = True
 
     @field_validator("env", mode="before")
     @classmethod

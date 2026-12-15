@@ -34,6 +34,7 @@ from app.models.finance import (
     RegistrarPayment,
     RegistrarPaymentMethod,
 )
+from app.models.job import BackgroundJob, JobState
 from app.models.package import PackageItem, PackageItemState
 from app.models.queue import ApplicationAttempt, AttemptOutcome, WaitingListEntry
 from app.models.recovery_code import RecoveryCode
@@ -69,6 +70,7 @@ __all__ = [
     "AttemptOutcome",
     "AuditAction",
     "AuditEvent",
+    "BackgroundJob",
     "Booking",
     "BookingKind",
     "BookingStatus",
@@ -96,6 +98,7 @@ __all__ = [
     "ImportKind",
     "ImportRow",
     "ImportRun",
+    "JobState",
     "LeadChannel",
     "Messenger",
     "OwnChecklistItem",

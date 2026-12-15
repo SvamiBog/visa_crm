@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from app import worker
 from app.api.admin import router as admin_router
 from app.api.analytics import router as analytics_router
 from app.api.applicant_data import router as applicant_data_router
@@ -103,7 +104,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The passport's data goes a week after the decision (backlog 2.8), checked a few times
     # a day in the same process: no cron service runs the app's code.
     purges = asyncio.create_task(keep_purging())
+    # The background jobs (backlog 4.1.1): here unless the worker runs as its own service.
+    stop = asyncio.Event()
+    jobs = asyncio.create_task(worker.run(stop)) if get_settings().worker_in_web else None
     yield
+    if jobs is not None:
+        await worker.stopped(jobs, stop)
     for task in (rates, purges):
         task.cancel()
         with suppress(asyncio.CancelledError):
