@@ -2259,6 +2259,7 @@
   "visaForm.editLabel": "Edit: {{what}}",
   "visaForm.address.title": "Home address",
   "visaForm.address.hint": "Type in Latin letters, as in the form. The CRM doesn't transliterate. The address appears on all of this client's case pages.",
+  "visaForm.address.takeFrom": "Copy address from {{name}}",
   "visaForm.address.country": "Country",
   "visaForm.address.city": "City",
   "visaForm.address.postcode": "Postcode",

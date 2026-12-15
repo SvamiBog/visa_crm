@@ -56,6 +56,11 @@ def kept_url(case_id: str) -> str:
     return f"{form_url(case_id)}/applicant-data"
 
 
+def taken_url(case_id: str, member_id: str) -> str:
+    """«Взять у …»: the address of another applicant of the case's group."""
+    return f"{form_url(case_id)}/group-address/{member_id}"
+
+
 async def page(client: AsyncClient, case_id: str) -> dict:
     response = await client.get(form_url(case_id))
     assert response.status_code == 200, response.text
@@ -210,6 +215,52 @@ async def test_the_dates_go_to_the_group_only_with_the_mark_and_not_past_a_resul
     for missing in ({"arrival_on": "2027-01-15"}, {"departure_on": "2027-01-22"}):
         refused = await client.put(trip_url(alina["id"]), json=missing)
         assert refused.status_code == 422, refused.text
+
+
+async def test_an_address_is_taken_from_another_of_the_group_only_when_asked(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """«Взять у …» (owner's decision 2026-12-15): the page says who of the group has an address,
+    never the address; the window asks for one member's, which writes nothing and opens that
+    member's card for an employee's daily limit."""
+    tenant_id = await with_employee(client, make_user, owner_engine)
+    await form_on(owner_engine, tenant_id, EMPLOYEE)
+    cases = await family(client)
+    alina, pavel, eva = cases["alina"], cases["pavel"], cases["eva"]
+    stranger = await new_contact(client, last_name="Петров", first_name="Иван")
+    [strangers] = (await open_case(client, stranger["id"])).json()
+    await save(client, address_url(alina["id"]), HOME)
+
+    group = (await page(client, eva["id"]))["group"]
+    assert [(g["case_id"], g["has_address"]) for g in group] == [
+        (alina["id"], True),
+        (pavel["id"], False),
+    ]
+    assert not any(value in json.dumps(group) for value in VALUES)
+
+    taken = await client.get(taken_url(eva["id"], alina["id"]))
+    assert (taken.status_code, taken.json()) == (200, HOME)
+    assert (await stored(owner_engine, eva["contact_id"]))[0] == {}
+    # Nobody else's: a member without one, the case itself, a case of no group or of none.
+    for case_id, member_id in (
+        (eva["id"], pavel["id"]),
+        (eva["id"], eva["id"]),
+        (eva["id"], strangers["id"]),
+        (strangers["id"], alina["id"]),
+        (eva["id"], str(uuid.uuid4())),
+    ):
+        refused = await client.get(taken_url(case_id, member_id))
+        assert (refused.status_code, refused.json()["detail"]) == (404, "not_found")
+
+    await give_cases(owner_engine, EMPLOYEE, eva["id"])
+    await set_limits(client, owner_engine, daily_card_limit=1)
+    await switch_to(client, EMPLOYEE)
+    taken = await client.get(taken_url(eva["id"], alina["id"]))
+    assert (taken.status_code, taken.json()) == (200, HOME)
+    viewed = await events(owner_engine, "contacts.viewed")
+    assert [str(v.target_id) for v in viewed] == [alina["contact_id"]]
+    hidden = await client.get(taken_url(strangers["id"], alina["id"]))
+    assert (hidden.status_code, hidden.json()["detail"]) == (404, "not_found")
 
 
 async def test_the_consultations_planned_trip_is_given_as_a_hint_only(

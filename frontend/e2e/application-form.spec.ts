@@ -521,6 +521,24 @@ for (const [lang, width] of [
     // The husband's case took the dates; her next case shows the address, not the dates.
     await page.goto(`/app/cases/${his.id}/form`, { waitUntil: "networkidle" });
     await expect(field(page, 27)).toContainText("22.01.2027");
+    // They live together: «Взять у …» starts his address window from hers, and he keeps a copy.
+    await field(page, 19)
+      .getByRole("button", { name: t("visaForm.fillLabel", { what: t("visaForm.part.address") }) })
+      .click();
+    const his19 = page.getByRole("dialog", { name: t("visaForm.address.title"), exact: true });
+    await his19
+      .getByRole("button", {
+        name: t("visaForm.address.takeFrom", { name: `Анкетова ${stamp}` }),
+        exact: true,
+      })
+      .click();
+    await expect(his19.getByLabel(t("visaForm.address.street"), { exact: true })).toHaveValue(
+      "vul. Lenina",
+    );
+    await expect(his19.getByLabel(t("visaForm.address.flat"), { exact: true })).toHaveValue("12");
+    await save(his19);
+    await expect(his19).toHaveCount(0);
+    await expect(field(page, 19)).toContainText("vul. Lenina 5-12, 220030 Minsk, Belarus");
     await page.goto(`/app/cases/${later.id}/form`, { waitUntil: "networkidle" });
     await expect(field(page, 19)).toContainText("vul. Lenina 5-12, 220030 Minsk, Belarus");
     await expect(field(page, 21)).toContainText("Engineer");

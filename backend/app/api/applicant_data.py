@@ -174,6 +174,33 @@ def _save(
     )
 
 
+@router.get("/cases/{case_id}/application-form/group-address/{member_id}")
+async def group_address(
+    case_id: uuid.UUID, member_id: uuid.UUID, user: Member, session: TenantSession
+) -> Address:
+    """«Взять у …» of the address window (owner's decision 2026-12-15): the address of
+    another applicant of the case's group, to start the window from; nothing is written.
+    Asked for one member at a time, it opens that member's card for the daily limit, as
+    their hotels on the page do. Not found: a case the user does not see, a member outside
+    the case's group, or one without an address."""
+    case = await session.get(VisaCase, case_id)
+    member = await session.get(VisaCase, member_id)
+    if (
+        case is None
+        or member is None
+        or member.id == case.id
+        or case.group_id is None
+        or member.group_id != case.group_id
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    await open_card(session, user, member.contact_id)
+    contact = await session.get(Contact, member.contact_id)
+    address = ApplicantData.of(contact.applicant_data).address if contact else None
+    if address is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
+    return address
+
+
 @router.put("/cases/{case_id}/application-form/address", status_code=status.HTTP_204_NO_CONTENT)
 async def save_address(
     case_id: uuid.UUID, body: AddressIn, user: Member, session: TenantSession

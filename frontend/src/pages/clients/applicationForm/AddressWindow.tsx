@@ -1,6 +1,8 @@
+import { useMutation } from "@tanstack/react-query";
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  groupAddress,
   saveAddress,
   useApplicantSave,
   type Address,
@@ -14,7 +16,8 @@ import { ErrorAlert } from "../ui";
 // «Домашний адрес» of the page «Для анкеты» (backlog 2.4.2, mockup
 // docs/prototype/cases-application-form.html, state 10): field 19's address, the person's,
 // so it shows on the pages of all their cases. The country from the reference, the rest as
-// the form wants it, in Latin letters.
+// the form wants it, in Latin letters. In a submission group «Взять у …» starts the window
+// from another applicant's address (owner's decision 2026-12-15): a copy, saved as typed.
 
 const TEXTS = ["city", "postcode", "street", "house", "flat"] as const;
 type Text = (typeof TEXTS)[number];
@@ -50,6 +53,16 @@ export function AddressWindow({
     Object.fromEntries(TEXTS.map((key) => [key, kept?.[key] ?? ""])) as Record<Text, string>,
   );
   const save = useApplicantSave(saveAddress(form.case_id));
+  const donors = form.group.filter((g) => g.has_address);
+  const take = useMutation({
+    mutationFn: (memberId: string) => groupAddress(form.case_id, memberId),
+    onSuccess: (found) => {
+      setCountry(found.country);
+      setTexts(
+        Object.fromEntries(TEXTS.map((key) => [key, found[key] ?? ""])) as Record<Text, string>,
+      );
+    },
+  });
   const errors = useFieldErrors(save.error, {
     codes: { unknown_country: "country" },
     fields: ["country", ...TEXTS],
@@ -86,6 +99,22 @@ export function AddressWindow({
       }
     >
       <p className="muted small">{t("visaForm.address.hint")}</p>
+      {donors.length > 0 && (
+        <div className="form-actions">
+          {donors.map((g) => (
+            <button
+              key={g.case_id}
+              type="button"
+              className="btn btn-sm"
+              disabled={take.isPending || save.isPending}
+              onClick={() => take.mutate(g.case_id)}
+            >
+              {t("visaForm.address.takeFrom", { name: g.full_name })}
+            </button>
+          ))}
+        </div>
+      )}
+      {take.isError && <ErrorAlert error={take.error} />}
       <div className="form-grid">
         <Field label={t("visaForm.address.country")} error={errors.at("country")}>
           {(control) => (

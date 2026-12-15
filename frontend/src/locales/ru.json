@@ -2286,6 +2286,7 @@
   "visaForm.editLabel": "Изменить: {{what}}",
   "visaForm.address.title": "Домашний адрес",
   "visaForm.address.hint": "Пишите латиницей, как в анкете. Кириллицу CRM не переводит. Адрес виден на страницах всех кейсов клиента.",
+  "visaForm.address.takeFrom": "Взять адрес: {{name}}",
   "visaForm.address.country": "Страна",
   "visaForm.address.city": "Город",
   "visaForm.address.postcode": "Индекс",

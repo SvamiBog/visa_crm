@@ -20,7 +20,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.consultations import visa_history_of
@@ -111,6 +111,9 @@ class GroupCaseOut(BaseModel):
     full_name: str
     # A result is in: the group's trip dates no longer go to this case (backlog 2.4.2).
     has_result: bool
+    # An address is kept for them: «Взять у …» of the address window asks for it (owner's
+    # decision 2026-12-15); the address itself comes only then.
+    has_address: bool
 
 
 class ApplicationFormOut(BaseModel):
@@ -250,7 +253,14 @@ async def _group_of(session: AsyncSession, case: VisaCase) -> list[tuple[GroupCa
     if case.group_id is None:
         return []
     rows = await session.execute(
-        select(VisaCase.id, VisaCase.number, VisaCase.outcome, Contact.full_name, Contact.id)
+        select(
+            VisaCase.id,
+            VisaCase.number,
+            VisaCase.outcome,
+            Contact.full_name,
+            Contact.id,
+            func.coalesce(Contact.applicant_data.has_key("address"), False),
+        )
         .join(Contact, Contact.id == VisaCase.contact_id)
         .where(VisaCase.group_id == case.group_id, VisaCase.id != case.id)
         .order_by(VisaCase.number)
@@ -258,11 +268,15 @@ async def _group_of(session: AsyncSession, case: VisaCase) -> list[tuple[GroupCa
     return [
         (
             GroupCaseOut(
-                case_id=id_, number=number, full_name=name, has_result=outcome is not None
+                case_id=id_,
+                number=number,
+                full_name=name,
+                has_result=outcome is not None,
+                has_address=address,
             ),
             contact_id,
         )
-        for id_, number, outcome, name, contact_id in rows
+        for id_, number, outcome, name, contact_id, address in rows
     ]
 
 

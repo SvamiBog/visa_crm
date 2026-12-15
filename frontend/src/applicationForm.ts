@@ -109,7 +109,14 @@ export type ApplicationForm = {
   destination: string;
   purpose: string | null;
   /** The other cases of the group; one with a result takes no trip dates. */
-  group: { case_id: string; number: number; full_name: string; has_result: boolean }[];
+  group: {
+    case_id: string;
+    number: number;
+    full_name: string;
+    has_result: boolean;
+    /** An address is kept for them: «Взять у …» asks for it. */
+    has_address: boolean;
+  }[];
   filled: number;
   kept: number;
   rows: FormRow[];
@@ -154,6 +161,11 @@ export function useApplicantSave<T>(send: (body: T) => Promise<unknown>) {
 
 export const saveAddress = (caseId: string) => (body: Address & { seen: string | null }) =>
   apiPut<void>(`/cases/${caseId}/application-form/address`, body);
+
+/** «Взять у …» of the address window: the address of another applicant of the case's group,
+ * only when asked (it opens their card for an employee's daily limit); nothing is saved. */
+export const groupAddress = (caseId: string, memberId: string) =>
+  apiGet<Address>(`/cases/${caseId}/application-form/group-address/${memberId}`);
 
 export const saveWork = (caseId: string) => (body: Work & { seen: string | null }) =>
   apiPut<void>(`/cases/${caseId}/application-form/work`, body);
