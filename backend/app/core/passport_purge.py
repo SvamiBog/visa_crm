@@ -19,11 +19,10 @@ PASSPORT_PURGE_FROM (owner's decision 2026-11-24: questions about the feature fi
 nothing is removed, listed or answered; the switch day counts as a first run of its own
 (`with_grace`).
 
-The daily run (`keep_purging`, started in app/main.py like the rates) removes what is due
-in each workspace in that workspace's own session.
+The daily run (`purge_on_schedule`, a scheduled job of the worker, app/worker.py, backlog
+4.1.2) removes what is due in each workspace in that workspace's own session.
 """
 
-import asyncio
 import logging
 import uuid
 from collections import defaultdict
@@ -59,7 +58,7 @@ POSTPONE_DAYS = 30
 # Grace after the switch in production: what is already due waits this long (as the
 # release's first run did).
 FIRST_RUN_DAYS = 14
-# Rounds of the daily run: a few a day, so a restart delays a removal by hours at most.
+# Rounds of the daily run: a few a day, so a failed round delays a removal by hours at most.
 RUN_EVERY = 6 * 3600  # seconds
 
 
@@ -290,14 +289,9 @@ async def locked_due(
     return contact, found[0]
 
 
-async def keep_purging() -> None:
-    """Run the removal while the web process runs: at the start and every few hours, so a
-    restart or a failed round costs hours, not a day (it removes only what is due)."""
-    while True:
-        try:
-            removed = await purge_due()
-            if removed:
-                logger.info("Passport data removed after the decision: %d clients", removed)
-        except Exception as error:  # the next round tries again
-            logger.warning("Removing passport data failed: %s", type(error).__name__)
-        await asyncio.sleep(RUN_EVERY)
+async def purge_on_schedule() -> None:
+    """One scheduled run of the worker. A failure goes to the queue, which tries again within
+    minutes."""
+    removed = await purge_due()
+    if removed:
+        logger.info("Passport data removed after the decision: %d clients", removed)

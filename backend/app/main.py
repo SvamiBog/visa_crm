@@ -2,7 +2,7 @@ import asyncio
 import mimetypes
 import re
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from pathlib import PurePath
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
 
+from app import worker
 from app.api.admin import router as admin_router
 from app.api.analytics import router as analytics_router
 from app.api.applicant_data import router as applicant_data_router
@@ -54,6 +55,7 @@ from app.api.templates import router as templates_router
 from app.api.two_factor import router as two_factor_router
 from app.api.vault import router as vault_router
 from app.api.workspace import router as workspace_router
+from app.core import logs
 from app.core.access_log import drop_connector_queries
 from app.core.audit import client_address, client_ip
 from app.core.config import get_settings
@@ -61,8 +63,6 @@ from app.core.employee_limits import LimitReached
 from app.core.error_reports import start_error_reports
 from app.core.finance import AmountTooLarge
 from app.core.http_headers import add_security_headers, refuse_cross_site_changes
-from app.core.passport_purge import keep_purging
-from app.core.rates import keep_fresh
 from app.core.request_limit import RequestLimit
 from app.core.server_errors import UnexpectedErrors
 
@@ -105,20 +105,21 @@ async def signed_in(scope: Scope) -> bool:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # The site keeps the National Bank's rates itself: requests never ask the bank.
-    rates = asyncio.create_task(keep_fresh())
-    # The passport's data goes a week after the decision (backlog 2.8), checked a few times
-    # a day in the same process: no cron service runs the app's code.
-    purges = asyncio.create_task(keep_purging())
+    # The background jobs (backlog 4.1.1), the National Bank's rates and the removal of
+    # passport data among them (4.1.2): here, unless the worker runs as its own service.
+    worker.log_purge_switch()
+    if not get_settings().worker_in_web:
+        yield
+        return
+    stop = asyncio.Event()
+    jobs = asyncio.create_task(worker.run(stop))
     yield
-    for task in (rates, purges):
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+    await worker.stopped(jobs, stop)
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    logs.show()
     # Before the app is built: the SDK hooks into Starlette as it starts. Without
     # SENTRY_DSN it does not start at all.
     start_error_reports(settings)

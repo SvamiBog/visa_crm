@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import math
 import os
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -106,6 +107,8 @@ def fake_rates(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rates, "_fetch", fetch)
     latest = {currency: (FAKE_RATES_ON, Decimal(rate)) for currency, rate in FAKE_RATES.items()}
     monkeypatch.setattr(rates, "_latest", latest)
+    # Read from the database just now, as far as the site knows: it trusts them for the test.
+    monkeypatch.setattr(rates, "_read_at", dict.fromkeys(FAKE_RATES, math.inf))
 
 
 @pytest.fixture(autouse=True)
@@ -202,6 +205,7 @@ def migrated_database() -> str:
 
 # Everything a test may write in workspaces; emptied after each test.
 WORKSPACE_TABLES = (
+    "background_jobs",
     "workspace_activity_days",
     "audit_events",
     "subscription_payments",

@@ -117,6 +117,10 @@ class Settings(BaseSettings):
     # subscription money (backlog 3.9, EP-24a). Unset: on at the stands, off in production
     # until the owner turns it on with PLATFORM_ANALYTICS=true.
     platform_analytics: bool | None = None
+    # The web process runs the worker of the background jobs itself (backlog 4.1.1,
+    # app/worker.py): on by default, so the site works without a service of its own for it.
+    # Once the `worker` service runs in Railway (docs/deploy.md), WORKER_IN_WEB=false here.
+    worker_in_web: bool = True
     # The connector for the specialist's own Claude (backlog 3.20, EP-49a): /mcp, /oauth/*,
     # /.well-known/oauth-* and the consent screen. Unset: on at the stands, off in
     # production until the owner turns it on with MCP_SERVER=true; a workspace also needs
@@ -141,10 +145,12 @@ class Settings(BaseSettings):
     def _env_in_any_case(cls, value: object) -> object:
         return value.strip().lower() if isinstance(value, str) else value
 
-    @field_validator("stand_today", mode="before")
+    @field_validator("stand_today", "passport_purge_from", mode="before")
     @classmethod
-    def _empty_stand_date_is_none(cls, value: object) -> object:
-        # An empty variable is no stand date: the site lives in the real calendar.
+    def _empty_date_is_none(cls, value: object) -> object:
+        # An empty variable is no date: the site lives in the real calendar, and the removal
+        # of passport data stays off (a reference to another service's deleted variable is
+        # empty, and the worker must still start).
         return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("public_url")
