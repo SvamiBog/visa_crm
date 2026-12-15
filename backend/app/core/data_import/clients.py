@@ -281,6 +281,8 @@ class ClientSheets:
         if not any(key in v or r.blank(key) for key in columns):
             return kept
         if not r.snapshot and kept is not None and not made:
+            if (other := self._said_otherwise(r, kept, columns)) is not None:
+                r.warn(other, "kept_other")
             return kept
         parts: dict[str, object] = {}
         for key, part in columns.items():
@@ -299,6 +301,25 @@ class ClientSheets:
                 r.warn_missing(key, "required")
                 return kept
         return model.model_validate(parts)
+
+    def _said_otherwise(self, r: _Row, kept: Address | Work, columns: dict[str, str]) -> str | None:
+        """The first column where a file from the AI says otherwise than the group the card
+        keeps (owner's decision 2026-12-15): it is not replaced, the report names the column.
+        Case, spaces and punctuation are not a difference; a part the file leaves out says
+        nothing, and a country it names unknown is not compared."""
+        for key, part in columns.items():
+            value = r.values.get(key)
+            if value is None:
+                continue
+            if key == "home_country":
+                found = self._find(ValueType.COUNTRY, value)
+                if found is None:
+                    continue
+                value = self.country_codes[found]
+            mine = getattr(kept, part)
+            if mine is None or normalize(str(value)) != normalize(mine):
+                return key
+        return None
 
     def _birth_date(self, r: _Row) -> date | None:
         born = r.values.get("birth_date")

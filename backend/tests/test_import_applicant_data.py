@@ -153,11 +153,29 @@ async def test_a_file_from_the_ai_brings_them_to_a_client_with_a_case_and_fills_
     [case] = (await ok(await client.get(f"/api/contacts/{anna}")))["cases"]
     assert await trip_of(owner_engine, case["id"]) == ("2027-04-10", "2027-04-14")
 
-    # Another file from the AI: the card keeps its address and work, the file changes nothing.
+    # The same address and work written otherwise (case, spaces, punctuation): nothing to say.
+    same = ANNA | {
+        "home_country": "BY",
+        "home_city": "MINSK",
+        "home_street": "prospekt  pobeditelei.",
+        "employer": "PRIMER TRADE, LLC",
+    }
+    again = await import_report(client, book([same]))
+
+    assert (again["created"], again["updated"], again["warnings"]) == ({}, {}, [])
+    assert await stored(owner_engine, anna) == (data, at)
+
+    # Another file from the AI: the card keeps its address and work, and the report names the
+    # first column of each where the file says otherwise (owner's decision 2026-12-15).
     other = ANNA | {"home_city": "Grodno", "occupation": "Director", "home_flat": "7"}
     again = await import_report(client, book([other]))
 
-    assert (again["created"], again["updated"], again["warnings"]) == ({}, {}, [])
+    assert (again["created"], again["updated"]) == ({}, {})
+    assert lines(again["warnings"]) == [
+        line(("clients", 1), column="home_city", reason="kept_other"),
+        line(("clients", 1), column="occupation", reason="kept_other"),
+    ]
+    assert not any(secret in json.dumps(again) for secret in (*SECRET, "Grodno", "Director"))
     assert await stored(owner_engine, anna) == (data, at)
 
 
@@ -354,13 +372,15 @@ async def test_a_file_from_the_ai_fills_the_group_the_card_lacks_and_keeps_the_o
     await save(
         client, trip_url(case["id"]), {"arrival_on": "2027-01-15", "departure_on": "2027-01-22"}
     )
-    # The file's arrival comes after the departure the CRM has: neither date is taken.
+    # The file's arrival comes after the departure the CRM has: neither date is taken. Its
+    # address is another street: kept as it is, and the report says where it differs.
     late = {"destination": "PL", "arrival_on": "2027-02-01"}
 
     report = await import_report(client, book([ANNA | {"cases": [late]}]))
 
     assert lines(report["warnings"]) == [
-        line(("clients", 1), ("cases", 1), column="arrival_on", reason="date_order")
+        line(("clients", 1), column="home_street", reason="kept_other"),
+        line(("clients", 1), ("cases", 1), column="arrival_on", reason="date_order"),
     ]
     assert report["updated"] == {"contacts": 1}
     data, _ = await stored(owner_engine, anna["id"])

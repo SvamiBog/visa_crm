@@ -1735,6 +1735,7 @@
   "import.reason.needs_removal": "причина снятия без даты снятия",
   "import.reason.date_order": "даты идут не по порядку",
   "import.reason.no_case": "адрес и работа для анкеты хранятся только у клиента с кейсом — не загружены",
+  "import.reason.kept_other": "в CRM уже записано другое, и файл его не заменяет. Сверьте на странице «Для анкеты»",
   "import.reason.talon_without_registrar": "талон без регистратора",
   "import.reason.rate_unavailable": "на сайте нет курса Нацбанка для этой валюты — укажите курс",
   "import.reason.partner_terms": "не подходит к условиям партнёра",
