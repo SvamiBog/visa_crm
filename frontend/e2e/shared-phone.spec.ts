@@ -50,6 +50,37 @@ async function card(page: Page, id: string): Promise<Card> {
   return (await response.json()) as Card;
 }
 
+// On a phone's touch screen the link is as tall as a finger, beside its 44px button.
+test.describe("shared phone on a touch screen", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("«open the card» is a finger-sized target", async ({ page }) => {
+    const t = (key: string) => LOCALES.ru[key];
+    await page.addInitScript(() => localStorage.setItem("visacrm.lang", "ru"));
+    await signIn(page);
+    const phone = freshPhone();
+    const made = await page.request.post("/api/contacts?allow_shared_phone=true", {
+      data: { last_name: `${SHARED} ${unique()}`, phone },
+    });
+    expect(made.ok(), await made.text()).toBe(true);
+    const id = (await made.json()).id as string;
+    try {
+      await page.goto("/app/clients?new=1");
+      const form = page.locator("form").filter({
+        has: page.getByRole("heading", { name: t("contacts.newTitle"), exact: true }),
+      });
+      await form.getByLabel(t("contacts.lastName"), { exact: true }).fill(`${SHARED} ${unique()}`);
+      await form.getByLabel(t("contacts.phone"), { exact: true }).fill(phone);
+      await form.getByRole("button", { name: t("contacts.create"), exact: true }).click();
+      const link = form.getByRole("link", { name: t("contacts.openExisting"), exact: true });
+      await expect(link).toBeVisible();
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    } finally {
+      await page.request.delete(`/api/contacts/${id}`);
+    }
+  });
+});
+
 for (const [lang, width] of [
   ["ru", 390],
   ["en", 1280],
@@ -107,6 +138,32 @@ for (const [lang, width] of [
       await expect(
         form.getByRole("button", { name: t("contacts.saveAnyway"), exact: true }),
       ).toBeVisible();
+      if (link) await apart(form);
+    }
+
+    /** The link stays whole on one line and the button stands 8px from it, under the
+     * message: inline after the text the link broke around the button in the window
+     * «Изменить», and a press on the link's second line saved the card (check of
+     * 15.12.2026). */
+    async function apart(form: Locator): Promise<void> {
+      const link = form.getByRole("link", { name: t("contacts.openExisting"), exact: true });
+      const button = form.getByRole("button", { name: t("contacts.saveAnyway"), exact: true });
+      const lines = await link.evaluate((a) => a.getClientRects().length);
+      expect(lines, "the link on one line").toBe(1);
+      const a = (await link.boundingBox())!;
+      const b = (await button.boundingBox())!;
+      const sameRow = Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) < 2;
+      const gap = sameRow ? b.x - (a.x + a.width) : b.y - (a.y + a.height);
+      expect(gap, "the button 8px from the link, never over it").toBeGreaterThanOrEqual(8);
+      const text = await link
+        .locator("xpath=ancestor::*[contains(@class, 'field-error')]")
+        .evaluate((small) => {
+          const range = document.createRange();
+          range.setStart(small, 0);
+          range.setEndBefore(small.querySelector(".taken-actions")!);
+          return range.getBoundingClientRect().bottom;
+        });
+      expect(Math.min(a.y, b.y), "both under the message").toBeGreaterThanOrEqual(text);
     }
 
     test("«open the card» saves nothing and opens the earliest card of the number", async ({
