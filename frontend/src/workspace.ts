@@ -20,6 +20,13 @@ export function useWorkspace() {
   });
 }
 
+/** The specialist's time zone (Europe/Minsk unless she set another): a moment such as
+ * «Первое обращение» or an import's «Когда» is shown in it, not in the zone of the
+ * browser it is opened in (CLAUDE.md «Время»). */
+export function useTimeZone(): string | undefined {
+  return useWorkspace().data?.timezone;
+}
+
 export function useHasModule(key: string): boolean {
   return useWorkspace().data?.modules.includes(key) ?? false;
 }

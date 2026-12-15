@@ -38,7 +38,7 @@ import {
   type ImportUpload,
   type ImportVolume,
 } from "../../imports";
-import { useWorkspace } from "../../workspace";
+import { useTimeZone, useWorkspace } from "../../workspace";
 import { ErrorAlert } from "../clients/ui";
 import { CardList, CardView, useIssueText } from "./ImportCard";
 
@@ -1276,10 +1276,13 @@ function History({
     }
     wasBusy.current = busy;
   }, [busy, queryClient]);
+  const timeZone = useTimeZone();
   const when = (value: string) =>
-    new Intl.DateTimeFormat(i18n.language, { dateStyle: "short", timeStyle: "short" }).format(
-      new Date(value),
-    );
+    new Intl.DateTimeFormat(i18n.language, {
+      dateStyle: "short",
+      timeStyle: "short",
+      timeZone,
+    }).format(new Date(value));
   const runningText: Record<Kind, string> = {
     sample: "import.runningSample",
     check: "import.runningCheck",
