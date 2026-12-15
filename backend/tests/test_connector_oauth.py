@@ -289,6 +289,45 @@ def test_the_access_log_keeps_no_query_of_the_connector_addresses():
     assert "page=2" in logged("/api/contacts?page=2")
 
 
+@pytest.mark.parametrize(
+    ("message", "rest"),
+    [
+        ('%s - "WebSocket %s" [accepted]', ()),
+        ('%s - "WebSocket %s" 403', ()),
+        ('%s - "WebSocket %s" %d', (404,)),
+    ],
+)
+def test_a_websocket_knock_leaves_no_query_of_the_connector_addresses_either(
+    message: str, rest: tuple
+):
+    """uvicorn logs a WebSocket upgrade on its own logger, not the access one: a token put
+    in that address stays out of the logs too, and other addresses keep theirs."""
+    import logging
+
+    from app.main import create_app
+
+    create_app()
+    server = logging.getLogger("uvicorn.error")
+
+    def logged(path: str) -> str:
+        record = server.makeRecord(
+            "uvicorn.error",
+            logging.INFO,
+            __file__,
+            1,
+            message,
+            ("10.0.0.1:5000", path, *rest),
+            None,
+        )
+        server.filter(record)
+        return record.getMessage()
+
+    assert "secret" not in logged("/mcp?access_token=secret")
+    assert "secret" not in logged("/oauth/token?code=secret")
+    assert '"WebSocket /mcp"' in logged("/mcp?access_token=secret")
+    assert "page=2" in logged("/api/contacts?page=2")
+
+
 # --- The whole way ----------------------------------------------------------------------
 
 
