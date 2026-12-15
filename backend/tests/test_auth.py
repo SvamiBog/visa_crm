@@ -16,7 +16,9 @@ from tests.support.helpers import (
     NEW_PASSWORD,
     PASSWORD,
     MakeUser,
+    copy_of_browser,
     enable_two_factor,
+    lock_waiters,
     login,
     login_first_step,
 )
@@ -338,13 +340,106 @@ async def test_password_change_signs_out_other_devices(client: AsyncClient, make
     other_device = client.cookies[SESSION_COOKIE]
     client.cookies.clear()
     await login(client, "anna@example.com")
+    stolen = copy_of_browser(client)
     await client.post(
         "/api/auth/change-password",
         json={"current_password": PASSWORD, "new_password": NEW_PASSWORD},
     )
     assert (await client.get("/api/auth/me")).status_code == 200
+    # A copy of the very session she changed it from ends too: her browser got a new one.
+    assert (await stolen.get("/api/auth/me")).status_code == 401
+    client.cookies.clear()
     client.cookies.set(SESSION_COOKIE, other_device)
     assert (await client.get("/api/auth/me")).status_code == 401
+    await stolen.aclose()
+
+
+async def test_a_block_while_she_changes_the_password_leaves_her_signed_out(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """The new password gives her browser a new session only if its old one was still
+    there: a block that ended it while the change waited for the account is not undone."""
+    tenant_id = await make_user("anna@example.com", two_factor=False)
+    await make_user("root@example.com", role="admin", two_factor=False)
+    assert (await login(client, "anna@example.com")).status_code == 200
+    admin = AsyncClient(transport=client._transport, base_url=client.base_url)
+    assert (await login(admin, "root@example.com")).status_code == 200
+
+    async with owner_engine.connect() as holder:
+        await holder.execute(text("BEGIN"))
+        await holder.execute(
+            text("SELECT 1 FROM users WHERE email = 'anna@example.com' FOR UPDATE")
+        )
+        changing = asyncio.create_task(
+            client.post(
+                "/api/auth/change-password",
+                json={"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+            )
+        )
+        assert await lock_waiters(owner_engine, 1)
+        assert (await admin.post(f"/api/admin/specialists/{tenant_id}/block")).status_code == 200
+        await holder.execute(text("ROLLBACK"))
+    changed = await changing
+    assert changed.status_code == 401 and changed.json() == {"detail": "not_authenticated"}
+    assert (await admin.post(f"/api/admin/specialists/{tenant_id}/unblock")).status_code == 200
+    assert (await client.get("/api/auth/me")).status_code == 401
+    async with owner_engine.connect() as conn:
+        sessions = await conn.scalar(
+            text(
+                "SELECT count(*) FROM user_sessions s JOIN users u ON u.id = s.user_id "
+                "WHERE u.email = 'anna@example.com'"
+            )
+        )
+    assert sessions == 0
+    await admin.aclose()
+
+
+async def test_a_new_password_ends_a_two_factor_setup_left_unfinished(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """Someone who knew the old password began a two-factor setup with their own app and
+    sends its code while she changes the password: they neither finish it nor keep a
+    session, and her next login does not ask for their app."""
+    await make_user("anna@example.com", two_factor=False)
+    thief = client
+    assert (await login(thief, "anna@example.com")).status_code == 200
+    setup = await thief.post("/api/auth/two-factor/setup", json={"password": PASSWORD})
+    secret = setup.json()["secret"]
+    owner = AsyncClient(transport=client._transport, base_url=client.base_url)
+    assert (await login(owner, "anna@example.com")).status_code == 200
+
+    async with owner_engine.connect() as holder:
+        await holder.execute(text("BEGIN"))
+        await holder.execute(
+            text("SELECT 1 FROM users WHERE email = 'anna@example.com' FOR UPDATE")
+        )
+        change = asyncio.create_task(
+            owner.post(
+                "/api/auth/change-password",
+                json={"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+            )
+        )
+        assert await lock_waiters(owner_engine, 1)
+        enable = asyncio.create_task(
+            thief.post("/api/auth/two-factor/enable", json={"code": CLOCK.next_code(secret)})
+        )
+        assert await lock_waiters(owner_engine, 2)
+        await holder.execute(text("ROLLBACK"))
+    changed, enabled = await change, await enable
+    assert changed.status_code == 200, changed.text
+    assert enabled.json() == {"detail": "two_factor_setup_not_started"}
+    assert (await thief.get("/api/auth/me")).status_code == 401
+    assert (await owner.get("/api/auth/me")).status_code == 200
+    # The setup is gone too: her own browser cannot be made to finish it.
+    late = await owner.post("/api/auth/two-factor/enable", json={"code": CLOCK.next_code(secret)})
+    assert late.json() == {"detail": "two_factor_setup_not_started"}
+    fresh = AsyncClient(transport=client._transport, base_url=client.base_url)
+    again = await fresh.post(
+        "/api/auth/login", json={"email": "anna@example.com", "password": NEW_PASSWORD}
+    )
+    assert again.status_code == 200 and not again.json().get("mfa_required")
+    await owner.aclose()
+    await fresh.aclose()
 
 
 # The settings forms that ask for the current password: URL, the body with the given

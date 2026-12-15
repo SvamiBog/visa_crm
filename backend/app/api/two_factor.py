@@ -10,7 +10,7 @@ login is app/api/auth.py.
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import delete
 
@@ -82,7 +82,7 @@ async def start_setup(
 
 @router.post("/enable")
 async def enable(
-    body: CodeIn, current: CurrentUserPasswordSet, session: SystemSession
+    body: CodeIn, response: Response, current: CurrentUserPasswordSet, session: SystemSession
 ) -> RecoveryCodesOut:
     """Confirm the app works with one code; returns recovery codes, shown only once.
 
@@ -105,14 +105,16 @@ async def enable(
     codes = generate_recovery_codes()
     await session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
     session.add_all(RecoveryCode(user_id=user.id, code_hash=hash_recovery_code(c)) for c in codes)
-    await sign_out_other_devices(session, current)
+    await sign_out_other_devices(session, current, "two_factor_enabled", response)
     record(session, AuditAction.TWO_FACTOR_ENABLED, actor=user)
     await session.commit()
     return RecoveryCodesOut(recovery_codes=codes)
 
 
 @router.post("/disable", status_code=status.HTTP_204_NO_CONTENT)
-async def disable(body: DisableIn, current: CurrentUserPasswordSet, session: SystemSession) -> None:
+async def disable(
+    body: DisableIn, response: Response, current: CurrentUserPasswordSet, session: SystemSession
+) -> None:
     """Turn two-factor login off (it is optional): the password and a current code, so a
     stolen session alone cannot do it. Wrong ones count towards the login lockout. Other
     devices are signed out, logins waiting for their code too (h01.2)."""
@@ -124,6 +126,6 @@ async def disable(body: DisableIn, current: CurrentUserPasswordSet, session: Sys
         await reject_wrong_secret(session, user, "two_factor_disable_code", "invalid_code")
     reset_two_factor(user)
     await session.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
-    await sign_out_other_devices(session, current)
+    await sign_out_other_devices(session, current, "two_factor_disabled", response)
     record(session, AuditAction.TWO_FACTOR_DISABLED, actor=user)
     await session.commit()

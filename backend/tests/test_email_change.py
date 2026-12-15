@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.api.email_change import MAX_CODE_ATTEMPTS, MAX_CODES_A_DAY
 from app.core import mail
 from app.core.config import get_settings
-from tests.support.helpers import PASSWORD, MakeUser, login
+from tests.support.helpers import CLOCK, PASSWORD, MakeUser, copy_of_browser, login
 
 URL = "/api/auth/email-change"
 
@@ -52,6 +52,7 @@ async def test_email_changes_after_the_code_from_the_new_address(
     await login(client, "anna@example.com")
     other_device = AsyncClient(transport=client._transport, base_url=client.base_url)
     await login(other_device, "anna@example.com")
+    stolen = copy_of_browser(client)
 
     asked = await ask(client, "  Anna.New@Example.com ")
     assert asked.status_code == 200, asked.text
@@ -74,14 +75,39 @@ async def test_email_changes_after_the_code_from_the_new_address(
     notice = outbox[-1]
     assert notice.to == "anna@example.com"
     assert "an***@example.com" in notice.text and "anna.new@" not in notice.text
-    # Other devices are signed out; the new email logs in, the old one does not.
+    # Other devices are signed out, and a copy of this browser's session; the new email
+    # logs in, the old one does not.
+    assert (await client.get("/api/auth/me")).status_code == 200
     assert (await other_device.get("/api/auth/me")).status_code == 401
+    assert (await stolen.get("/api/auth/me")).status_code == 401
+    await stolen.aclose()
     client.cookies.clear()
     assert (await login(client, "anna@example.com")).status_code == 401
     assert (await login(client, "anna.new@example.com")).status_code == 200
 
     events = [e["action"] for e in (await client.get("/api/audit")).json()["events"]]
     assert "auth.email_changed" in events and "auth.email_change_requested" in events
+    await other_device.aclose()
+
+
+async def test_a_new_address_ends_a_two_factor_setup_left_unfinished(
+    client: AsyncClient, make_user: MakeUser, outbox: list[mail.Mail]
+):
+    """Whoever began a two-factor setup with their own app (knowing the password) must not
+    finish it after she moves the account to a new address, as after a new password."""
+    await make_user("anna@example.com", two_factor=False)
+    await login(client, "anna@example.com")
+    other_device = AsyncClient(transport=client._transport, base_url=client.base_url)
+    await login(other_device, "anna@example.com")
+    setup = await other_device.post("/api/auth/two-factor/setup", json={"password": PASSWORD})
+    assert setup.status_code == 200
+    assert (await ask(client, "anna.new@example.com")).status_code == 200
+    confirmed = await client.post(f"{URL}/confirm", json={"code": code_in(outbox[-1])})
+    assert confirmed.status_code == 200, confirmed.text
+    left = await client.post(
+        "/api/auth/two-factor/enable", json={"code": CLOCK.next_code(setup.json()["secret"])}
+    )
+    assert left.json() == {"detail": "two_factor_setup_not_started"}
     await other_device.aclose()
 
 

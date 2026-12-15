@@ -26,6 +26,7 @@ const ApplicationFormPage = lazyPage(
   "ApplicationFormPage",
 );
 const AuditPage = lazyPage(() => import("./pages/AuditPage"), "AuditPage");
+const ConnectPage = lazyPage(() => import("./pages/ConnectPage"), "ConnectPage");
 const ChecklistsPage = lazyPage(
   () => import("./pages/checklists/ChecklistsPage"),
   "ChecklistsPage",
@@ -64,13 +65,16 @@ function Loading() {
 function RequireUser({ roles, children }: { roles?: Role[]; children: ReactNode }) {
   const me = useMe();
   const location = useLocation();
+  // Where to come back after the login and a temporary password: only the consent page of
+  // the Claude connector is brought back to (connectReturn in connector.ts).
+  const from = location.pathname + location.search;
   if (me.isPending) return <Loading />;
-  if (!me.data) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!me.data) return <Navigate to="/login" replace state={{ from }} />;
   // A temporary password: only the page to replace it opens (the API enforces the same).
   // Two-factor login is optional and set up from Settings.
   const setupPath = homePath(me.data);
   if (me.data.must_change_password && location.pathname !== setupPath) {
-    return <Navigate to={setupPath} replace />;
+    return <Navigate to={setupPath} replace state={{ from }} />;
   }
   if (roles && !roles.includes(me.data.role)) return <Navigate to={homePath(me.data)} replace />;
   return children;
@@ -141,6 +145,14 @@ export default function App() {
           element={
             <RequireUser>
               <ChangePasswordPage />
+            </RequireUser>
+          }
+        />
+        <Route
+          path="/connect"
+          element={
+            <RequireUser>
+              <ConnectPage />
             </RequireUser>
           }
         />

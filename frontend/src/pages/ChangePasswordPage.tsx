@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiPost, errorCode } from "../api";
 import { homePath, ME_KEY, useMe, type Me } from "../auth";
 import { FormError, useFieldErrors } from "../components/Field";
+import { connectReturn } from "../connector";
 import { Logo } from "../components/Logo";
 import { PasswordField } from "../components/PasswordField";
 
@@ -16,6 +17,9 @@ export function ChangePasswordPage() {
   const me = useMe();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  // A temporary password replaced on the way to the Claude connector's consent: back there.
+  const back = connectReturn((location.state as { from?: unknown } | null)?.from);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -26,7 +30,7 @@ export function ChangePasswordPage() {
       apiPost<Me>("/auth/change-password", { current_password: current, new_password: next }),
     onSuccess: (user) => {
       queryClient.setQueryData(ME_KEY, user);
-      navigate(homePath(user), { replace: true });
+      navigate(back ?? homePath(user), { replace: true });
     },
   });
 
