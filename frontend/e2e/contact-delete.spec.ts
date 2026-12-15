@@ -33,6 +33,7 @@ type Deletion = {
   payments_total: string;
   consultations: number;
   paid_consultations: number;
+  applicant_data: boolean;
 };
 
 type Found = { id: string; name: string; what: Deletion };
@@ -154,6 +155,23 @@ for (const lang of ["ru", "en"] as const) {
           n: what.payments,
           total: moneyText(lang, what.payments_total, base),
         }),
+      );
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect((await page.request.get(`/api/contacts/${id}`)).status()).toBe(200);
+    });
+
+    test("a card with an address for the form names it last", async ({ page }) => {
+      // The demo gives a few clients with a case in work an address and work (2.4.2).
+      const { id } = await demoCard(page, (w) => w.applicant_data);
+
+      await page.goto(`/app/clients/${id}`);
+      await page
+        .locator(".page-header")
+        .getByRole("button", { name: t("contacts.deleteCard"), exact: true })
+        .click();
+      await expect(page.getByRole("dialog").locator(".confirm-list li").last()).toHaveText(
+        t("contacts.deletedWith.applicant_data"),
       );
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toHaveCount(0);

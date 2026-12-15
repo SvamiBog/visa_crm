@@ -864,6 +864,8 @@ class ContactDeletion(CaseContents):
     # Kept on the card itself: the passport's data page and the questionnaire answers.
     passport: bool
     questionnaire: bool
+    # The home address or the work of the page «Для анкеты» (backlog 2.4.2).
+    applicant_data: bool
 
 
 async def _deletable(session: AsyncSession, user: CurrentUser, contact_id: uuid.UUID) -> Contact:
@@ -901,6 +903,7 @@ async def contact_deletion(
         templates=await count(ContactTemplate),
         passport=has_passport(questionnaire),
         questionnaire=has_answers(questionnaire),
+        applicant_data=bool(contact.applicant_data),
     )
 
 
@@ -932,7 +935,7 @@ async def delete_contact(contact_id: uuid.UUID, user: Member, session: TenantSes
             select(ContactDocument.id).where(ContactDocument.contact_id == contact.id)
         )
     )
-    await delete_cases(session, user, cases)
+    await delete_cases(session, user, cases, clients_go=True)
     await session.execute(delete(Contact).where(Contact.id == contact.id))
     _audit(
         session,

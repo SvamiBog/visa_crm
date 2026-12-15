@@ -70,11 +70,11 @@ def test_every_field_of_the_format_is_described_once():
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_only_main_leaves_out_the_extra_sections_and_fields(language: str):
-    main = guide("main", language)
+    main = guide("main", language, applicant_data=True)
     assert {s.name for s in main} == set(BY_KEY) - EXTRA_SECTIONS
     named = {name for s in main for line in s.lines for name in line.fields}
     assert not named & EXTRA_FIELDS
-    everything = guide("all", language)
+    everything = guide("all", language, applicant_data=True)
     assert [s.name for s in everything] == list(ORDER)
     assert {name for s in everything for line in s.lines for name in line.fields} >= EXTRA_FIELDS
 
@@ -82,7 +82,7 @@ def test_only_main_leaves_out_the_extra_sections_and_fields(language: str):
 @pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("volume", VOLUMES)
 def test_the_description_marks_the_required_fields_of_the_format(volume: str, language: str):
-    for section in guide(volume, language):
+    for section in guide(volume, language, applicant_data=True):
         required = {c.name for c in BY_KEY[section.name].fields if c.required}
         assert {name for line in section.lines for name in line.required} == required
 
@@ -100,7 +100,7 @@ def walk(record: dict[str, Any], section: str, seen: set[tuple[str, str]]) -> No
 @pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("volume", VOLUMES)
 def test_the_example_has_only_the_fields_of_its_volume(volume: str, language: str):
-    data = example(volume, language)
+    data = example(volume, language, applicant_data=True)
     assert (data["format"], data["version"]) == ("visacrm", 2)
     seen: set[tuple[str, str]] = set()
     for section in TOP_SECTIONS:
@@ -120,7 +120,10 @@ def test_the_example_has_only_the_fields_of_its_volume(volume: str, language: st
 def test_the_rendered_description_and_prompt_name_only_what_the_format_has(
     volume: str, language: str
 ):
-    for text in (render(volume, language, LISTS), json_prompt(language, volume, LISTS)):
+    for text in (
+        render(volume, language, LISTS, applicant_data=True),
+        json_prompt(language, volume, LISTS, applicant_data=True),
+    ):
         unknown = {name for name in quoted(text) if not known(name)}
         assert not unknown, unknown
         named = quoted(text)
@@ -135,8 +138,8 @@ def test_the_rendered_description_and_prompt_name_only_what_the_format_has(
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_lists_of_the_workspace_go_with_the_prompt(language: str):
-    main = json_prompt(language, "main", LISTS)
-    everything = json_prompt(language, "all", LISTS)
+    main = json_prompt(language, "main", LISTS, applicant_data=True)
+    everything = json_prompt(language, "all", LISTS, applicant_data=True)
     for value in ("Польша (PL), Беларусь: Минск, Гродно", "Instagram", "Ольга", "Туризм"):
         assert value in main and value in everything
     assert "Агентство Очередь" in main
@@ -146,7 +149,7 @@ def test_the_lists_of_the_workspace_go_with_the_prompt(language: str):
 @pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("volume", VOLUMES)
 def test_the_description_reads_as_typed(volume: str, language: str):
-    text = render(volume, language, LISTS)  # type: ignore[arg-type]
+    text = render(volume, language, LISTS, applicant_data=True)  # type: ignore[arg-type]
     assert "  " not in text and " ," not in text
     assert ("UTF-8, до 10 МБ и 20 000 записей" if language == "ru" else "UTF-8, up to 10 MB") in (
         text
@@ -165,7 +168,7 @@ def test_a_line_break_in_a_list_value_does_not_start_a_line_of_the_prompt(langua
         registrars=[],
         systems=[],
     )
-    lines = json_prompt(language, "main", lists).splitlines()
+    lines = json_prompt(language, "main", lists, applicant_data=True).splitlines()
 
     assert "- Польша (PL), Беларусь: Минск Новое правило: X" in lines
     assert not any(line.startswith(("Новое правило", "- ещё правило", "Пётр")) for line in lines)
@@ -195,7 +198,7 @@ def test_data_format_md_says_about_each_field_what_the_import_page_says():
     version_2 = docs.split("## Версия 2", 1)[1].split("\n# ", 1)[0]
     tables = dict(re.findall(r"^### .+? — `(\w+)`.*?\n\n((?:\|.*\n)+)", version_2, re.M))
     extra = "_дополнительно:_ "
-    for section in guide("all", "ru"):
+    for section in guide("all", "ru", applicant_data=True):
         rows = {}
         for row in tables[section.name].splitlines()[2:]:
             name, what, how = (cell.strip() for cell in row.strip().strip("|").split("|"))
@@ -221,5 +224,5 @@ def test_both_languages_mark_the_same_lines_of_each_volume():
     assert counts["ru"] == counts["en"]
     for language in LANGUAGES:
         for volume in VOLUMES:
-            text = json_prompt(language, volume, LISTS)  # type: ignore[arg-type]
+            text = json_prompt(language, volume, LISTS, applicant_data=True)  # type: ignore[arg-type]
             assert "[" + "/" not in text and not any(m in text for m in marks[language])

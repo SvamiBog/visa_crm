@@ -21,6 +21,7 @@ import pyotp
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.applicant_data import Address, ApplicantData, Work
 from app.core.config import get_settings
 from app.core.consultation_checks import add_months
 from app.core.dictionaries import add_default_dictionaries
@@ -840,7 +841,60 @@ async def _workspace(
     _registrar_payments(session, registrars, talons, today, rng)
     await session.flush()
     await _passports_to_remove(session, t, rng)
+    # Its own sequence, like the trips': the rest of the demo data stays as it was.
+    await _applicant_data(session, t, random.Random(f"applicants-{index}"))
     return made
+
+
+# Clients with a case in work whose home address and work the page «Для анкеты» keeps
+# (backlog 2.4.2), up to this many. Made up for the stand, in Latin letters as the form asks.
+APPLICANTS_WITH_DATA = 6
+DEMO_ADDRESSES = (
+    ("Minsk", "220030", "vul. Demo"),
+    ("Minsk", "220089", "pr. Example"),
+    ("Brest", "224005", "vul. Test"),
+    ("Hrodna", "230025", "vul. Sample"),
+)
+DEMO_WORK = (
+    ("Engineer", "Demo Soft LLC"),
+    ("Teacher", "Demo School No. 1"),
+    ("Accountant", "Demo Trade LLC"),
+    ("Student", "Demo State University"),
+)
+
+
+async def _applicant_data(session: AsyncSession, tenant_id: uuid.UUID, rng: random.Random) -> None:
+    """A made-up address and work for a few clients with a case in work."""
+    in_work = select(VisaCase.contact_id).where(
+        VisaCase.tenant_id == tenant_id, VisaCase.stage != CaseStage.RESULT
+    )
+    contacts = (
+        await session.scalars(
+            select(Contact)
+            .where(Contact.tenant_id == tenant_id, Contact.id.in_(in_work))
+            .order_by(Contact.full_name, Contact.id)
+            .limit(APPLICANTS_WITH_DATA)
+        )
+    ).all()
+    for contact in contacts:
+        city, postcode, street = rng.choice(DEMO_ADDRESSES)
+        occupation, employer = rng.choice(DEMO_WORK)
+        address = Address(
+            country="BY",
+            city=city,
+            postcode=postcode,
+            street=street,
+            house=str(rng.randrange(1, 120)),
+            flat=str(rng.randrange(1, 200)),
+        )
+        work = Work(
+            occupation=occupation,
+            employer=employer,
+            employer_address=f"{rng.choice(DEMO_ADDRESSES)[2]} {rng.randrange(1, 60)}, {city}",
+            employer_phone=f"+375 17 000-{rng.randrange(10, 99)}-00",
+        )
+        contact.applicant_data = ApplicantData(address=address, work=work).stored()
+        contact.applicant_data_at = datetime.now(UTC)
 
 
 # Clients whose passport goes in two days (backlog 2.8), up to this many: «Требует

@@ -107,6 +107,11 @@ class Settings(BaseSettings):
     # The case's page «Для анкеты» (backlog 2.4.1, app/api/application_form.py). Unset: on at
     # the stands, off in production until the owner turns it on with FORM_AUTOFILL=true.
     form_autofill: bool | None = None
+    # The address, the work and the trip's dates on the page «Для анкеты» (backlog 2.4.2,
+    # app/api/applicant_data.py), on top of FORM_AUTOFILL. Unset: on at the stands, off in
+    # production until the owner turns it on with APPLICANT_DATA=true, once the retention
+    # rule (2.4.3) and the lawyer's conditions are in (docs/open-questions.md).
+    applicant_data: bool | None = None
     # The admin's overview with the workspaces' pulse, the new specialists' path and the
     # subscription money (backlog 3.9, EP-24a). Unset: on at the stands, off in production
     # until the owner turns it on with PLATFORM_ANALYTICS=true.
@@ -204,6 +209,13 @@ class Settings(BaseSettings):
     @property
     def form_autofill_enabled(self) -> bool:
         return self.env != "production" if self.form_autofill is None else self.form_autofill
+
+    @property
+    def applicant_data_enabled(self) -> bool:
+        """Only with the page itself: without FORM_AUTOFILL there is nowhere to enter them."""
+        if not self.form_autofill_enabled:
+            return False
+        return self.env != "production" if self.applicant_data is None else self.applicant_data
 
     @property
     def platform_analytics_enabled(self) -> bool:

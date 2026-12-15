@@ -20,7 +20,9 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.data_import import PASSPORT
+from app.core.applicant_data import ApplicantData
+from app.core.data_format import APPLICANT_DATA
+from app.core.data_import import ADDRESS, PASSPORT, WORK
 from app.core.finance import Paid, money, summarize, to_base
 from app.models import (
     ApplicationAttempt,
@@ -118,6 +120,7 @@ class Records:
         self.change = change
         self.finances_on = "finances" in modules
         self.vault_on = "vault" in modules
+        self.applicant_data_on = APPLICANT_DATA in modules
 
     async def load(self) -> None:
         s = self.session
@@ -215,9 +218,18 @@ class Records:
                 "contract_not_required": c.contract_not_required or None,
                 "consent_not_required": c.consent_not_required or None,
                 **passport,
+                **(self._applicant_data(c) if self.applicant_data_on else {}),
             },
             links={"code": _code(c.id)},
         )
+
+    def _applicant_data(self, c: Contact) -> dict[str, Any]:
+        """The home address and the work the visa form needs (backlog 2.4.4)."""
+        data = ApplicantData.of(c.applicant_data)
+        values = {key: getattr(data.address, part, None) for key, part in ADDRESS.items()}
+        values |= {key: getattr(data.work, part, None) for key, part in WORK.items()}
+        values["home_country"] = self.by_code.get(values["home_country"] or "")
+        return values
 
     def _of_client(self, record_id: uuid.UUID, contact_id: uuid.UUID, name: str) -> dict:
         return {"code": _code(record_id), "client": _code(contact_id), "client_name": name}
@@ -288,6 +300,8 @@ class Records:
             "visa_valid_to": case.visa_valid_to,
             "stay_days": case.stay_days,
         }
+        if self.applicant_data_on:
+            values |= {"arrival_on": case.trip_arrival_on, "departure_on": case.trip_departure_on}
         payments = sorted(self.payments[case.id], key=lambda p: (p.paid_on, p.amount, p.id))
         if self.finances_on:
             values |= self._money(case, payments)

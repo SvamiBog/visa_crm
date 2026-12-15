@@ -10,9 +10,17 @@ from typing import Any
 
 from sqlalchemy import func
 
-from app.core.data_format import ValueType
-from app.core.data_import.report import BIRTH_YEARS_FROM, PAPER_MARKS, PASSPORT, SkipRow
-from app.core.data_import.rows import _midnight, _Row, name_key
+from app.core.applicant_data import Address, ApplicantData, Work
+from app.core.data_format import APPLICANT_DATA, ValueType
+from app.core.data_import.report import (
+    ADDRESS,
+    BIRTH_YEARS_FROM,
+    PAPER_MARKS,
+    PASSPORT,
+    WORK,
+    SkipRow,
+)
+from app.core.data_import.rows import _midnight, _Row, applicant_column, name_key
 from app.core.data_values import normalize
 from app.core.names import joined, latin_fields, name_fields
 from app.models import (
@@ -20,6 +28,10 @@ from app.models import (
     ContactNote,
 )
 from app.models.contact import Messenger
+
+# What a group cannot be kept without, as the page's windows ask it.
+ADDRESS_NEEDS = ("home_country", "home_city")
+WORK_NEEDS = ("occupation",)
 
 
 class ClientSheets:
@@ -163,6 +175,10 @@ class ClientSheets:
         changed |= self._latin(r, contact, made)
         changed |= self._passport(r, contact, made)
         changed |= self._marks(r, contact)
+        if self._applicant_data(r, contact, made):
+            if not changed:
+                self.only_applicant_data.add(contact.id)
+            changed = True
         if not made:
             self._changed(r, contact, "contacts", changed)
         if key is not None:
@@ -221,6 +237,89 @@ class ClientSheets:
                 setattr(contact, key, value)
                 changed = True
         return changed
+
+    def _applicant_data(self, r: _Row, contact: Contact, made: bool) -> bool:
+        """The home address and the work for the visa form (backlog 2.4.4), as the page's
+        windows keep them: a group whole or not at all, the address with its country and
+        city, the work with the occupation. A snapshot row sets a group and clears it with
+        empty cells; a file from the AI only fills a group the card does not have yet. They
+        are kept only while the client has a case: one in the CRM, or one the file makes
+        (else the report says so, without the values; a case row that fails takes them
+        back at the end of the run, _forget_without_case)."""
+        if APPLICANT_DATA not in self.modules:
+            return False
+        kept = ApplicantData.of(contact.applicant_data)
+        address = self._group(r, kept.address, ADDRESS, Address, made, ADDRESS_NEEDS)
+        work = self._group(r, kept.work, WORK, Work, made, WORK_NEEDS)
+        data = ApplicantData(address=address, work=work)
+        if data == kept:
+            return False
+        if not data.empty:
+            if not self.cases_of.get(contact.id) and r.values.get("code") not in self.file_cases:
+                r.warn(applicant_column(r), "no_case")
+                return False
+            # Checked against the database at the end of the run (_forget_without_case):
+            # the file's case may fail, or the CRM's be deleted meanwhile.
+            self.applicant_written[contact.id] = r
+        contact.applicant_data = data.stored()
+        # A removal is stamped too: a window opened before it is refused.
+        contact.applicant_data_at = func.now()
+        return True
+
+    def _group[M: (Address, Work)](
+        self,
+        r: _Row,
+        kept: M | None,
+        columns: dict[str, str],
+        model: type[M],
+        made: bool,
+        required: tuple[str, ...],
+    ) -> M | None:
+        """One group as the row leaves it: the kept one where the row says nothing of it or
+        cannot be taken (an unknown country, a part the group needs is missing)."""
+        v = r.values
+        if not any(key in v or r.blank(key) for key in columns):
+            return kept
+        if not r.snapshot and kept is not None and not made:
+            if (other := self._said_otherwise(r, kept, columns)) is not None:
+                r.warn(other, "kept_other")
+            return kept
+        parts: dict[str, object] = {}
+        for key, part in columns.items():
+            value = v.get(key)
+            if value is None and r.snapshot and not r.blank(key):
+                value = getattr(kept, part, None)
+            elif key == "home_country" and value is not None:
+                if (country := self._country(r, key)) is None:
+                    return kept
+                value = self.country_codes[country]
+            parts[part] = value
+        if not any(parts.values()):
+            return None
+        for key in required:
+            if parts[columns[key]] is None:
+                r.warn_missing(key, "required")
+                return kept
+        return model.model_validate(parts)
+
+    def _said_otherwise(self, r: _Row, kept: Address | Work, columns: dict[str, str]) -> str | None:
+        """The first column where a file from the AI says otherwise than the group the card
+        keeps (owner's decision 2026-12-15): it is not replaced, the report names the column.
+        Case, spaces and punctuation are not a difference; a part the file leaves out says
+        nothing, and a country it names unknown is not compared."""
+        for key, part in columns.items():
+            value = r.values.get(key)
+            if value is None:
+                continue
+            if key == "home_country":
+                found = self._find(ValueType.COUNTRY, value)
+                if found is None:
+                    continue
+                value = self.country_codes[found]
+            mine = getattr(kept, part)
+            if mine is None or normalize(str(value)) != normalize(mine):
+                return key
+        return None
 
     def _birth_date(self, r: _Row) -> date | None:
         born = r.values.get("birth_date")

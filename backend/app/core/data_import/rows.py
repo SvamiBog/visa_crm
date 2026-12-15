@@ -11,6 +11,7 @@ from decimal import Decimal
 from typing import Any, NamedTuple
 
 from app.core.data_format import ValueType
+from app.core.data_import.report import ADDRESS, WORK
 from app.core.data_values import normalize
 from app.core.finance import to_base
 from app.core.workbook import Issue, Place, Row, SheetData
@@ -54,9 +55,27 @@ class _Row:
     def issue(self, reason: str, key: str | None = None) -> Issue:
         return self.sheet.issue(reason, self.row, self.header(key) if key else None)
 
+    def warn_missing(self, key: str, reason: str) -> None:
+        """A warning about a column the file may not have at all: named in the file's words
+        all the same, so the report says what is missing."""
+        column = self.sheet.spec.column(key)
+        if (name := self.header(key)) is None:
+            spec = self.sheet.spec
+            if self.sheet.json:
+                name = column.name
+            else:
+                name = column.ru if self.sheet.title == spec.ru else column.en
+        self.warnings.append(self.sheet.issue(reason, self.row, name))
+
     def blank(self, key: str) -> bool:
         """The cell is in the file and empty: a snapshot row clears its field."""
         return self.snapshot and key in self.row.blank
+
+
+def applicant_column(r: _Row) -> str | None:
+    """The first of the visa form's address and work columns the row has: where the report
+    puts a line about them (backlog 2.4.4)."""
+    return next((key for key in (*ADDRESS, *WORK) if key in r.values), None)
 
 
 def name_key(value: str) -> str:

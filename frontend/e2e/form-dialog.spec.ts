@@ -194,6 +194,23 @@ const PAYMENT = { paid_on: "2026-06-01", amount: "10", official: false };
 const EXPENSE = { spent_on: "2026-06-01", description: "Окно E2E", amount: "5" };
 const BOOKING = { kind: "hotel", place: "Окно E2E" };
 
+/** A window of the case's page «Для анкеты» (backlog 2.4.2), of a case of this test's own. */
+function formPage(title: string): OtherForm["at"] {
+  return async (page, t, lang) => {
+    const made = await ownCase(page, t, lang);
+    return { path: `/app/cases/${made.id}/form`, title: t(title) };
+  };
+}
+
+/** «Заполнить» of a row of the page «Для анкеты», named by its part or its field. */
+const fillOfRow = (num: number, part?: string) => (page: Page, t: T) =>
+  page.locator(`#visa-form-row-${num}`).getByRole("button", {
+    name: t("visaForm.fillLabel", {
+      what: part ? t(`visaForm.part.${part}`) : t(`visaForm.field.${num}`),
+    }),
+    exact: true,
+  });
+
 // The forms of the card's «Кейсы» (backlog 2.21.2).
 const OTHER_FORMS: OtherForm[] = [
   {
@@ -294,6 +311,25 @@ const OTHER_FORMS: OtherForm[] = [
     at: caseForm("caseBlocks.bookingEdit", { path: "bookings", data: BOOKING }),
     opener: inside(`${BOOKINGS} .booking-item`, "reference.edit"),
     change: typing("bookings.hotel", "Hotel Window"),
+  },
+  // The windows of the page «Для анкеты» (backlog 2.4.2).
+  {
+    name: "a home address",
+    at: formPage("visaForm.address.title"),
+    opener: fillOfRow(19, "address"),
+    change: typing("visaForm.address.city", "Minsk"),
+  },
+  {
+    name: "a work or school",
+    at: formPage("visaForm.work.title"),
+    opener: fillOfRow(21),
+    change: typing("visaForm.work.occupation", "Engineer"),
+  },
+  {
+    name: "trip dates",
+    at: formPage("visaForm.dates.title"),
+    opener: fillOfRow(27),
+    change: typing("visaForm.dates.arrival", "2027-01-15"),
   },
   // The admin's forms (backlog 2.21.5).
   {

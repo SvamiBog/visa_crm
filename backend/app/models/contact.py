@@ -119,6 +119,14 @@ class Contact(Base):
     contract_not_required: Mapped[bool] = mapped_column(server_default=text("false"))
     # Consultation questionnaire answers and the passport (app/core/questionnaire.py).
     questionnaire: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    # The home address and the occupation with the employer or school, for the Schengen
+    # form (backlog 2.4.2, app/core/applicant_data.py): written only from a case's page and
+    # gone with the client's last case. Apart from the questionnaire, so the card's answer
+    # does not carry them; `applicant_data_at` is when they last changed or were removed.
+    applicant_data: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb")
+    )
+    applicant_data_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The passport is removed a week after the decision (app/core/passport_purge.py), not
     # before this day: «Отложить» or the first run after the release.
     passport_kept_until: Mapped[date | None] = mapped_column(Date)

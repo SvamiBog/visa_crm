@@ -14,6 +14,7 @@ them in step.
 import re
 from pathlib import Path
 
+from app.core.data_format import APPLICANT_DATA, SHEETS
 from app.core.format_guide import GuideLists, Volume, render
 
 LANGUAGES = ("ru", "en")
@@ -22,9 +23,18 @@ _PROMPTS = Path(__file__).with_name("prompts")
 _MARKS = {"ru": {"main": "основное", "all": "всё"}, "en": {"main": "main", "all": "all"}}
 
 
-def import_prompt(language: str) -> str:
-    """The prompt for an XLSX file, version 1."""
-    return (_PROMPTS / f"import_{language}.txt").read_text(encoding="utf-8")
+def import_prompt(language: str, *, applicant_data: bool) -> str:
+    """The prompt for an XLSX file, version 1; the columns of the visa form's data only with
+    `applicant_data`, as the template has them."""
+    text = (_PROMPTS / f"import_{language}.txt").read_text(encoding="utf-8")
+    if applicant_data:
+        return text
+    for sheet in SHEETS:
+        for column in sheet.columns:
+            if column.module == APPLICANT_DATA:
+                name = re.escape(getattr(column, language))
+                text = re.sub(rf" \| {name}(?= \||$)", "", text, flags=re.M)
+    return text
 
 
 def json_prompt_text(language: str) -> str:
@@ -40,9 +50,11 @@ def _for(text: str, volume: Volume, language: str) -> str:
     return text
 
 
-def json_prompt(language: str, volume: Volume, lists: GuideLists | None) -> str:
+def json_prompt(
+    language: str, volume: Volume, lists: GuideLists | None, *, applicant_data: bool
+) -> str:
     """The prompt for a JSON file, version 2: its rules for the volume, the description of the
-    file and, given them, the workspace's lists."""
-    return (
-        _for(json_prompt_text(language), volume, language) + render(volume, language, lists) + "\n"
-    )
+    file (the visa form's fields only with `applicant_data`) and, given them, the workspace's
+    lists."""
+    described = render(volume, language, lists, applicant_data=applicant_data)
+    return _for(json_prompt_text(language), volume, language) + described + "\n"

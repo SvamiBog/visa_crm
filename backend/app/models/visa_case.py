@@ -128,6 +128,11 @@ class VisaCase(Base):
         CheckConstraint(
             "NOT after_appeal OR outcome IN ('visa', 'refusal')", name="appeal_needs_decision"
         ),
+        CheckConstraint(
+            "trip_arrival_on IS NULL OR trip_departure_on IS NULL "
+            "OR trip_departure_on >= trip_arrival_on",
+            name="trip_dates_order",
+        ),
         account_fk("visa_cases", "created_by"),
     )
 
@@ -189,6 +194,10 @@ class VisaCase(Base):
     # When the result or its date was last entered in the CRM: set by a trigger
     # (migration 0046); the passport is removed counting from it (app/core/passport_purge.py).
     decision_entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The trip's arrival and departure, field 27 of the Schengen form (backlog 2.4.2): the
+    # case's own, entered on its page «Для анкеты».
+    trip_arrival_on: Mapped[date | None] = mapped_column(Date)
+    trip_departure_on: Mapped[date | None] = mapped_column(Date)
 
     created_by: Mapped[uuid.UUID | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

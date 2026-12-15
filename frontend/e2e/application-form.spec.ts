@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 //
 // The spec makes cards of its own with a unique name and keeps them: other specs borrow the
 // demo's cards, never these. The client files with a family member, so every case here is in
-// a group, which the board's search test leaves alone.
+// a group, which the board's tests leave alone: they pick a case of one, and run beside these.
 
 type Lang = "ru" | "en";
 
@@ -164,10 +164,11 @@ for (const [lang, width] of [
     await expect(page.locator("ol.visa-form-list > li")).toHaveCount(32);
     await expect(field(page, 32)).toContainText(t("visaForm.field.32"));
     const off = page.locator("ol.visa-form-list > li.is-off");
-    await expect(off).toHaveCount(16);
+    // 2.4.2 keeps the address and the work (19, 21, 22) and the trip dates (27).
+    await expect(off).toHaveCount(13);
     await expect(off.getByRole("button")).toHaveCount(0);
     await expect(off.getByRole("link")).toHaveCount(0);
-    await expect(page.getByText(t("visaForm.filledCount", { n: 13, m: 14 }))).toBeVisible();
+    await expect(page.getByText(t("visaForm.filledCount", { n: 12, m: 17 }))).toBeVisible();
 
     // «Копировать»: the value as shown, a country in English; «Скопировано» on the button.
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
@@ -207,7 +208,7 @@ for (const [lang, width] of [
     await expect(
       birthPlace.getByRole("button", { name: t("visaForm.copyLabel", { what: t("visaForm.field.5") }) }),
     ).toBeFocused();
-    await expect(page.getByText(t("visaForm.filledCount", { n: 14, m: 14 }))).toBeVisible();
+    await expect(page.getByText(t("visaForm.filledCount", { n: 13, m: 17 }))).toBeVisible();
 
     // The group's other applicant has a page of their own.
     await page
@@ -287,7 +288,7 @@ for (const width of [1280, 390]) {
     await expect(surname.locator(".visa-form-value.is-empty")).toContainText("АНКЕТОВА");
     await expect(surname).toContainText(t("visaForm.notLatin"));
     await expect(surname.getByRole("button", { name: t("visaForm.copyLabel", { what: t("visaForm.field.1") }) })).toHaveCount(0);
-    await expect(page.getByText(t("visaForm.filledCount", { n: 12, m: 14 }))).toBeVisible();
+    await expect(page.getByText(t("visaForm.filledCount", { n: 11, m: 17 }))).toBeVisible();
 
     // «Исправить» opens «Данные клиента» at the field; fixed, the row is filled.
     await surname.getByRole("button", { name: t("visaForm.fixLabel", { what: t("visaForm.field.1") }) }).click();
@@ -300,7 +301,7 @@ for (const width of [1280, 390]) {
     await expect(
       surname.getByRole("button", { name: t("visaForm.copyLabel", { what: t("visaForm.field.1") }) }),
     ).toBeFocused();
-    await expect(page.getByText(t("visaForm.filledCount", { n: 13, m: 14 }))).toBeVisible();
+    await expect(page.getByText(t("visaForm.filledCount", { n: 12, m: 17 }))).toBeVisible();
 
     // «Добавить бронь»: the case's bookings in full view (at the top, or as high as the page
     // scrolls), once the blocks above them have loaded, with the focus on their heading.
@@ -361,6 +362,231 @@ for (const width of [1280, 390]) {
     const window = page.getByRole("dialog", { name: new RegExp(`^${t("caseBlocks.caseEdit", { case: "" })}`) });
     await expect(window).toBeVisible();
     await expect(window.getByLabel(t("cases.purpose"), { exact: true })).toBeFocused();
+  });
+}
+
+for (const [lang, width] of [
+  ["ru", 1280],
+  ["en", 390],
+] as const) {
+  test(`the address, the work and the trip dates are kept by the page's windows (${lang}, ${width}px)`, async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const t = translator(lang);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
+    await page.addInitScript((l) => localStorage.setItem("visacrm.lang", l), lang);
+    await page.setViewportSize({ width, height: 900 });
+    await logIn(page, EMAIL);
+
+    // A client who planned the trip at the consultation, filing with her husband; their cases
+    // in Poland wait for later.
+    const stamp = `kept${lang}${width}${Date.now()}`;
+    const client = await json<{ id: string }>(
+      await page.request.post("/api/contacts", {
+        data: {
+          last_name: "Анкетова",
+          first_name: stamp,
+          last_name_latin: "ANKETOVA",
+          first_name_latin: "ALINA",
+          birth_date: "1989-03-14",
+          email: `anketa.${stamp}@example.com`,
+          phone: `+37544${String(Date.now()).slice(-7)}`,
+          passport: {
+            passport_number: "MP0000016",
+            passport_issued_on: "2021-06-05",
+            passport_expires_on: "2031-06-05",
+            passport_issued_by: "MINISTRY OF INTERNAL AFFAIRS",
+            nationality: "BY",
+            sex: "F",
+            personal_number: "4140389A001PB2",
+            birth_place: "MINSK",
+          },
+        },
+      }),
+    );
+    const husband = await json<{ id: string }>(
+      await page.request.post("/api/contacts", { data: { last_name: "Анкетов", first_name: stamp } }),
+    );
+    const consultation = await json<{ id: string }>(
+      await page.request.post(`/api/contacts/${client.id}/consultations`, {
+        data: { held_on: "2026-11-10", decision: "yes", trip_planned_on: "2027-01-15" },
+      }),
+    );
+    const countries = new Map(
+      (await json<Country[]>(await page.request.get("/api/reference/countries"))).map((c) => [
+        c.code,
+        c,
+      ]),
+    );
+    const purposes = await json<Purpose[]>(await page.request.get("/api/dictionaries/purposes"));
+    const tourism = purposes.find((p) => p.kind === "tourism")!;
+    const open = (destination: string, applicants: string[], more: object = {}) =>
+      page.request
+        .post(`/api/contacts/${client.id}/cases?allow_case_in_work=true`, {
+          data: {
+            destination_id: countries.get(destination)!.id,
+            submission_country_id: countries.get("BY")!.id,
+            purpose_id: tourism.id,
+            applicants: applicants.map((id) => ({ contact_id: id })),
+            ...more,
+          },
+        })
+        .then((response) => json<Case[]>(response));
+    const cases = await open("ES", [client.id, husband.id], { consultation_id: consultation.id });
+    const hers = cases.find((c) => c.contact_id === client.id)!;
+    const his = cases.find((c) => c.contact_id === husband.id)!;
+    const later = (await open("PL", [client.id, husband.id])).find(
+      (c) => c.contact_id === client.id,
+    )!;
+    await page.goto(`/app/cases/${hers.id}/form`, { waitUntil: "networkidle" });
+    await expect(page.getByText(t("visaForm.filledCount", { n: 13, m: 17 }))).toBeVisible();
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    const save = (dialog: Locator) =>
+      dialog.getByRole("button", { name: t("common.save"), exact: true }).click();
+    const copyOf = (what: string) =>
+      page.getByRole("button", { name: t("visaForm.copyLabel", { what }), exact: true });
+
+    // «Домашний адрес»: the country is her citizenship until another is chosen.
+    const home = field(page, 19);
+    await home
+      .getByRole("button", { name: t("visaForm.fillLabel", { what: t("visaForm.part.address") }) })
+      .click();
+    const address = page.getByRole("dialog", { name: t("visaForm.address.title"), exact: true });
+    await expect(address.getByLabel(t("visaForm.address.country"), { exact: true })).toHaveValue("BY");
+    for (const [key, value] of [
+      ["city", "Minsk"],
+      ["postcode", "220030"],
+      ["street", "vul. Lenina"],
+      ["house", "5"],
+      ["flat", "12"],
+    ]) {
+      await address.getByLabel(t(`visaForm.address.${key}`), { exact: true }).fill(value);
+    }
+    await save(address);
+    await expect(address).toHaveCount(0);
+    const whole = copyOf(t("visaForm.part.wholeAddress"));
+    await expect(whole, "the focus is on the row's first «Копировать»").toBeFocused();
+    await expect(home).toContainText("vul. Lenina 5-12, 220030 Minsk, Belarus");
+    await whole.click();
+    expect(await clipboard()).toBe("vul. Lenina 5-12, 220030 Minsk, Belarus");
+    await home.getByRole("button", { name: t("visaForm.copyLabel", { what: t("visaForm.part.country") }) }).click();
+    expect(await clipboard()).toBe("Belarus");
+
+    // «Работа или учёба» fills fields 21 and 22.
+    await field(page, 21)
+      .getByRole("button", { name: t("visaForm.fillLabel", { what: t("visaForm.field.21") }) })
+      .click();
+    const work = page.getByRole("dialog", { name: t("visaForm.work.title"), exact: true });
+    await work.getByLabel(t("visaForm.work.occupation"), { exact: true }).fill("Engineer");
+    await work.getByLabel(t("visaForm.work.employer"), { exact: true }).fill("Demo Soft LLC");
+    await work.getByLabel(t("visaForm.work.phone"), { exact: true }).fill("+375 17 000-00-00");
+    await save(work);
+    await expect(work).toHaveCount(0);
+    await expect(field(page, 21)).toContainText("Engineer");
+    await expect(field(page, 22)).toContainText("Demo Soft LLC");
+    await expect(field(page, 22)).toContainText("+375 17 000-00-00");
+
+    // «Даты поездки»: the consultation's date is a hint; the husband's case is named.
+    await field(page, 27)
+      .getByRole("button", { name: t("visaForm.fillLabel", { what: t("visaForm.field.27") }) })
+      .click();
+    const dates = page.getByRole("dialog", { name: t("visaForm.dates.title"), exact: true });
+    await expect(dates).toContainText(t("visaForm.dates.planned", { date: "15.01.2027" }));
+    const arrival = dates.getByLabel(t("visaForm.dates.arrival"), { exact: true });
+    await expect(arrival).toHaveValue("");
+    const group = dates.getByLabel(t("visaForm.dates.sameForGroup"));
+    await expect(group).toBeChecked();
+    const whom = `Анкетов ${stamp} ${t("cases.number", { number: his.number })}`;
+    await expect(dates).toContainText(whom);
+    // Without the box the dates stay in her case, and the window no longer names his.
+    await group.uncheck();
+    await expect(dates).not.toContainText(whom);
+    await group.check();
+    await expect(dates).toContainText(whom);
+    await arrival.fill("2027-01-15");
+    const departure = dates.getByLabel(t("visaForm.dates.departure"), { exact: true });
+    await departure.fill("2027-01-10");
+    await save(dates);
+    await expect(dates).toContainText(t("errors.departure_before_arrival"));
+    await expect(departure).toBeFocused();
+    await departure.fill("2027-01-22");
+    await save(dates);
+    await expect(dates).toHaveCount(0);
+    await expect(field(page, 27)).toContainText("15.01.2027");
+    await expect(field(page, 27)).toContainText("22.01.2027");
+    await expect(page.getByText(t("visaForm.filledCount", { n: 17, m: 17 }))).toBeVisible();
+
+    // The husband's case took the dates; her next case shows the address, not the dates.
+    await page.goto(`/app/cases/${his.id}/form`, { waitUntil: "networkidle" });
+    await expect(field(page, 27)).toContainText("22.01.2027");
+    // They live together: «Взять у …» starts his address window from hers, and he keeps a copy.
+    await field(page, 19)
+      .getByRole("button", { name: t("visaForm.fillLabel", { what: t("visaForm.part.address") }) })
+      .click();
+    const his19 = page.getByRole("dialog", { name: t("visaForm.address.title"), exact: true });
+    await his19
+      .getByRole("button", {
+        name: t("visaForm.address.takeFrom", { name: `Анкетова ${stamp}` }),
+        exact: true,
+      })
+      .click();
+    await expect(his19.getByLabel(t("visaForm.address.street"), { exact: true })).toHaveValue(
+      "vul. Lenina",
+    );
+    await expect(his19.getByLabel(t("visaForm.address.flat"), { exact: true })).toHaveValue("12");
+    await save(his19);
+    await expect(his19).toHaveCount(0);
+    await expect(field(page, 19)).toContainText("vul. Lenina 5-12, 220030 Minsk, Belarus");
+    await page.goto(`/app/cases/${later.id}/form`, { waitUntil: "networkidle" });
+    await expect(field(page, 19)).toContainText("vul. Lenina 5-12, 220030 Minsk, Belarus");
+    await expect(field(page, 21)).toContainText("Engineer");
+    await expect(field(page, 27).locator(".visa-form-value.is-empty")).toHaveCount(1);
+
+    // A city typed in the other layout waits with «Исправить» and is not counted.
+    await field(page, 19).getByRole("button", { name: t("visaForm.editAddress"), exact: true }).click();
+    await expect(address.getByLabel(t("visaForm.address.street"), { exact: true })).toHaveValue("vul. Lenina");
+    await address.getByLabel(t("visaForm.address.city"), { exact: true }).fill("Минск");
+    await save(address);
+    await expect(address).toHaveCount(0);
+    await expect(field(page, 19)).toContainText(t("visaForm.notLatin"));
+    await expect(copyOf(t("visaForm.part.wholeAddress"))).toHaveCount(0);
+    await field(page, 19)
+      .getByRole("button", { name: t("visaForm.fixLabel", { what: t("visaForm.part.wholeAddress") }) })
+      .click();
+    await address.getByLabel(t("visaForm.address.city"), { exact: true }).fill("Minsk");
+    await save(address);
+    await expect(address).toHaveCount(0);
+    await expect(copyOf(t("visaForm.part.wholeAddress"))).toBeVisible();
+
+    // «Удалить адрес и работу» asks with a red button; the dates stay.
+    const kept = page.locator("section.card").filter({
+      has: page.getByRole("heading", { level: 2, name: t("visaForm.keptTitle"), exact: true }),
+    });
+    await kept.getByRole("button", { name: t("visaForm.deleteKept"), exact: true }).click();
+    const ask = page.getByRole("dialog");
+    await expect(ask.locator(".confirm-text")).toHaveText(t("visaForm.confirmDeleteKept"));
+    await expect(ask.locator(".confirm-list li")).toHaveText([
+      t("visaForm.deletedKept.address"),
+      t("visaForm.deletedKept.work"),
+    ]);
+    const remove = ask.getByRole("button", { name: t("confirm.delete"), exact: true });
+    await expect(remove).toHaveClass(/btn-danger/);
+    await remove.click();
+    await expect(kept).toHaveCount(0);
+    await expect(
+      field(page, 19).getByRole("button", { name: t("visaForm.fillLabel", { what: t("visaForm.part.address") }) }),
+    ).toBeFocused();
+    await expect(field(page, 21).locator(".visa-form-value.is-empty")).toHaveCount(1);
+    await expect(field(page, 22).locator(".visa-form-value.is-empty")).toHaveCount(1);
+    await page.goto(`/app/cases/${hers.id}/form`, { waitUntil: "networkidle" });
+    await expect(field(page, 27)).toContainText("22.01.2027");
+    await expect(field(page, 19).locator(".visa-form-value.is-empty")).toHaveCount(1);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 }
 

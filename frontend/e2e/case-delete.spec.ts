@@ -184,6 +184,42 @@ for (const [index, lang] of (["ru", "en"] as const).entries()) {
       });
     }
 
+    test("the client's last case takes the address and the work for the form", async ({
+      page,
+    }) => {
+      // A card of the test's own: the demo's cards have cases of their own. The address of
+      // the page «Для анкеты» stays while another case is left and goes with the last one
+      // (backlog 2.4.2), and the question says so.
+      const card = await page.request.post("/api/contacts", {
+        data: { last_name: "Удаление", first_name: `E2E ${lang} ${Date.now()}` },
+      });
+      expect(card.ok(), await card.text()).toBe(true);
+      const contactId = ((await card.json()) as { id: string }).id;
+      const first = await openCase(page, contactId);
+      const last = await openCase(page, contactId);
+      const saved = await page.request.put(`/api/cases/${first.id}/application-form/address`, {
+        data: { country: "BY", city: "Minsk", seen: null },
+      });
+      expect(saved.ok(), await saved.text()).toBe(true);
+
+      await page.goto(`/app/clients/${contactId}?tab=cases`, { waitUntil: "networkidle" });
+      const ask = page.getByRole("dialog");
+      for (const [kept, lines] of [
+        [first, []],
+        [last, [t("cases.deletedWith.applicant_data")]],
+      ] as const) {
+        const panel = casePanel(page, kept.number);
+        await panel.getByRole("button", { name: t("cases.delete"), exact: true }).click();
+        await expect(ask.locator(".confirm-list li")).toHaveText([...lines]);
+        await ask.getByRole("button", { name: t("cases.delete"), exact: true }).click();
+        await expect(panel).toHaveCount(0);
+      }
+      made = null;
+      const what = await page.request.get(`/api/contacts/${contactId}/deletion`);
+      expect(((await what.json()) as { applicant_data: boolean }).applicant_data).toBe(false);
+      expect((await page.request.delete(`/api/contacts/${contactId}`)).ok()).toBe(true);
+    });
+
     test("a talon taken off in the finances stays off and the case goes", async ({ page }) => {
       // The talon is taken off first, the payout's date on the next save: the talon is
       // not filled in again from the price list, and the question no longer names it.

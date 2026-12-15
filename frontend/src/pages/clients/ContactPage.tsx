@@ -270,7 +270,7 @@ function ContactView({ id }: { id: string }) {
         ...CARD_COUNTED.filter((key) => what[key] > 0).map((key) =>
           t(`contacts.deletedWith.${key}`, { n: what[key] }),
         ),
-        ...(["passport", "questionnaire"] as const)
+        ...(["passport", "questionnaire", "applicant_data"] as const)
           .filter((key) => what[key])
           .map((key) => t(`contacts.deletedWith.${key}`)),
       ];

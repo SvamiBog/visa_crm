@@ -335,6 +335,8 @@ export type ContactDeletion = CaseContents & {
   templates: number;
   passport: boolean;
   questionnaire: boolean;
+  /** The home address or the work of the page «Для анкеты» (backlog 2.4.2). */
+  applicant_data: boolean;
 };
 
 // Client index (backend/app/api/client_status.py): every contact is in one tab.

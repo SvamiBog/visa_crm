@@ -818,6 +818,9 @@ class CaseDeletion(CaseContents):
     # Given to the client for this case: they stay with the client.
     vault_entries: int
     templates: int
+    # The client's last case: the home address and the work of the page «Для анкеты» go
+    # with it (backlog 2.4.2).
+    applicant_data: bool
 
 
 async def _deletable(session: AsyncSession, user: CurrentUser, case_id: uuid.UUID) -> VisaCase:
@@ -840,11 +843,14 @@ async def case_deletion(case_id: uuid.UUID, user: Member, session: TenantSession
     group_members = 0
     if case.group_id is not None:
         group_members = await count(VisaCase.group_id == case.group_id, VisaCase.id != case.id)
+    kept = await session.scalar(select(Contact.applicant_data).where(Contact.id == case.contact_id))
+    last = not await count(VisaCase.contact_id == case.contact_id, VisaCase.id != case.id)
     return CaseDeletion(
         **contents.model_dump(),
         group_members=group_members,
         vault_entries=await count(VaultEntry.case_id == case.id),
         templates=await count(ContactTemplate.case_id == case.id),
+        applicant_data=last and bool(kept),
     )
 
 

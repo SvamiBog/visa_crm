@@ -19,6 +19,7 @@ from app.core.db import scope_to_system
 from app.core.demo import (
     ADMIN_EMAIL,
     ALLOWED_ENVS,
+    APPLICANTS_WITH_DATA,
     PASSPORTS_TO_REMOVE,
     DemoRefused,
     DemoSettings,
@@ -204,6 +205,18 @@ async def test_demo_workspaces_work_like_real_ones(
     ]
     assert 0 < len(purges) <= PASSPORTS_TO_REMOVE
     assert all(r["days_left"] == 2 and r["passport_fields"] for r in purges)
+    # A few clients with a case in work have an address and work for the form (2.4.2).
+    board = (await client.get("/api/cases/board")).json()["cases"]
+    shown = [
+        page
+        for case in board
+        if case["stage"] != "result"
+        and (page := (await client.get(f"/api/cases/{case['id']}/application-form")).json())[
+            "address"
+        ]
+    ]
+    assert 0 < len({page["full_name"] for page in shown}) <= APPLICANTS_WITH_DATA
+    assert all(page["work"]["employer"] and page["address"]["city"] for page in shown)
 
     # The demo employee sees some of the clients: those of the cases given to them.
     client.cookies.clear()

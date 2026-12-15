@@ -28,6 +28,11 @@ already in the CRM keeps its rate unless the file gives one or changes its sum o
 its Progress, which the page shows while the file loads in the background
 (app/core/import_jobs.py), and stops at the next row when asked to.
 
+The visa form's address and work (backlog 2.4.4) are kept only for a client with a case: one
+in the CRM or one the file makes. After the last row the run looks again in the database, and
+a client left without a case (the file's case failed, or the CRM's was deleted meanwhile)
+loses what the file gave (engine.py → _forget_without_case).
+
 A JSON file (version 2, backlog 1.27) comes as the same sheets. What differs is the report: a
 record is named by its place in the file, a client or a case that cannot be loaded takes the
 records inside it along as one line, and what the reader found is on the client's card too.
@@ -41,11 +46,13 @@ from app.core.data_import.engine import Engine
 from app.core.data_import.money import MoneySheets
 from app.core.data_import.queue import QueueSheets
 from app.core.data_import.report import (
+    ADDRESS,
     CARD_LIMIT,
     MAX_CHOICES,
     NEW,
     PASSPORT,
     SKIP,
+    WORK,
     ImportStopped,
     Progress,
     Report,
@@ -53,6 +60,7 @@ from app.core.data_import.report import (
 from app.core.data_import.steps import Steps
 
 __all__ = [
+    "ADDRESS",
     "CARD_LIMIT",
     "ImportStopped",
     "MAX_CHOICES",
@@ -61,6 +69,7 @@ __all__ = [
     "Progress",
     "Report",
     "SKIP",
+    "WORK",
     "WorkbookImport",
 ]
 

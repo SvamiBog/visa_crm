@@ -80,6 +80,11 @@ class AuditAction(StrEnum):
     PASSPORT_PURGED = "contacts.passport_purged"
     PASSPORT_PURGED_MANUALLY = "contacts.passport_purged_manually"
     PASSPORT_PURGE_POSTPONED = "contacts.passport_purge_postponed"
+    # The client's home address or work for the Schengen form saved, or both removed
+    # (backlog 2.4.2): details carry the case, the group and the names of the parts, never
+    # their values; a removal with the client's last case says so.
+    APPLICANT_DATA_UPDATED = "contacts.applicant_data_updated"
+    APPLICANT_DATA_DELETED = "contacts.applicant_data_deleted"
     # A trip for the 90/180 calculator: details carry ids, not countries or dates.
     TRIP_ADDED = "contacts.trip_added"
     TRIP_UPDATED = "contacts.trip_updated"

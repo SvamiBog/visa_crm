@@ -7,6 +7,7 @@ from app.core.data_import import WorkbookImport
 
 # What the API, the import's jobs and cards, the data records and the tests take from it.
 PUBLIC = {
+    "ADDRESS",
     "CARD_LIMIT",
     "MAX_CHOICES",
     "NEW",
@@ -15,6 +16,7 @@ PUBLIC = {
     "ImportStopped",
     "Progress",
     "Report",
+    "WORK",
     "WorkbookImport",
 }
 

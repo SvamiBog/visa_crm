@@ -223,6 +223,7 @@ class CaseSheets:
                 "submission_on": ("submission_on", v.get("submission_on")),
             },
         )
+        changed |= self._trip(r, case)
         if not made and "submission_country" in v and case.submission_country_id != submission:
             case.submission_country_id = submission
             changed = True
@@ -246,6 +247,27 @@ class CaseSheets:
         if key is not None:
             self._remember(r, key, {"case": str(case.id)})
         self._made_id = case.id
+
+    def _trip(self, r: _Row, case: VisaCase) -> bool:
+        """The trip's dates for the visa form (backlog 2.4.4). A departure before the arrival
+        is not taken: the table's check would refuse the whole row."""
+        v = r.values
+        arrival = v.get("arrival_on") or (None if r.blank("arrival_on") else case.trip_arrival_on)
+        departure = v.get("departure_on") or (
+            None if r.blank("departure_on") else case.trip_departure_on
+        )
+        if arrival is not None and departure is not None and departure < arrival:
+            # At the date the file gave: the other may be the CRM's.
+            r.warn("departure_on" if "departure_on" in v else "arrival_on", "date_order")
+            return False
+        return self._assign(
+            r,
+            case,
+            {
+                "trip_arrival_on": ("arrival_on", v.get("arrival_on")),
+                "trip_departure_on": ("departure_on", v.get("departure_on")),
+            },
+        )
 
     def _opened_at(self, day: date) -> datetime:
         """«Дата открытия» as a moment: midnight UTC, as the import has always put it, unless
