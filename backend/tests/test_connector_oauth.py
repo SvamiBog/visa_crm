@@ -18,6 +18,7 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.api.connector_consent import grant_letter
 from app.core import connector, connector_consent, connector_oauth, mail
 from app.core.config import InvalidSettings, get_settings
 from app.core.connector import SCOPES
@@ -109,9 +110,6 @@ async def allow(
         "version": notice.version,
         "hash": notice.hash,
         "scope": scope,
-        "team_plan": True,
-        "country": True,
-        "clients_informed": True,
         "code": code or CLOCK.next_code(),
         **changes,
     }
@@ -352,16 +350,15 @@ async def test_claude_connects_reads_refreshes_and_is_let_go(
     notice = connector_consent.notice("ru")
     assert screen["notice"]["version"] == connector.CONSENT_VERSION
     assert screen["notice"]["hash"] == notice.hash
-    lead = screen["notice"]["text"]["lead"]
-    assert (
-        "Claude (claude.ai)" in lead and "anna@example.com" in lead and screen["workspace"] in lead
-    )
+    title = screen["notice"]["text"]["title"]
+    assert "Claude (claude.ai)" in title and screen["workspace"] in title
+    assert "anna@example.com" in screen["notice"]["text"]["lead"]
     shown_text = json.dumps(screen["notice"]["text"], ensure_ascii=False)
     assert not any("{" + name + "}" in shown_text for name in connector_consent.PLACEHOLDERS)
     english = await client.post(
         "/api/connector/consent", json={"request": request, "language": "en"}
     )
-    assert english.json()["notice"]["text"]["gets"] == "What Claude will get"
+    assert english.json()["notice"]["text"]["scope"] == "What to allow"
 
     mail.OUTBOX.clear()
     allowed = await allow(client, request, scope=READ_WRITE)
@@ -374,6 +371,19 @@ async def test_claude_connects_reads_refreshes_and_is_let_go(
     # She is told in a letter, in case it was not her.
     assert [m.to for m in mail.OUTBOX] == ["anna@example.com"]
     assert "Claude" in mail.OUTBOX[0].subject
+    # What the short screen no longer says: where the list of data is, and the advice on
+    # edits, memory and chats (decisions → «Короткий экран подключения»).
+    letter = mail.OUTBOX[0].text
+    for words in (
+        "«Подключённые приложения»",
+        "“Connected apps”",
+        f"перечень данных версии {connector.DATASET_VERSION}",
+        "Always allow",
+        "памят",
+        "Заметки уходят в Claude как написаны",
+        "Notes go to Claude as written",
+    ):
+        assert words in letter, words
 
     async with owner_engine.connect() as conn:
         event = (
@@ -392,7 +402,6 @@ async def test_claude_connects_reads_refreshes_and_is_let_go(
         "consent_hash": notice.hash,
         # The grant row goes at a revoke: the log keeps which data set it was given for.
         "dataset_version": connector.DATASET_VERSION,
-        "confirmed": ["team_plan", "country", "clients_informed"],
         "client_host": "claude.ai",
         "redirect_host": "claude.ai",
     }
@@ -626,16 +635,12 @@ async def test_a_temporary_password_is_changed_before_the_consent(
     assert shown.json() == {"detail": "password_change_required"}
 
 
-async def test_no_grant_without_the_three_confirmations_the_current_text_or_the_code(
+async def test_no_grant_without_the_current_text_or_the_code(
     client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     await with_connector(make_user, owner_engine)
     await login(client, "anna@example.com")
     request = await signed_request(client)
-    for missing in ("team_plan", "country", "clients_informed"):
-        refused = await allow(client, request, **{missing: False})
-        assert refused.status_code == 400
-        assert refused.json() == {"detail": "connector_confirmations_required"}
     changed = await allow(client, request, hash="0" * 64)
     assert changed.status_code == 409
     assert changed.json() == {"detail": "connector_consent_changed"}
@@ -649,6 +654,38 @@ async def test_no_grant_without_the_three_confirmations_the_current_text_or_the_
             text("SELECT failed_login_count FROM users WHERE email = 'anna@example.com'")
         )
     assert misses == 2  # counted with wrong logins: a stolen session cannot guess on
+
+
+def test_the_letter_after_a_read_only_connection_says_nothing_of_edits():
+    letter = grant_letter("anna@example.com", READ).text
+    assert "только чтение" in letter and "read only" in letter
+    assert "Always allow" not in letter
+    assert (
+        "Заметки уходят в Claude как написаны" in letter and "«Подключённые приложения»" in letter
+    )
+
+
+async def test_the_rights_and_the_code_are_all_she_gives_on_the_screen(
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
+):
+    """The owner's choice of 15.12.2026 (decisions → «Короткий экран подключения»): no
+    boxes to tick. The plan, the country and the clients' notice are terms of her agreement
+    with VisaCRM, checked by the admin before the module is turned on; «Разрешить» with her
+    code is the instruction, recorded with the text's version and hash."""
+    await with_connector(make_user, owner_engine)
+    await login(client, "anna@example.com")
+    allowed = await allow(client, await signed_request(client))
+    assert allowed.status_code == 200, allowed.text
+    async with owner_engine.connect() as conn:
+        columns = set(
+            await conn.scalars(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'connector_grants'"
+                )
+            )
+        )
+    assert not columns & {"team_plan_confirmed", "country_confirmed", "clients_informed"}
 
 
 async def test_a_code_from_the_app_is_good_for_one_consent(
@@ -1144,6 +1181,8 @@ async def test_a_new_password_just_ahead_of_a_block_brings_nobody_back_at_the_un
 GIVEN_TEXTS = {
     (1, "ru"): "331fe2114dd2ccc6b431e69024c74a2a0a8a95cbf6f0ae0480b3aabffecf7746",
     (1, "en"): "b627f9c6c974fc7dc8c2b6eeb8e194806824db0ebe00912a3430bbcb790daacc",
+    (2, "ru"): "3bc0916d9638b33be7cf4c95fdcdc3b6525d82435ecff23563dc5a72cc6559b6",
+    (2, "en"): "e7cacfd822e5a1fc45526c25345bfa13e84bc057efb4f5dfb1e48423147686c6",
 }
 
 
@@ -1166,9 +1205,7 @@ def test_the_consent_text_is_the_same_in_both_languages_and_of_the_current_versi
             continue
         for name in connector_consent.PLACEHOLDERS:
             assert value.count("{" + name + "}") == other.count("{" + name + "}"), key
-    assert {"{app}", "{host}", "{workspace}", "{email}"} <= {
-        "{" + name + "}"
-        for name in connector_consent.PLACEHOLDERS
-        if "{" + name + "}" in ru.text["lead"]
-    }
+    # Who asks and for what, on the screen she allows it on.
+    assert "{app}" in ru.text["title"] and "{host}" in ru.text["title"]
+    assert "{workspace}" in ru.text["title"] and "{email}" in ru.text["lead"]
     assert ru.hash != en.hash and len(ru.hash) == 64

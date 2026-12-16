@@ -55,8 +55,9 @@ WRITE_SCOPE = "crm.write"
 # What a grant may hold: reading, or reading and the routine edits (backlog 3.20.7).
 SCOPES = (READ_SCOPE, f"{READ_SCOPE} {WRITE_SCOPE}")
 # The version of the consent screen's text (app/core/notices/): a new one ends every grant
-# made under the old, and she connects again (decisions → «Токен только на `/mcp`»).
-CONSENT_VERSION = 1
+# made under the old, and she connects again (decisions → «Токен только на `/mcp`»). 2: the
+# short screen of 15.12.2026 (decisions → «Короткий экран подключения»).
+CONSENT_VERSION = 2
 # The version of the list of fields the tools give out (decisions → «Набор данных первого
 # выпуска»): a wider list is a new version, and the old grants stop.
 DATASET_VERSION = 1
@@ -85,14 +86,13 @@ class ConnectorError(Exception):
 
 @dataclass(frozen=True)
 class Consent:
-    """What she agreed to on the consent screen: the text and her three confirmations."""
+    """The text of the screen she allowed it on: its version, language and hash. The rest
+    of what she undertakes is in her agreement with VisaCRM (decisions → «Короткий экран
+    подключения»)."""
 
     version: int
     language: str
     text_hash: str
-    team_plan: bool
-    country: bool
-    clients_informed: bool
 
 
 @dataclass(frozen=True)
@@ -180,11 +180,9 @@ async def start_grant(
     now: datetime,
 ) -> tuple[ConnectorGrant, str]:
     """The grant she allowed and its one-time code for Claude. The caller has checked the
-    account, the app, the PKCE challenge and the three confirmations."""
+    account, the app, the PKCE challenge and the code from her authenticator app."""
     if scope not in SCOPES:
         raise ValueError("unknown scope")
-    if not (consent.team_plan and consent.country and consent.clients_informed):
-        raise ValueError("all three confirmations are required")
     assert user.tenant_id is not None
     await drop_dead_grants(session, user_id=user.id, now=now)
     grant = ConnectorGrant(
@@ -199,9 +197,6 @@ async def start_grant(
         consent_language=consent.language,
         consent_hash=consent.text_hash,
         dataset_version=DATASET_VERSION,
-        team_plan_confirmed=consent.team_plan,
-        country_confirmed=consent.country,
-        clients_informed=consent.clients_informed,
         created_at=now,
         expires_at=now + GRANT_TTL,
     )
