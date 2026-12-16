@@ -17,7 +17,6 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from app.api import auth
 from app.api.auth import MAX_CLIENT_FAILURES, MAX_FAILED_LOGINS
 from app.core import audit
-from app.core.security import ClientFailures
 from app.models import AuditAction
 from tests.support.helpers import PASSWORD, MakeUser, login, login_first_step
 from tests.test_auth import PASSWORD_FORMS
@@ -164,7 +163,7 @@ async def test_a_wrong_password_counts_when_the_log_refuses_its_entry(
     caplog: pytest.LogCaptureFixture,
 ):
     await make_user(ANNA, two_factor=False)
-    client._transport.app.state.client_failures = ClientFailures(1, 900)
+    monkeypatch.setattr(auth, "MAX_CLIENT_FAILURES", 1)
     log_refuses_entries(monkeypatch)
     # The migrations of the test database run in this process, and Alembic's logging
     # config switches off the loggers made before it.

@@ -36,6 +36,7 @@ from app.models.finance import (
     RegistrarPaymentMethod,
 )
 from app.models.job import BackgroundJob, JobState
+from app.models.login_try import LoginClientTry
 from app.models.package import PackageItem, PackageItemState
 from app.models.queue import ApplicationAttempt, AttemptOutcome, WaitingListEntry
 from app.models.recovery_code import RecoveryCode
@@ -105,6 +106,7 @@ __all__ = [
     "ImportUpload",
     "JobState",
     "LeadChannel",
+    "LoginClientTry",
     "Messenger",
     "OwnChecklistItem",
     "PackageItem",

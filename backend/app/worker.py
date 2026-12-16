@@ -35,6 +35,7 @@ from app.core import (
     import_runner,
     import_uploads,
     jobs,
+    login_limit,
     logs,
     passport_purge,
     rates,
@@ -65,6 +66,9 @@ RESCHEDULE = 600
 CLEAN_EVERY = 24 * 3600
 # Seconds between two cleanups of the imports' files and runs kept past their time.
 IMPORTS_CLEAN_EVERY = 3600
+# Seconds between two cleanups of the failed logins out of every window: hourly, so a
+# crowd of addresses that each try once leaves little behind.
+LOGINS_CLEAN_EVERY = 3600
 # Seconds a handler may run unless its kind names another limit.
 TIMEOUT = 600
 
@@ -98,6 +102,10 @@ async def _clean_queue(session: AsyncSession, job: Job) -> None:
     await jobs.clean(session)
 
 
+async def _clean_logins(session: AsyncSession, job: Job) -> None:
+    await login_limit.clean(session)
+
+
 async def _clean_imports(session: AsyncSession, job: Job) -> None:
     # The runs first, then the files, in the order requests lock them (app/core/import_jobs.py).
     await import_jobs.clean(session)
@@ -123,6 +131,8 @@ KINDS: dict[str, Kind] = {
     ),
     # The files and runs of imports kept past their time.
     "imports.clean": Kind(_clean_imports, platform=True, every=IMPORTS_CLEAN_EVERY, timeout=300),
+    # The failed logins of clients (backlog 4.1.4); each client's also go when it tries again.
+    "logins.clean": Kind(_clean_logins, platform=True, every=LOGINS_CLEAN_EVERY, timeout=300),
 }
 
 

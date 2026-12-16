@@ -255,6 +255,7 @@ WORKSPACE_TABLES = (
     "tenants",
     # Platform data the tests create (not seeded by migrations): emptied too.
     "tariffs",
+    "login_client_tries",
 )
 
 # Shared reference data seeded by migrations, parents first. Tests may change it, so it is

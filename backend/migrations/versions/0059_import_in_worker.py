@@ -23,13 +23,18 @@ copy of the web service read.
 background_jobs (debt Д-69, the import being the first job of a workspace): the payload
 stays small (ids only) and the key a plain name, by CHECK, whatever a caller passes.
 
+login_client_tries (backlog 4.1.4): the failed logins of each client's address, counted
+in the database instead of the memory of the one web process, so every copy of the web
+service counts the same tries. The address is an HMAC with the site's SECRET_KEY, never
+the address itself. No workspace: only the system scope (the login) reads and writes it.
+
 Deploy: the tables are new and nothing reads them yet; the two checks validate the few
 rows of the queue. lock_timeout makes the migration give up and the deploy retry rather
 than queue the workspace's writes behind it. A file waiting in the memory of the old web
 process is lost this one last time: the page asks for it again.
 
 Downgrade: the tables and whatever waits in them go, with every import.run job; the
-checks go.
+checks go. The counts of failed logins go too: a client starts again from none.
 
 Revision ID: 0059
 Revises: 0058
@@ -54,6 +59,7 @@ RUNS = "import_jobs"
 SYSTEM = "current_setting('app.system', true) = 'on'"
 NO_EMPLOYEE = "app_employee_id() IS NULL"
 LOCK_TIMEOUT = "10s"
+TRIES = "login_client_tries"
 PAYLOAD_LIMIT = 4096
 KEY_PATTERN = "^[a-z0-9_.:-]+$"
 
@@ -185,6 +191,23 @@ def upgrade() -> None:
     enable_tenant_rls(UPLOADS)
     enable_tenant_rls(RUNS)
 
+    op.create_table(
+        TRIES,
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("client", sa.LargeBinary(), nullable=False),
+        sa.Column(
+            "tried_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.CheckConstraint(
+            "octet_length(client) = 32", name=op.f("ck_login_client_tries_client_is_a_hash")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_login_client_tries")),
+    )
+    op.create_index("ix_login_client_tries_client_tried_at", TRIES, ["client", "tried_at"])
+    op.create_index("ix_login_client_tries_tried_at", TRIES, ["tried_at"])
+    op.execute(f"ALTER TABLE {TRIES} ENABLE ROW LEVEL SECURITY")
+    op.execute(f"CREATE POLICY system_only ON {TRIES} USING ({SYSTEM}) WITH CHECK ({SYSTEM})")
+
     op.execute("SET LOCAL lock_timeout TO DEFAULT")
 
 
@@ -193,5 +216,6 @@ def downgrade() -> None:
     op.execute("DELETE FROM background_jobs WHERE kind = 'import.run'")
     op.drop_constraint(op.f("ck_background_jobs_key_plain"), "background_jobs", type_="check")
     op.drop_constraint(op.f("ck_background_jobs_payload_small"), "background_jobs", type_="check")
+    op.drop_table(TRIES)
     op.drop_table(RUNS)
     op.drop_table(UPLOADS)
