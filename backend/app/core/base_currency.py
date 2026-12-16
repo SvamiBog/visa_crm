@@ -120,7 +120,7 @@ async def change_base_currency(session: AsyncSession, tenant: Tenant, new: str) 
     tid = tenant.id
     # A sample or a check counts in the old base: it stops (and lets the row go). An
     # import writing now refuses the change (ImportRunning).
-    import_jobs.stop(tid)
+    await import_jobs.stop_now(tid)
     # FOR UPDATE: waits for the writes holding the row (hold_base) and for the inserts of
     # this workspace; the rows read below are then all there are.
     await session.execute(select(Tenant.id).where(Tenant.id == tid).with_for_update())

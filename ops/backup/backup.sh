@@ -75,7 +75,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 name="visacrm-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
 
-pg_dump --format=custom --dbname="$DATABASE_URL" |
+# The file waiting for import and its runs are copies kept a day at most (backlog 4.1.3):
+# their tables are in the dump, their rows are not.
+pg_dump --format=custom --exclude-table-data=import_uploads --exclude-table-data=import_jobs \
+  --dbname="$DATABASE_URL" |
   age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" --output "$work/$name"
 size=$(stat -c %s "$work/$name")
 use_key "$db_id" "$db_secret"

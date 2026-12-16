@@ -5,8 +5,10 @@ cards, then the check of the whole file with every card it will make, and only o
 looked through them and confirmed it is the file loaded into the CRM. Only the workspace
 owner imports.
 
-The sample, the check and the import run in the background (app/core/import_jobs.py): the
-request starts the run and answers at once; the page asks /imports/jobs/{id} how far it is.
+The sample, the check and the import run in the worker (app/core/import_jobs.py,
+app/core/import_runner.py, backlog 4.1.3): the request starts the run and answers at once;
+the page asks /imports/jobs/{id} how far it is. The file and the runs are rows of the
+database, so any copy of the web service answers.
 
 The export gives the workspace back in the same format, a file the import reads again
 (app/core/data_export.py). The owner confirms every export with her account's password, and
@@ -46,13 +48,10 @@ from app.api.deps import (
 )
 from app.core import import_jobs, import_uploads
 from app.core.audit import record
-from app.core.base_currency import hold_base
 from app.core.config import get_settings
 from app.core.data_export import FileFormat, export, template, workspace_lists
 from app.core.data_format import APPLICANT_DATA, CREATABLE, format_modules
-from app.core.data_import import MAX_CHOICES, NEW, SKIP, Progress, WorkbookImport
-from app.core.data_json import read_file
-from app.core.db import get_sessionmaker, scope_to_tenant
+from app.core.data_import import MAX_CHOICES, NEW, SKIP
 from app.core.documents import content_disposition
 from app.core.format_guide import (
     LIST_TITLES,
@@ -66,20 +65,12 @@ from app.core.format_guide import (
     rules,
     values,
 )
-from app.core.import_cards import Card, cards, render, summary
-from app.core.import_jobs import ImportJob, ImportRunning
+from app.core.import_jobs import ImportRunning
 from app.core.import_prompt import import_prompt, json_prompt
-from app.core.import_uploads import Upload
 from app.core.security import MAX_PASSWORD_LENGTH
 from app.core.two_factor import looks_like_recovery_code, unseal_secret, verify_totp
-from app.core.workbook import (
-    Workbook,
-    WorkbookError,
-    first_clients,
-    parse_upload,
-    read_workbook,
-)
-from app.models import AuditAction, ImportKind, ImportRun, Tenant, User
+from app.core.workbook import Workbook, WorkbookError
+from app.models import AuditAction, ImportJob, ImportKind, ImportRun, ImportUpload, Tenant, User
 
 router = APIRouter(
     prefix="/imports", tags=["imports"], dependencies=[Depends(require_module("clients"))]
@@ -87,8 +78,6 @@ router = APIRouter(
 Specialist = Annotated[CurrentUser, Depends(require_specialist)]
 
 HISTORY_LIMIT = 50
-# The clients whose cards are shown before the whole file is gone through.
-SAMPLE_CLIENTS = 5
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 Language = Literal["ru", "en"]
 # Unicode categories a file's name may not have: control characters and halves of surrogate
@@ -148,30 +137,6 @@ def _chosen(choices: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
 
 def _absent(value: object) -> bool:
     return value is None
-
-
-# Lines about what the file names and the format has not: a sheet, a column or a field.
-_NAMED_BY_FILE = {"unknown_sheet", "unknown_column", "unknown_field", "unknown_section"}
-
-
-def _kept(report: dict[str, Any]) -> dict[str, Any]:
-    """The report a run keeps (backlog 1.27). Values unknown to the lists are for the check,
-    where she chooses what becomes of them; the names the file gives to what the format has
-    not are for putting the file right, and a field may be named after a person. The history
-    keeps neither: such a line says why and how many, not what."""
-
-    def line(issue: dict[str, Any]) -> dict[str, Any]:
-        if issue["reason"] not in _NAMED_BY_FILE:
-            return issue
-        unnamed = issue | {"column": None}
-        return unnamed | {"sheet": None} if issue["reason"] == "unknown_sheet" else unnamed
-
-    return report | {
-        "unknown": {},
-        "unknown_more": {},
-        "skipped": [line(i) for i in report["skipped"]],
-        "warnings": [line(i) for i in report["warnings"]],
-    }
 
 
 class IssueOut(BaseModel):
@@ -377,15 +342,9 @@ class ExportIn(BaseModel):
 # --- Helpers --------------------------------------------------------------------------
 
 
-async def _parse(content: bytes) -> Workbook:
-    """With the flag off a JSON file is what it was before it: a file that is not a workbook."""
-    json_too = get_settings().import_json_enabled
-    return await parse_upload(content, read_file if json_too else read_workbook)
-
-
 async def _read(content: bytes) -> Workbook:
     try:
-        return await _parse(content)
+        return await import_uploads.parse(content)
     except WorkbookError as error:
         code = (
             status.HTTP_413_CONTENT_TOO_LARGE
@@ -419,78 +378,49 @@ async def _guide_lists(session: AsyncSession, user: CurrentUser, language: str) 
     return await guide_lists(session, language, tenant.base_currency)
 
 
-def _upload(upload_id: uuid.UUID, user: CurrentUser) -> Upload:
-    """The workspace's file waiting on the server; another workspace's, or one the server
-    lost in a restart or forgot, is not found."""
+async def _upload(session: AsyncSession, upload_id: uuid.UUID, user: CurrentUser) -> ImportUpload:
+    """The workspace's file waiting on the server; another workspace's, or one forgotten,
+    is not found."""
     assert user.tenant_id is not None
-    upload = import_uploads.get(upload_id, user.tenant_id)
+    upload = await import_uploads.get(session, upload_id, user.tenant_id)
     if upload is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "import_upload_not_found")
     return upload
 
 
-def _checked(upload: Upload) -> list[Any]:
-    if upload.cards is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "import_not_checked")
-    return upload.cards
-
-
-async def _import(
-    book: Workbook,
-    file_name: str,
-    choices: dict[str, dict[str, str]],
-    user: CurrentUser,
-    session: AsyncSession,
-    *,
-    save: bool,
-    progress: Progress,
-) -> tuple[ImportRun, dict[str, Any], WorkbookImport]:
-    """Run the import in the session; the caller commits it or lets it roll back."""
+async def _held(session: AsyncSession, upload_id: uuid.UUID, user: CurrentUser) -> ImportUpload:
+    """The file, for a request that starts or stops a run: the workspace's import lock is
+    taken before the file is read (the order of locks — app/core/import_jobs.py)."""
     assert user.tenant_id is not None
-    # Held to the end: the file's prices are read in this base currency (hold_base).
-    tenant = await hold_base(session, user.tenant_id)
-    run = ImportRun(
-        id=uuid.uuid4(),
-        tenant_id=user.tenant_id,
-        kind=ImportKind.WORKBOOK,
-        file_name=file_name,
-        sheet=None,
-        rows=0,
-        report={},
-        created_by=user.id,
-    )
-    session.add(run)
-    await session.flush()
-    engine = WorkbookImport(
-        session,
-        tenant=tenant,
-        user_id=user.id,
-        modules=list(await _modules(session, user)),
-        choices=choices,
-        today=await workspace_today(session, user.tenant_id),
-        run_id=run.id,
-        progress=progress,
-    )
-    report = (await engine.run(book)).as_json()
-    run.report = _kept(report)
-    run.rows = report["rows"]
-    if save:
-        record(
-            session,
-            AuditAction.IMPORT_COMPLETED,
-            actor=user,
-            target_type="import",
-            target_id=run.id,
-            details={
-                "kind": ImportKind.WORKBOOK.value,
-                "rows": run.rows,
-                "imported": report["imported"],
-                "skipped": report["skipped_count"],
-                "created": report["created"],
-                "updated": report["updated"],
-            },
+    await import_jobs.lock(session, user.tenant_id)
+    return await _upload(session, upload_id, user)
+
+
+async def _checked(session: AsyncSession, upload: ImportUpload) -> list[dict[str, Any]]:
+    found = await import_uploads.kept_cards(session, upload, "cards")
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "import_not_checked")
+    return found
+
+
+async def _start(
+    session: AsyncSession,
+    upload: ImportUpload,
+    user: CurrentUser,
+    kind: import_jobs.Kind,
+    choices: dict[str, dict[str, str]] | None = None,
+) -> JobOut:
+    """Start the sample, the check or the import of the file: the worker runs it. The
+    sample and the check keep their cards with the file; the import forgets the file."""
+    try:
+        run = await import_jobs.start(
+            session, upload, kind=kind, created_by=user.id, choices=choices
         )
-    return run, report, engine
+    except ImportRunning as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
+    out = _job_out(run, None)
+    await session.commit()
+    return out
 
 
 def _report_out(run: ImportRun, report: dict[str, Any], *, saved: bool) -> ReportOut:
@@ -503,93 +433,42 @@ def _report_out(run: ImportRun, report: dict[str, Any], *, saved: bool) -> Repor
     )
 
 
-def _start(
-    upload: Upload,
-    user: CurrentUser,
-    kind: import_jobs.Kind,
-    choices: dict[str, dict[str, str]],
-) -> JobOut:
-    """Run the sample, the check or the import of the file in the background, in a session
-    of its own: the request's closes when it answers. The sample and the check keep their
-    cards with the file and roll back; the import commits and forgets the file."""
-    assert user.tenant_id is not None
-    tenant_id = user.tenant_id
-
-    async def work(progress: Progress) -> ReportOut | None:
-        book = await _parse(upload.content)
-        if kind == "sample":
-            book = first_clients(book, SAMPLE_CLIENTS)
-        async with get_sessionmaker()() as session:
-            scope_to_tenant(session, tenant_id)
-            run, report, engine = await _import(
-                book,
-                upload.file_name,
-                choices,
-                user,
-                session,
-                save=kind == "import",
-                progress=progress,
-            )
-            if kind == "import":
-                await session.commit()
-                await session.refresh(run)
-                import_uploads.drop(upload)
-                return _report_out(run, report, saved=True)
-            found = await cards(engine)
-            out = _report_out(run, report, saved=False)
-            await session.rollback()
-        # Replaced while it made its cards: they are of the old choices, or of a file
-        # that is no longer waiting.
-        progress.check()
-        if kind == "sample":
-            upload.sample = found
-            return None
-        upload.cards, upload.report, upload.choices = found, out, choices
-        return out
-
-    try:
-        job = import_jobs.start(
-            tenant_id, kind=kind, file_name=upload.file_name, work=work, upload_id=upload.id
-        )
-    except ImportRunning as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
-    if kind == "check":
-        # The cards of an older check no longer hold until this one is done.
-        upload.cards = upload.report = upload.choices = None
-    return _job_out(job)
+def _report(report: dict[str, Any] | None) -> ReportOut | None:
+    return None if report is None else ReportOut.model_validate(report)
 
 
-def _job_out(job: ImportJob) -> JobOut:
-    p = job.progress
+def _job_out(run: ImportJob, report: dict[str, Any] | None) -> JobOut:
     return JobOut(
-        id=job.id,
-        kind=job.kind,
-        file_name=job.file_name,
-        upload_id=job.upload_id,
-        status=job.status,
-        rows_done=p.rows_done,
-        rows_total=p.rows_total,
-        report=job.result,
-        error=job.error,
+        id=run.id,
+        kind=run.kind,
+        file_name=run.file_name,
+        upload_id=run.upload_id,
+        status=run.status,
+        rows_done=run.rows_done,
+        rows_total=run.rows_total,
+        report=_report(report),
+        error=run.error,
     )
 
 
-def _upload_out(upload: Upload) -> UploadOut:
+async def _upload_out(session: AsyncSession, upload: ImportUpload) -> UploadOut:
+    opened = await import_uploads.opened(session, upload)
     return UploadOut(
         id=upload.id,
         file_name=upload.file_name,
-        size=len(upload.content),
+        size=upload.size,
         sheets=[SheetOut(title=title, rows=rows) for title, rows in upload.sheets],
         clients=upload.clients,
-        sampled=upload.sample is not None,
-        checked=upload.cards is not None,
-        report=upload.report,
-        choices=upload.choices or {},
+        sampled=opened.sampled,
+        checked=opened.checked,
+        report=_report(opened.report),
+        choices=opened.choices or {},
     )
 
 
-def _card_out(card: Card, n: int, language: Language) -> CardOut:
-    return CardOut(n=n, number=card.number, more_issues=card.more_issues, **render(card, language))
+def _card_out(card: dict[str, Any], n: int, language: Language) -> CardOut:
+    """A card as the check kept it (import_uploads.kept_card), in the page's language."""
+    return CardOut(n=n, number=card["number"], more_issues=card["more_issues"], **card[language])
 
 
 async def _confirm(system: AsyncSession, user: CurrentUser, body: ExportIn) -> None:
@@ -621,75 +500,98 @@ async def _confirm(system: AsyncSession, user: CurrentUser, body: ExportIn) -> N
 
 
 @router.post("/uploads", status_code=status.HTTP_201_CREATED)
-async def upload_file(body: UploadIn, user: Specialist) -> UploadOut:
+async def upload_file(body: UploadIn, user: Specialist, session: TenantSession) -> UploadOut:
     """Take the workbook to wait on the server in place of the one waiting; nothing goes
     into the CRM yet. A file that cannot be read is refused at once."""
     assert user.tenant_id is not None
+    if await import_jobs.importing(session, user.tenant_id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "import_running")
+    # Reading the file takes seconds: no transaction stays open meanwhile.
+    await session.commit()
+    book = await _read(body.content)
     try:
-        import_jobs.stop(user.tenant_id)
+        await import_jobs.stop(session, user.tenant_id)
     except ImportRunning as error:
         raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
-    book = await _read(body.content)
     clients = book.sheets.get("clients")
-    upload = import_uploads.put(
+    upload = await import_uploads.put(
+        session,
         user.tenant_id,
         file_name=body.file_name,
         content=body.content,
         sheets=[(sheet.title, len(sheet.rows)) for sheet in book.sheets.values()],
         clients=len(clients.rows) if clients else 0,
     )
-    return _upload_out(upload)
+    out = await _upload_out(session, upload)
+    await session.commit()
+    return out
 
 
 @router.get("/uploads/current")
-async def current_upload(user: Specialist) -> UploadOut | None:
+async def current_upload(user: Specialist, session: TenantSession) -> UploadOut | None:
     """The file waiting: the page opened again goes on where it was."""
     assert user.tenant_id is not None
-    upload = import_uploads.current(user.tenant_id)
-    return _upload_out(upload) if upload else None
+    upload = await import_uploads.current(session, user.tenant_id)
+    out = await _upload_out(session, upload) if upload else None
+    await session.commit()
+    return out
 
 
 @router.delete("/uploads/{upload_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def cancel_upload(upload_id: uuid.UUID, user: Specialist) -> Response:
+async def cancel_upload(upload_id: uuid.UUID, user: Specialist, session: TenantSession) -> Response:
     """«Отменить»: the file and its cards are forgotten, the CRM is as it was."""
     assert user.tenant_id is not None
-    upload = _upload(upload_id, user)
+    upload = await _held(session, upload_id, user)
     try:
-        import_jobs.stop(user.tenant_id)
+        await import_jobs.stop(session, user.tenant_id)
     except ImportRunning as error:
         raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
-    import_uploads.drop(upload)
+    await import_uploads.drop(session, upload.id)
+    await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/uploads/{upload_id}/sample", status_code=status.HTTP_202_ACCEPTED)
-async def start_sample(upload_id: uuid.UUID, user: Specialist) -> JobOut:
+async def start_sample(upload_id: uuid.UUID, user: Specialist, session: TenantSession) -> JobOut:
     """Start making the cards of the file's first clients, without writing anything."""
-    return _start(_upload(upload_id, user), user, "sample", {})
+    return await _start(session, await _held(session, upload_id, user), user, "sample")
 
 
 @router.get("/uploads/{upload_id}/sample")
 async def sample_cards(
-    upload_id: uuid.UUID, user: Specialist, language: Annotated[Language, Query()] = "ru"
+    upload_id: uuid.UUID,
+    user: Specialist,
+    session: TenantSession,
+    language: Annotated[Language, Query()] = "ru",
 ) -> list[CardOut]:
-    upload = _upload(upload_id, user)
-    if upload.sample is None:
+    upload = await _upload(session, upload_id, user)
+    found = await import_uploads.kept_cards(session, upload, "sample")
+    await session.commit()
+    if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
-    return [_card_out(card, n, language) for n, card in enumerate(upload.sample)]
+    return [_card_out(card, n, language) for n, card in enumerate(found)]
 
 
 @router.post("/uploads/{upload_id}/check", status_code=status.HTTP_202_ACCEPTED)
-async def start_check(upload_id: uuid.UUID, body: ChoicesIn, user: Specialist) -> JobOut:
+async def start_check(
+    upload_id: uuid.UUID, body: ChoicesIn, user: Specialist, session: TenantSession
+) -> JobOut:
     """Start finding what loading the whole file would do, and every card it would make,
     without writing anything."""
-    return _start(_upload(upload_id, user), user, "check", body.choices)
+    upload = await _held(session, upload_id, user)
+    return await _start(session, upload, user, "check", body.choices)
 
 
 @router.get("/uploads/{upload_id}/cards")
-async def list_cards(upload_id: uuid.UUID, user: Specialist) -> list[CardSummaryOut]:
+async def list_cards(
+    upload_id: uuid.UUID, user: Specialist, session: TenantSession
+) -> list[CardSummaryOut]:
     """The cards of the check, a line each: the specialist opens any of them."""
-    found = _checked(_upload(upload_id, user))
-    return [CardSummaryOut(number=card.number, **summary(card, n)) for n, card in enumerate(found)]
+    found = await _checked(session, await _upload(session, upload_id, user))
+    await session.commit()
+    return [
+        CardSummaryOut(n=n, number=card["number"], **card["line"]) for n, card in enumerate(found)
+    ]
 
 
 @router.get("/uploads/{upload_id}/cards/{n}")
@@ -697,43 +599,48 @@ async def get_card(
     upload_id: uuid.UUID,
     n: int,
     user: Specialist,
+    session: TenantSession,
     language: Annotated[Language, Query()] = "ru",
 ) -> CardOut:
     """One card of the check by its place in the list: no client's data in the address."""
-    found = _checked(_upload(upload_id, user))
+    found = await _checked(session, await _upload(session, upload_id, user))
+    await session.commit()
     if not 0 <= n < len(found):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found")
     return _card_out(found[n], n, language)
 
 
 @router.post("/uploads/{upload_id}/import", status_code=status.HTTP_202_ACCEPTED)
-async def start_import(upload_id: uuid.UUID, body: ChoicesIn, user: Specialist) -> JobOut:
+async def start_import(
+    upload_id: uuid.UUID, body: ChoicesIn, user: Specialist, session: TenantSession
+) -> JobOut:
     """Load the checked file into the CRM: the specialist has looked through its cards."""
-    upload = _upload(upload_id, user)
-    if upload.cards is None:
+    upload = await _held(session, upload_id, user)
+    opened = await import_uploads.opened(session, upload)
+    if not opened.checked:
         raise HTTPException(status.HTTP_409_CONFLICT, "import_not_checked")
-    if _chosen(body.choices) != _chosen(upload.choices or {}):
+    if _chosen(body.choices) != _chosen(opened.choices or {}):
         # The cards she looked through were made with other choices: checked again first.
         raise HTTPException(status.HTTP_409_CONFLICT, "import_choices_changed")
-    return _start(upload, user, "import", upload.choices or {})
+    return await _start(session, upload, user, "import")
 
 
 @router.get("/jobs")
-async def running_jobs(user: Specialist) -> list[JobOut]:
+async def running_jobs(user: Specialist, session: TenantSession) -> list[JobOut]:
     """The workspace's run still going: the page shows it after a reload."""
     assert user.tenant_id is not None
-    return [_job_out(job) for job in import_jobs.running(user.tenant_id)]
+    return [_job_out(run, None) for run in await import_jobs.running(session, user.tenant_id)]
 
 
 @router.get("/jobs/{job_id}")
-async def get_job(job_id: uuid.UUID, user: Specialist) -> JobOut:
-    """How far a run is, with its report once done. Another workspace's run, or one the
-    server lost in a restart, is not found."""
+async def get_job(job_id: uuid.UUID, user: Specialist, session: TenantSession) -> JobOut:
+    """How far a run is, with its report once done. Another workspace's run, or one
+    finished long ago, is not found."""
     assert user.tenant_id is not None
-    job = import_jobs.get(job_id, user.tenant_id)
-    if job is None:
+    run = await import_jobs.get(session, job_id, user.tenant_id)
+    if run is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "import_job_not_found")
-    return _job_out(job)
+    return _job_out(run, await import_jobs.result(session, run))
 
 
 @router.get("")

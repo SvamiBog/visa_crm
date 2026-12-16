@@ -12,7 +12,7 @@ from app.models.contact import (
     DocumentKind,
     Messenger,
 )
-from app.models.data_import import ImportKind, ImportRow, ImportRun
+from app.models.data_import import ImportJob, ImportKind, ImportRow, ImportRun, ImportUpload
 from app.models.dictionaries import (
     Hall,
     LeadChannel,
@@ -98,9 +98,11 @@ __all__ = [
     "EmployeeCase",
     "ExchangeRate",
     "Hall",
+    "ImportJob",
     "ImportKind",
     "ImportRow",
     "ImportRun",
+    "ImportUpload",
     "JobState",
     "LeadChannel",
     "Messenger",

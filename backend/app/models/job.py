@@ -34,6 +34,9 @@ class JobState(StrEnum):
 # queries that name the index: a bound parameter there fails once the database plans the
 # statement generically (after five runs on one connection).
 KEY_TAKEN = "key IS NOT NULL AND state IN ('queued', 'running')"
+# The most a payload may take in bytes, and what a key may be made of.
+PAYLOAD_LIMIT = 4096
+KEY_PATTERN = "^[a-z0-9_.:-]+$"
 
 
 class BackgroundJob(Base):
@@ -51,6 +54,10 @@ class BackgroundJob(Base):
             "(state IN ('done', 'failed')) = (finished_at IS NOT NULL)", name="finished_when"
         ),
         CheckConstraint("jsonb_typeof(payload) = 'object'", name="payload_object"),
+        # Ids and short facts only (migration 0059, debt Д-69): a payload past this, or a
+        # key that is more than a plain name, is refused whatever the caller passes.
+        CheckConstraint(f"pg_column_size(payload) <= {PAYLOAD_LIMIT}", name="payload_small"),
+        CheckConstraint(f"key IS NULL OR key ~ '{KEY_PATTERN}'", name="key_plain"),
         # One live job per key in each workspace, and one among the platform's own jobs: a
         # scheduled job exists once however many workers start, and no workspace's key
         # touches the platform's or another workspace's.

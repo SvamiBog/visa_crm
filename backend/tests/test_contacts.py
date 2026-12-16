@@ -7,8 +7,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.api import contacts
-from app.core import import_jobs, storage
-from tests.support.helpers import MakeUser, give_cases, login, workspace_today
+from app.core import storage
+from tests.support.helpers import MakeUser, a_running_import, give_cases, login, workspace_today
 from tests.test_cases import open_case
 from tests.test_documents import _all_waiting, upload
 
@@ -820,7 +820,7 @@ async def test_a_storage_failure_does_not_keep_the_card(
 
 
 async def test_a_card_is_not_deleted_while_an_import_runs(
-    client: AsyncClient, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     """An import writing cards now could put back what the deletion takes away."""
     tenant_id = await as_specialist(client, make_user)
@@ -829,11 +829,7 @@ async def test_a_card_is_not_deleted_while_an_import_runs(
     assert opened.status_code == 201, opened.text
     [case] = opened.json()
 
-    def an_import(tenant: UUID) -> list[import_jobs.ImportJob]:
-        assert str(tenant) == str(tenant_id)
-        return [import_jobs.ImportJob(uuid4(), tenant, "import", "clients.xlsx")]
-
-    monkeypatch.setattr(import_jobs, "running", an_import)
+    await a_running_import(owner_engine, UUID(str(tenant_id)))
     for url in (f"{BASE}/{contact['id']}", f"/api/cases/{case['id']}"):
         busy = await client.delete(url)
         assert (busy.status_code, busy.json()) == (409, {"detail": "import_running"})

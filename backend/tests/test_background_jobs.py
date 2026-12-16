@@ -480,7 +480,8 @@ async def test_a_run_past_its_kinds_limit_has_failed(queue: AsyncEngine):
         "TimeoutError",
         None,
     )
-    assert all(kind.timeout <= jobs.LEASE * 3 for kind in worker.KINDS.values())
+    # No kind holds a slot for long: the longest is the import's hour (backlog 4.1.3).
+    assert all(kind.timeout <= 3600 + 60 for kind in worker.KINDS.values())
 
 
 async def test_a_stopped_worker_finishes_the_job_in_hand_and_takes_no_more(queue: AsyncEngine):
@@ -490,7 +491,7 @@ async def test_a_stopped_worker_finishes_the_job_in_hand_and_takes_no_more(queue
     assert await add("note", A)
     assert await add("note", B)
     stop = asyncio.Event()
-    task = asyncio.create_task(worker.run(stop, kinds))
+    task = asyncio.create_task(worker.run(stop, kinds, slots=1))
     await asyncio.wait_for(handler.started.wait(), 5)
 
     stopping = asyncio.create_task(worker.stopped(task, stop))
@@ -500,6 +501,116 @@ async def test_a_stopped_worker_finishes_the_job_in_hand_and_takes_no_more(queue
 
     assert len(handler.runs) == 1
     assert sorted(r["state"] for r in await rows(queue)) == ["done", "queued"]
+
+
+async def test_a_worker_runs_as_many_jobs_at_once_as_it_has_slots(queue: AsyncEngine):
+    """A long import does not hold the others (backlog 4.1.3): with three slots two jobs of
+    workspaces run at once (the third slot is the platform's), the third waits."""
+    started: list[uuid.UUID] = []
+    two, go = asyncio.Event(), asyncio.Event()
+
+    async def slow(session: AsyncSession, job: Job) -> None:
+        started.append(job.id)
+        if len(started) == 2:
+            two.set()
+        await go.wait()
+
+    for tenant_id in (A, B, A):
+        assert await add("slow", tenant_id)
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run(stop, {"slow": worker.Kind(slow)}, slots=3))
+    await asyncio.wait_for(two.wait(), 5)
+    await asyncio.sleep(worker.POLL + 0.5)  # a round of the worker with both slots taken
+    assert len(started) == 2
+
+    go.set()
+    for _ in range(100):
+        if sorted(r["state"] for r in await rows(queue)) == ["done"] * 3:
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.wait_for(worker.stopped(task, stop), 5)
+    assert len(started) == 3
+    assert sorted(r["state"] for r in await rows(queue)) == ["done"] * 3
+
+
+@pytest.mark.parametrize(
+    ("job", "check"),
+    [
+        # Ids only go in a payload (Д-69): a client's file or text would not fit.
+        ({"kind": "note", "payload": {"text": "x" * 5000}}, "ck_background_jobs_payload_small"),
+        ({"kind": "note", "key": "Rates refresh"}, "ck_background_jobs_key_plain"),
+        ({"kind": "note", "key": "client:Иванов"}, "ck_background_jobs_key_plain"),
+    ],
+)
+async def test_the_queue_refuses_a_large_payload_and_a_key_that_is_not_a_plain_name(
+    queue: AsyncEngine, job: dict, check: str
+):
+    with pytest.raises(DBAPIError, match=check):
+        await add(tenant_id=A, **job)
+    assert await rows(queue) == []
+
+
+async def test_the_jobs_the_site_queues_fit_the_checks(queue: AsyncEngine):
+    assert await add("import.run", A, payload={"run": str(uuid.uuid4())})
+    for name, kind in worker.KINDS.items():
+        if kind.platform:
+            assert await add(name, key=name)
+    assert len(await rows(queue)) == 1 + sum(k.platform for k in worker.KINDS.values())
+
+
+async def test_one_slot_stays_for_the_platform_while_workspaces_wait(queue: AsyncEngine):
+    """Imports of workspaces take up to an hour: they never take the last slot, so the
+    rates and the cleanups run on time (backlog 4.1.3)."""
+    started: list[str] = []
+    go = asyncio.Event()
+
+    async def slow(session: AsyncSession, job: Job) -> None:
+        started.append(f"slow {job.tenant_id}")
+        await go.wait()
+
+    async def tick(session: AsyncSession, job: Job) -> None:
+        started.append("tick")
+
+    assert await add("slow", A)
+    assert await add("slow", B)
+    assert await add("tick")
+    kinds = {"slow": worker.Kind(slow), "tick": worker.Kind(tick, platform=True)}
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run(stop, kinds, slots=2))
+    for _ in range(50):
+        if "tick" in started:
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(worker.POLL + 0.5)  # a round of the worker with a slot free
+    assert started == [f"slow {A}", "tick"]
+
+    go.set()
+    for _ in range(100):
+        if len(started) == 3:
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.wait_for(worker.stopped(task, stop), 5)
+    assert started == [f"slow {A}", "tick", f"slow {B}"]
+
+
+async def test_a_cancelled_worker_returns_every_job_in_hand_to_the_queue(
+    queue: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(worker, "GRACE", 0.2)
+    handler = Recorder()
+    handler.hold = asyncio.Event()  # never set
+    assert await add("note", A)
+    assert await add("note", B)
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run(stop, {"note": worker.Kind(handler)}, slots=3))
+    for _ in range(50):
+        if len(handler.runs) == 2:
+            break
+        await asyncio.sleep(0.1)
+
+    await asyncio.wait_for(worker.stopped(task, stop), 5)
+
+    assert [(r["state"], r["attempts"]) for r in await rows(queue)] == [("queued", 0)] * 2
 
 
 async def test_a_job_still_running_when_the_grace_ends_goes_back_to_the_queue(

@@ -15,7 +15,9 @@ from httpx import AsyncClient, Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import worker
 from app.core.clock import DEFAULT_TIMEZONE
+from app.core.import_jobs import JOB_KIND
 
 PASSWORD = "correct-horse-battery"
 NEW_PASSWORD = "staple-and-a-pony-42"
@@ -191,18 +193,41 @@ async def give_cases(owner_engine: AsyncEngine, email: str, *case_ids: str) -> N
 IMPORT_WAIT = 60  # seconds
 
 
+async def run_imports() -> bool:
+    """Run one due run of an import, as the worker would (the tests' app has no worker
+    inside, app/worker.py); False when none was due."""
+    return await worker.run_one({JOB_KIND: worker.KINDS[JOB_KIND]})
+
+
+async def a_running_import(owner_engine: AsyncEngine, tenant_id: uuid.UUID) -> uuid.UUID:
+    """A run of an import of the workspace, waiting for the worker or writing cards now."""
+    run_id = uuid.uuid4()
+    async with owner_engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO import_jobs (id, tenant_id, kind, status, file_name) "
+                "VALUES (:id, :tenant, 'import', 'running', 'clients.xlsx')"
+            ),
+            {"id": run_id, "tenant": tenant_id},
+        )
+    return run_id
+
+
 async def finished_import(client: AsyncClient, started: Response) -> dict:
-    """The job an import request started (202), once it is no longer running."""
+    """The job an import request started (202), once it is no longer running: the worker's
+    runs of imports are run meanwhile."""
     assert started.status_code == 202, started.text
-    job = started.json()
     deadline = time.monotonic() + IMPORT_WAIT
-    while job["status"] == "running":
-        assert time.monotonic() < deadline, "the import job did not finish"
-        await asyncio.sleep(0.02)
-        polled = await client.get(f"/api/imports/jobs/{job['id']}")
+    while True:
+        # Asked first: the run may have ended since it started.
+        polled = await client.get(f"/api/imports/jobs/{started.json()['id']}")
         assert polled.status_code == 200, polled.text
         job = polled.json()
-    return job
+        if job["status"] != "running":
+            return job
+        assert time.monotonic() < deadline, "the import job did not finish"
+        if not await run_imports():
+            await asyncio.sleep(0.02)
 
 
 async def uploaded(client: AsyncClient, body: dict) -> dict:

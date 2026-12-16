@@ -7,10 +7,11 @@ workspace sees nothing, and «Отменить» forgets the file."""
 import base64
 from datetime import date
 
-import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app import worker
 from app.core import import_uploads
 from tests.support.helpers import MakeUser, finished_import, import_report, login, uploaded
 from tests.test_data_import import BOOK, PAYMENTS, body, count, mail_system, rows
@@ -295,20 +296,32 @@ async def test_another_workspace_sees_no_file_and_no_cards(
 
 
 async def test_a_file_is_forgotten_a_day_after_its_last_use(
-    client: AsyncClient, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     await make_user("spec@example.com")
     await login(client, "spec@example.com")
-    now = [1000.0]
-    monkeypatch.setattr(import_uploads, "_now", lambda: now[0])
     upload = await uploaded(client, body(MANY))
 
-    now[0] += import_uploads.KEEP - 1
+    async def used_ago(seconds: int) -> None:
+        async with owner_engine.begin() as conn:
+            await conn.execute(
+                text("UPDATE import_uploads SET used_at = now() - make_interval(secs => :s)"),
+                {"s": seconds},
+            )
+
+    await used_ago(import_uploads.KEEP - 60)
+    # A use moves the day on.
     assert (await ok(await client.get(f"{API}/uploads/current")))["id"] == upload["id"]  # type: ignore[index]
-    now[0] += import_uploads.KEEP - 1
+    await used_ago(import_uploads.KEEP - 60)
     assert (await ok(await client.get(f"{API}/uploads/current")))["id"] == upload["id"]  # type: ignore[index]
-    now[0] += import_uploads.KEEP + 1
+    await used_ago(import_uploads.KEEP + 1)
     assert await ok(await client.get(f"{API}/uploads/current")) is None
+    # The worker's hourly cleanup takes it out of the database.
+    cleanup = {"imports.clean": worker.KINDS["imports.clean"]}
+    await worker.schedule(cleanup)
+    assert await worker.run_one(cleanup)
+    async with owner_engine.connect() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM import_uploads")) == 0
 
 
 async def test_a_case_priced_in_another_currency_shows_its_price_in_the_base_one(

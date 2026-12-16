@@ -11,8 +11,8 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core import import_jobs, rates
-from tests.support.helpers import MakeUser, login
+from app.core import rates
+from tests.support.helpers import MakeUser, a_running_import, login
 from tests.test_finances import countries, finance_url, open_case
 
 MONEY = "/api/dictionaries/money"
@@ -214,17 +214,11 @@ async def test_the_new_base_is_one_she_accepts(
 
 
 async def test_not_while_an_import_writes(
-    client: AsyncClient,
-    make_user: MakeUser,
-    owner_engine: AsyncEngine,
-    monkeypatch: pytest.MonkeyPatch,
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     tenant_id = await specialist(client, make_user, owner_engine)
     await pay(client, await open_case(client), "100", "USD")
-    job = import_jobs.ImportJob(
-        id=uuid.uuid4(), tenant_id=tenant_id, kind="import", file_name="history.xlsx"
-    )
-    monkeypatch.setitem(import_jobs._jobs, job.id, job)
+    await a_running_import(owner_engine, tenant_id)
 
     response = await client.patch(MONEY, json={"base_currency": "PLN"})
     assert response.status_code == 409, response.text

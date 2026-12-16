@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidTag
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import documents, storage, templates
@@ -28,7 +28,15 @@ from app.core.crypto import (
     unseal,
 )
 from app.core.two_factor import totp_secret_aad
-from app.models import ContactDocument, DocumentTemplate, Tenant, User, VaultEntry
+from app.models import (
+    ContactDocument,
+    DocumentTemplate,
+    ImportJob,
+    ImportUpload,
+    Tenant,
+    User,
+    VaultEntry,
+)
 
 
 def tenant_key_aad(tenant_id: uuid.UUID) -> bytes:
@@ -189,6 +197,11 @@ async def rekey_workspace(session: AsyncSession, tenant_id: uuid.UUID) -> Rekeye
                 updated_at=VaultEntry.updated_at,
             )
         )
+    # The file waiting for import and the runs of it hold only copies (backlog 4.1.3): they
+    # are forgotten rather than sealed again, and the page asks for the file anew. An import
+    # that was writing has ended before the row above was held (hold_base).
+    await session.execute(delete(ImportJob).where(ImportJob.tenant_id == tenant_id))
+    await session.execute(delete(ImportUpload).where(ImportUpload.tenant_id == tenant_id))
     tenant.vault_key_encrypted = seal(new, aad)
     await session.flush()
     return Rekeyed(vault_entries=len(entries), files=files)

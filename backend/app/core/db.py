@@ -138,6 +138,12 @@ def scope_to_system(session: AsyncSession) -> None:
     _set_scope(session, _SYSTEM)
 
 
+def scoped_tenant(session: AsyncSession) -> uuid.UUID | None:
+    """The workspace the session is limited to; None for the system scope or none."""
+    scope = session.info.get(_SCOPE_KEY)
+    return scope if isinstance(scope, uuid.UUID) else None
+
+
 def _set_scope(session: AsyncSession, scope: uuid.UUID | str) -> None:
     if session.in_transaction():
         raise RuntimeError("Set the RLS scope before the session runs its first query")

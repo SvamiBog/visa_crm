@@ -28,6 +28,7 @@ from sqlalchemy import and_, delete, func, literal_column, or_, select, text, up
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import scoped_tenant
 from app.models import BackgroundJob, JobState
 from app.models.job import KEY_TAKEN
 
@@ -75,7 +76,12 @@ async def enqueue(
     the same key still waits or runs: then nothing is added.
 
     An employee's session cannot add a job (the `employee_scope` policy of migration 0057):
-    an action an employee may take adds its job in a session of its own."""
+    an action an employee may take adds its job in a session of its own. A workspace's
+    session adds only its own workspace's jobs (debt Д-70): a caller that passes another
+    workspace's id is a bug, refused before anything is written."""
+    scope = scoped_tenant(session)
+    if scope is not None and tenant_id != scope:
+        raise ValueError("a workspace's session adds only its own workspace's jobs")
     added = await session.execute(
         insert(BackgroundJob)
         .values(
