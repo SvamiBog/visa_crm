@@ -15,10 +15,12 @@ the format: a field added there and not described here fails them.
 import copy
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.data_format import (
     APPLICANT_DATA,
@@ -32,7 +34,9 @@ from app.core.data_format import (
     Sheet,
     ValueType,
 )
+from app.core.data_import.report import DEFAULT_SUBMISSION
 from app.core.money import CURRENCIES
+from app.core.queues import deadline
 from app.core.workbook import MAX_BYTES, MAX_ROWS
 from app.models import (
     Country,
@@ -914,7 +918,8 @@ _EXAMPLE_RU: dict[str, Any] = {
                     "purpose": "Туризм",
                     "source": "Франция 2026",
                     # No `deadline_on`: the CRM counts it from the workspace's France
-                    # direction, as the prompt tells the AI (backlog 1.25).
+                    # direction, as the prompt tells the AI (backlog 1.25); `example` writes
+                    # it only for a workspace without one.
                     "attempts": [
                         {"sent_on": "2026-05-01", "outcome": "expired"},
                         {"sent_on": "2026-07-01"},
@@ -986,10 +991,48 @@ def _trim(record: dict[str, Any], section: str, main: bool, applicant_data: bool
     return out
 
 
-def example(volume: Volume, language: str, *, applicant_data: bool) -> dict[str, Any]:
+# France's window from the day an application is sent (backlog 1.25).
+FRANCE_WINDOW_DAYS = 60
+
+
+async def counts_france_window(session: AsyncSession) -> bool:
+    """Whether the workspace has a France direction from the example's country of submission
+    with a window, so the import can count an attempt's last day itself."""
+    destination, submission = aliased(Country), aliased(Country)
+    rule = await session.scalar(
+        select(CountryRule.id)
+        .join(destination, CountryRule.destination_id == destination.id)
+        .join(submission, CountryRule.submission_id == submission.id)
+        .where(
+            destination.code == "FR",
+            submission.code == DEFAULT_SUBMISSION,
+            CountryRule.window_days.is_not(None),
+        )
+        .limit(1)
+    )
+    return rule is not None
+
+
+def _with_deadlines(data: dict[str, Any]) -> None:
+    """The France attempts with their last day written out: a workspace that keeps only its
+    own directions has no France window, and its import would skip them (check of
+    15.12.2026)."""
+    for client in data["clients"]:
+        for case in client.get("cases", []):
+            for attempt in case.get("attempts", []):
+                sent = date.fromisoformat(attempt["sent_on"])
+                attempt["deadline_on"] = deadline(sent, FRANCE_WINDOW_DAYS).isoformat()
+
+
+def example(
+    volume: Volume, language: str, *, applicant_data: bool, france_window: bool = True
+) -> dict[str, Any]:
     """A file of the format with invented clients, for the volume, in the language; the visa
-    form's fields only with `applicant_data`."""
+    form's fields only with `applicant_data`; the France attempts' last day only without the
+    workspace's `france_window`."""
     data = copy.deepcopy(_EXAMPLE_RU)
+    if not france_window:
+        _with_deadlines(data)
     if language != "ru":
         data = _english(data)
     main = volume == "main"

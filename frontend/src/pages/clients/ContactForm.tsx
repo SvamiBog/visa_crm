@@ -125,18 +125,18 @@ export function useTakenMessages(
   const message = (field: "phone" | "telegram"): ReactNode => {
     const text = at(field);
     if (!text || taken?.code !== `${field}_taken`) return text;
+    // The two ways out stand on a row of their own under the message, apart from each
+    // other: inline after the text the link broke around the button, and a press on the
+    // link's second line landed on «Всё равно сохранить» (check of 15.12.2026).
     return (
       <>
-        {text}
-        {duplicate && (
-          <>
-            {" "}
-            <Link to={`/app/clients/${duplicate}`}>{t("contacts.openExisting")}</Link>
-          </>
-        )}{" "}
-        <button type="button" className="btn btn-sm" disabled={pending} onClick={saveAnyway}>
-          {t("contacts.saveAnyway")}
-        </button>
+        {text}{" "}
+        <span className="taken-actions">
+          {duplicate && <Link to={`/app/clients/${duplicate}`}>{t("contacts.openExisting")}</Link>}
+          <button type="button" className="btn btn-sm" disabled={pending} onClick={saveAnyway}>
+            {t("contacts.saveAnyway")}
+          </button>
+        </span>
       </>
     );
   };

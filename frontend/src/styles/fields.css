@@ -329,6 +329,32 @@
   cursor: default;
 }
 
+/* The ways out of «телефон уже есть у другой карточки» (backlog 1.24): a row under the
+   message, the link whole and the button 8px from it, as in every row of buttons */
+.field-error > .taken-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  /* with the notes' own 4px, the hint under the row stands 8px off, as the message above */
+  margin-bottom: 4px;
+}
+
+.taken-actions > a {
+  white-space: nowrap;
+}
+
+/* On a touch screen the link is a finger-sized target beside its 44px button
+   (decisions «Читаемость во всех темах»), as a payment's «Изменить» is */
+@media (pointer: coarse) {
+  .taken-actions > a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 /* A mistake focused: the ring red with the frame and the label, not the theme's colour */
 .field [aria-invalid="true"]:focus,
 .row-editor [aria-invalid="true"]:focus,

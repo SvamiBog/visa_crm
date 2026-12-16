@@ -144,6 +144,16 @@ test("the card's «Кейсы» heading is as large as the screen's other h3", a
   });
 });
 
+test("the text under the employees page's title is of one size", async ({ page }) => {
+  await page.goto("/app/employees");
+  const header = page.locator(".page-header").first();
+  await expect(header).toContainText(t("employees.casesHint"));
+  const sizes = await header
+    .locator(":scope > div > :not(h1)")
+    .evaluateAll((lines) => [...new Set(lines.map((line) => getComputedStyle(line).fontSize))]);
+  expect(sizes, "the lines under the title").toHaveLength(1);
+});
+
 test("a registrar's block hints stand off the fields under them", async ({ page }) => {
   await page.goto("/app/dictionaries");
   await page.getByRole("tab", { name: t("dict.tab.registrars"), exact: true }).click();

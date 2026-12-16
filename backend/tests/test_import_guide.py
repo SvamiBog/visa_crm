@@ -56,6 +56,53 @@ async def test_each_example_loads_into_an_empty_workspace_without_a_mistake(
     assert (again["created"], again["updated"], again["skipped"]) == ({}, {}, [])
 
 
+@pytest.mark.parametrize("language", ["ru", "en"])
+async def test_the_full_example_loads_where_the_workspace_has_no_france(
+    client: AsyncClient, make_user: MakeUser, language: str
+):
+    """A specialist who keeps only her own directions (Poland, say) tried «Всё» and saw two
+    France attempts skipped for want of a window (check of 15.12.2026). Without the
+    workspace's France window the example writes the window's last day itself, and loads."""
+    await specialist(client, make_user, "spec@example.com")
+    for name, kind in DEFAULT_SYSTEMS:
+        system = {"name": name, "kind": kind.value}
+        await ok(await client.post("/api/dictionaries/vault-systems", json=system))
+    countries = {c["code"]: c["id"] for c in await ok(await client.get("/api/reference/countries"))}
+    for rule in await ok(await client.get("/api/reference/rules")):
+        if rule["destination_id"] == countries["FR"]:
+            response = await client.delete(f"/api/reference/rules/{rule['id']}")
+            assert response.status_code == 204, response.text
+    response = await client.get(f"{API}/example", params={"volume": "all", "language": language})
+    assert response.status_code == 200, response.text
+    file = {"file_name": "example.json", "content": base64.b64encode(response.content).decode()}
+
+    report = await import_report(client, file)
+
+    assert (report["skipped"], report["warnings"]) == ([], [])
+    cases = [k for c in response.json()["clients"] for k in c.get("cases", [])]
+    attempts = [a for k in cases for a in k.get("attempts", [])]
+    assert report["created"]["attempts"] == len(attempts) == 2
+    # France's 60 days from the day the attempt was sent, as the CRM counts them.
+    assert [(a["sent_on"], a.get("deadline_on")) for a in attempts] == [
+        ("2026-05-01", "2026-06-30"),
+        ("2026-07-01", "2026-08-30"),
+    ]
+
+
+async def test_the_example_leaves_the_deadline_to_the_crm_where_france_has_its_window(
+    client: AsyncClient, make_user: MakeUser
+):
+    await specialist(client, make_user, "spec@example.com")
+    response = await client.get(f"{API}/example", params={"volume": "all"})
+    attempts = [
+        a
+        for c in response.json()["clients"]
+        for k in c.get("cases", [])
+        for a in k.get("attempts", [])
+    ]
+    assert attempts and not any("deadline_on" in a for a in attempts)
+
+
 async def test_the_prompt_and_the_description_carry_the_workspace_lists(
     client: AsyncClient, make_user: MakeUser
 ):

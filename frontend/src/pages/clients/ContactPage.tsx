@@ -41,7 +41,7 @@ import { formatSize, readBase64 } from "../../files";
 import { byId } from "../../reference";
 import { contentLines } from "../../deletion";
 import { deferDelete, useDeleting } from "../../undo";
-import { useWorkspace } from "../../workspace";
+import { useTimeZone, useWorkspace } from "../../workspace";
 import { AttentionList } from "../cabinet/Attention";
 import { ContactVault } from "../vault/Vault";
 import {
@@ -543,6 +543,7 @@ function ContactDetails({
   const lists = useContactLists();
   const channels = useMemo(() => byId(lists.channels), [lists.channels]);
   const partners = useMemo(() => byId(lists.partners), [lists.partners]);
+  const timeZone = useTimeZone();
   const c = card.contact;
   const telegram = telegramUrl(c.telegram);
   return (
@@ -569,7 +570,7 @@ function ContactDetails({
       <Row label={t("contacts.channel")}>{channels.get(c.lead_channel_id ?? "")?.name}</Row>
       <Row label={t("contacts.partner")}>{partners.get(c.partner_id ?? "")?.name}</Row>
       <Row label={t("contacts.firstContact")}>
-        {new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
+        {new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone }).format(
           new Date(c.created_at),
         )}
       </Row>
@@ -675,6 +676,7 @@ function DocumentFiles({
   fileStorage: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const timeZone = useTimeZone();
   const confirm = useConfirm();
   const me = useMe();
   const queryClient = useQueryClient();
@@ -717,7 +719,7 @@ function DocumentFiles({
   };
   const mayDelete = (document: ContactDocument) =>
     me.data?.role === "specialist" || document.uploaded_by === me.data?.id;
-  const added = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const added = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone });
 
   if (documents.length === 0 && !fileStorage) return null;
   return (

@@ -15,6 +15,7 @@ import {
 } from "../../vault";
 import { Field, useFieldErrors } from "../../components/Field";
 import { ErrorAlert, Row } from "../clients/ui";
+import { useTimeZone } from "../../workspace";
 
 // The vault's blocks (backlog 1.7): a client's accounts on their card and the
 // workspace's own accounts on the «Сейф» page.
@@ -117,6 +118,7 @@ export function VaultEntryView({
 }) {
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const { t, i18n } = useTranslation();
+  const timeZone = useTimeZone();
   const confirm = useConfirm();
   const refresh = useRefreshVault();
   const [shown, setShown] = useState<string | null>(null);
@@ -157,7 +159,7 @@ export function VaultEntryView({
     }
   };
   const savedOn = entry.password_updated_at
-    ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" }).format(
+    ? new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone }).format(
         new Date(entry.password_updated_at),
       )
     : null;

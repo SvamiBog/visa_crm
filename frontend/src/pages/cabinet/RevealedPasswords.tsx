@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { apiGet } from "../../api";
 import { ErrorAlert } from "../clients/ui";
 import { cardPath } from "../clients/cardTabs";
+import { useTimeZone } from "../../workspace";
 
 // Letting an employee go (backlog Т.15): the vault passwords they know (revealed, added
 // or typed), from the audit log, and whether someone else changed each since — the rest
@@ -33,7 +34,8 @@ export function RevealedPasswords({
     queryKey: ["employees", employee.id, "revealed-passwords"],
     queryFn: () => apiGet<RevealedPassword[]>(`/employees/${employee.id}/revealed-passwords`),
   });
-  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium" });
+  const timeZone = useTimeZone();
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: "medium", timeZone });
   const left = list.data?.filter((r) => !r.changed_since).length ?? 0;
 
   return (
