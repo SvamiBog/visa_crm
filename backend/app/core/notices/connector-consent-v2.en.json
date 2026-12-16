@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "language": "en",
+  "text": {
+    "title": "Connect {app} ({host}) to the “{workspace}” workspace?",
+    "lead": "You are signed in as {email}.",
+    "started": "Allow only if you started this connection yourself, from your own Claude organization on the Team or Enterprise plan.",
+    "scope": "What to allow",
+    "scopeRead": "Read only",
+    "scopeReadHint": "Claude finds clients and answers questions about them. It changes nothing in the CRM.",
+    "scopeWrite": "Read and edit",
+    "scopeWriteHint": "Claude will also be able to mark items of the document package, add notes and trips, enter bookings already made and move cases to another stage, except “Result”. It will not be able to delete records or change money or the vault.",
+    "instruction": "By clicking Allow, you instruct VisaCRM to send this workspace's client data to your Claude (Anthropic, including in the USA), as listed in and under the “Connected apps” section of your agreement with VisaCRM."
+  }
+}

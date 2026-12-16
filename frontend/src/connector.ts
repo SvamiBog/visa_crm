@@ -6,42 +6,25 @@ import type { Language } from "./i18n";
 // docs/decisions/claude-connector.md). Claude opens /oauth/authorize, the server sends the
 // browser to /connect?request=…, and this page asks her. The consent's text comes from the
 // API, not the locales: it is versioned and hashed, and the version and hash she saw go
-// back with «Разрешить» into the grant and the audit log.
+// back with «Разрешить» into the grant and the audit log. Since text version 2 the screen
+// is short (decisions → «Короткий экран подключения»): the rest is in her agreement.
 
 /** Rights a grant may hold: reading, or reading and the routine edits (backlog 3.20.7). */
 export const READ_SCOPE = "crm.read";
 export const WRITE_SCOPE = "crm.read crm.write";
 
-/** The consent's wording in one language, with the workspace, account and app filled in. */
+/** The consent's wording in one language (text version 2), with the app, its address, the
+ * workspace and the account filled in. */
 export type NoticeText = {
   title: string;
   lead: string;
-  leadWarning: string;
-  transfer: string;
+  started: string;
   scope: string;
   scopeRead: string;
   scopeReadHint: string;
   scopeWrite: string;
   scopeWriteHint: string;
-  writeNote: string;
-  gets: string;
-  getsIntro: string;
-  getsItems: string[];
-  withheld: string;
-  withheldItems: string[];
-  withheldOutro: string;
-  controller: string;
-  notesWarning: string;
-  confirm: string;
-  checkPlan: string;
-  checkPlanHint: string;
-  checkCountry: string;
-  checkCountryHint: string;
-  checkClients: string;
-  checkClientsHint: string;
-  revoke: string;
-  revokeHistory: string;
-  memory: string;
+  instruction: string;
 };
 
 export type Consent = {
@@ -62,9 +45,6 @@ export type Allow = {
   version: number;
   hash: string;
   scope: string;
-  team_plan: true;
-  country: true;
-  clients_informed: true;
   code: string;
 };
 
