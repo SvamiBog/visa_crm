@@ -2,6 +2,7 @@ import asyncio
 import threading
 import time
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -215,7 +216,10 @@ async def test_password_checks_run_a_few_at_a_time(
 
 
 async def test_failed_logins_from_one_client_are_limited(
-    client: AsyncClient, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
+    make_user: MakeUser,
+    monkeypatch: pytest.MonkeyPatch,
+    owner_engine: AsyncEngine,
 ):
     # Whoever tries addresses or passwords from one place gets a pause, before any
     # password is checked: not even the right one passes, so the pause tells nothing.
@@ -232,8 +236,11 @@ async def test_failed_logins_from_one_client_are_limited(
     async with from_address(client, "203.0.113.7") as other:
         assert (await login(other, "anna@example.com")).status_code == 200
     # The pause ends when the misses are older than the window.
-    later = security._monotonic() + CLIENT_WINDOW.total_seconds() + 1
-    monkeypatch.setattr(security, "_monotonic", lambda: later)
+    async with owner_engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE login_client_tries SET tried_at = tried_at - CAST(:window AS interval)"),
+            {"window": CLIENT_WINDOW + timedelta(seconds=1)},
+        )
     assert (await login(client, "anna@example.com")).status_code == 200
 
 

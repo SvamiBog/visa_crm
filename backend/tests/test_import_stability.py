@@ -16,10 +16,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.api import imports as imports_api
+from app.core import import_runner
 from app.core.data_import import WorkbookImport
 from app.core.workbook import WorkbookError, read_workbook
-from tests.support.helpers import MakeUser, finished_import, login, uploaded
+from tests.support.helpers import MakeUser, finished_import, login, run_imports, uploaded
 from tests.test_data_import import body, check, rows, run
 from tests.test_workbook_rules import book, reasons
 
@@ -195,21 +195,24 @@ async def test_a_replaced_check_leaves_no_cards(
     gates = [asyncio.Event(), asyncio.Event()]
     waiting = iter(gates)
     making = asyncio.Event()
-    cards = imports_api.cards
+    cards = import_runner.cards
 
     async def held(engine):
         making.set()
         await next(waiting).wait()
         return await cards(engine)
 
-    monkeypatch.setattr(imports_api, "cards", held)
+    monkeypatch.setattr(import_runner, "cards", held)
     upload = await uploaded(client, body({"Клиенты": CLIENTS}))
     path = f"{API}/uploads/{upload['id']}"
 
     first = await client.post(f"{path}/check", json={})
+    # The worker makes the first check's cards while the second check is started.
+    working = asyncio.create_task(run_imports())
     await asyncio.wait_for(making.wait(), 30)
     second = await client.post(f"{path}/check", json={})
     gates[0].set()
+    assert await working
     job = await finished_import(client, first)
 
     assert job["status"] == "stopped"

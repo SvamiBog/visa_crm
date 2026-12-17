@@ -23,7 +23,7 @@ from app.api.deps import (
     require_tenant_user,
 )
 from app.api.subscriptions import SubscriptionState, subscription_state
-from app.core import connector, import_jobs, import_uploads, storage
+from app.core import connector, import_jobs, storage
 from app.core.audit import record
 from app.core.config import get_settings
 from app.core.erase import erase_workspace
@@ -109,11 +109,13 @@ async def erase(
     settings, the subscription, the audit log and the daily counters of the work stay
     (app/core/erase.py)."""
     assert user.tenant_id is not None
-    owner = await system.get_one(User, user.id, with_for_update=True)
+    # FOR NO KEY UPDATE: still one erasure or login try at a time, while a check of an
+    # import, whose rows refer to the account, does not hold the erasure up.
+    owner = await system.get_one(User, user.id, with_for_update={"key_share": True})
     if owner.totp_enabled_at is None or owner.totp_secret_encrypted is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "two_factor_required")
     # An import writing cards now would put them back after the erasure.
-    if any(job.kind == "import" for job in import_jobs.running(user.tenant_id)):
+    if await import_jobs.importing(session, user.tenant_id):
         raise HTTPException(status.HTTP_409_CONFLICT, "import_running")
     await check_current_password(system, owner, body.password, "erase_password")
     step = (
@@ -128,14 +130,12 @@ async def erase(
     owner.totp_last_step = step
     await system.commit()
 
-    # A sample or a check still reading the file waiting for import stops, the file goes.
+    # A sample or a check still reading the file waiting for import stops and lets go of
+    # the rows it reads; the file and the runs go with the rest of the data (erase.py).
     try:
-        import_jobs.stop(user.tenant_id)
+        await import_jobs.stop_now(user.tenant_id)
     except import_jobs.ImportRunning as error:
         raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
-    upload = import_uploads.current(user.tenant_id)
-    if upload is not None:
-        import_uploads.drop(upload)
 
     # The workspace row first, as the admin's block takes it: a «Разрешить» on its way
     # waits for the whole erasure instead of slipping a grant in between. key_share=True

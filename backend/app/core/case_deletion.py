@@ -22,10 +22,10 @@ if TYPE_CHECKING:
     from app.api.deps import CurrentUser
 
 
-def refuse_while_importing(tenant_id: uuid.UUID | None) -> None:
+async def refuse_while_importing(session: AsyncSession, tenant_id: uuid.UUID) -> None:
     """An import writing cards now could put back what a deletion takes away, or stop on a
     case deleted under it."""
-    if any(job.kind == "import" for job in import_jobs.running(tenant_id)):
+    if await import_jobs.importing(session, tenant_id):
         raise import_jobs.ImportRunning
 
 

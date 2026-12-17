@@ -12,10 +12,11 @@ job's own row is changed apart from that, in the system scope. A handler of a sc
 kind may return the seconds until its next run.
 
 Stopping (a deploy sends SIGTERM): the worker takes no new job and waits up to GRACE seconds
-for the one in hand; a job still running then goes back to the queue.
+for the ones in hand; a job still running then goes back to the queue.
 
-A worker runs one job at a time, so each kind has a limit (`Kind.timeout`): a handler that
-hangs counts as a failed run and the next jobs go on.
+A worker runs up to WORKER_SLOTS jobs at once (backlog 4.1.3), so an hour-long import does
+not hold the rates and the other workspaces' runs. Each kind has a limit (`Kind.timeout`):
+a handler that hangs counts as a failed run and frees its slot.
 """
 
 import asyncio
@@ -29,7 +30,16 @@ from functools import partial
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import jobs, logs, passport_purge, rates
+from app.core import (
+    import_jobs,
+    import_runner,
+    import_uploads,
+    jobs,
+    login_limit,
+    logs,
+    passport_purge,
+    rates,
+)
 from app.core.config import get_settings
 from app.core.db import get_engine, get_sessionmaker, scope_to_system, scope_to_tenant
 from app.core.error_reports import start_error_reports
@@ -54,6 +64,11 @@ PAUSE_AFTER_ERROR = 10
 RESCHEDULE = 600
 # Seconds between two cleanups of the queue's finished jobs.
 CLEAN_EVERY = 24 * 3600
+# Seconds between two cleanups of the imports' files and runs kept past their time.
+IMPORTS_CLEAN_EVERY = 3600
+# Seconds between two cleanups of the failed logins out of every window: hourly, so a
+# crowd of addresses that each try once leaves little behind.
+LOGINS_CLEAN_EVERY = 3600
 # Seconds a handler may run unless its kind names another limit.
 TIMEOUT = 600
 
@@ -87,6 +102,16 @@ async def _clean_queue(session: AsyncSession, job: Job) -> None:
     await jobs.clean(session)
 
 
+async def _clean_logins(session: AsyncSession, job: Job) -> None:
+    await login_limit.clean(session)
+
+
+async def _clean_imports(session: AsyncSession, job: Job) -> None:
+    # The runs first, then the files, in the order requests lock them (app/core/import_jobs.py).
+    await import_jobs.clean(session)
+    await import_uploads.clean(session)
+
+
 # Every kind the worker runs. A worker takes only the kinds it knows: during a deploy an
 # older one leaves the newer kinds to the new one.
 KINDS: dict[str, Kind] = {
@@ -99,25 +124,44 @@ KINDS: dict[str, Kind] = {
         _purge_passports, platform=True, every=passport_purge.RUN_EVERY, timeout=1800
     ),
     "jobs.clean": Kind(_clean_queue, platform=True, every=CLEAN_EVERY, timeout=300),
+    # A workspace's sample, check or import of its file (backlog 4.1.3); the handler ends a
+    # run that takes longer itself, the extra minute is for that end to be written.
+    import_jobs.JOB_KIND: Kind(
+        import_runner.handle, timeout=import_runner.TIMEOUT + import_runner.WIND_UP
+    ),
+    # The files and runs of imports kept past their time.
+    "imports.clean": Kind(_clean_imports, platform=True, every=IMPORTS_CLEAN_EVERY, timeout=300),
+    # The failed logins of clients (backlog 4.1.4); each client's also go when it tries again.
+    "logins.clean": Kind(_clean_logins, platform=True, every=LOGINS_CLEAN_EVERY, timeout=300),
 }
 
 
 async def run_one(kinds: Mapping[str, Kind] | None = None) -> bool:
     """Take one due job and run it; False when there was none."""
     kinds = KINDS if kinds is None else kinds
-    sessions = get_sessionmaker()
-    async with sessions() as session:
+    job = await _claim(kinds)
+    if job is None:
+        return False
+    await _execute(job, kinds[job.kind])
+    return True
+
+
+async def _claim(kinds: Mapping[str, Kind]) -> Job | None:
+    async with get_sessionmaker()() as session:
         scope_to_system(session)
         job = await jobs.claim(session, list(kinds))
         await session.commit()
-    if job is None:
-        return False
-    kind = kinds[job.kind]
+    return job
+
+
+async def _execute(job: Job, kind: Kind) -> None:
+    """Run a job the worker took and write how it ended."""
+    sessions = get_sessionmaker()
     if kind.platform != (job.tenant_id is None):
         # A workspace's job of a platform's kind would run with every workspace's rows.
         logger.warning("Background job %s (%s) is in the wrong scope: given up", job.id, job.kind)
         await _write_end(job, lambda session: jobs.give_up(session, job, "wrong_scope"))
-        return True
+        return
     if job.attempts > jobs.MAX_ATTEMPTS:
         # Its runs ended with no word, the last ones too: it may take its worker down each
         # time (out of memory), and the web process with it when the worker runs there.
@@ -132,7 +176,7 @@ async def run_one(kinds: Mapping[str, Kind] | None = None) -> bool:
                 "Background job %s (%s) never ended its runs: held off", job.id, job.kind
             )
             await _write_end(job, lambda session: jobs.hold_off(session, job, "lease_expired"))
-        return True
+        return
     beat = asyncio.create_task(_keep_lease(job))
     try:
         try:
@@ -169,7 +213,6 @@ async def run_one(kinds: Mapping[str, Kind] | None = None) -> bool:
         again_in = None if kind.every is None else kind.every if again is None else again
         end = partial(jobs.finish, job=job, again_in=again_in)
     await _write_end(job, end)
-    return True
 
 
 async def schedule(kinds: Mapping[str, Kind] | None = None) -> None:
@@ -184,28 +227,74 @@ async def schedule(kinds: Mapping[str, Kind] | None = None) -> None:
         await session.commit()
 
 
-async def run(stop: asyncio.Event, kinds: Mapping[str, Kind] | None = None) -> None:
-    """Run jobs until `stop` is set; the job in hand is finished first."""
+async def run(
+    stop: asyncio.Event, kinds: Mapping[str, Kind] | None = None, slots: int | None = None
+) -> None:
+    """Run jobs, up to `slots` at once, until `stop` is set; the jobs in hand are finished
+    first. Cancelled, it cancels them: they go back to the queue."""
     kinds = KINDS if kinds is None else kinds
+    slots = get_settings().worker_slots if slots is None else slots
     logger.info("The worker runs: %s", ", ".join(sorted(kinds)) or "no kinds")
+    platform_kinds = {name: kind for name, kind in kinds.items() if kind.platform}
+    # One slot stays for the platform's jobs: imports of workspaces take up to an hour, and
+    # the rates, the passport removal and the cleanups must not wait that long for a slot.
+    for_workspaces = slots - 1 if slots > 1 else slots
+    in_hand: set[asyncio.Task[None]] = set()
+    of_workspaces: set[asyncio.Task[None]] = set()
     scheduled_at: float | None = None
-    while not stop.is_set():
-        pause = POLL
+    try:
+        while not stop.is_set():
+            pause = POLL
+            try:
+                if scheduled_at is None or time.monotonic() - scheduled_at >= RESCHEDULE:
+                    await schedule(kinds)
+                    scheduled_at = time.monotonic()
+                while len(in_hand) < slots and not stop.is_set():
+                    room = len(of_workspaces) < for_workspaces
+                    job = await _claim(kinds if room else platform_kinds)
+                    if job is None:
+                        break
+                    task = asyncio.create_task(_execute(job, kinds[job.kind]))
+                    in_hand.add(task)
+                    task.add_done_callback(in_hand.discard)
+                    if job.tenant_id is not None:
+                        of_workspaces.add(task)
+                        task.add_done_callback(of_workspaces.discard)
+            except Exception as error:  # the next round tries again
+                logger.warning("The worker could not read the queue: %s", type(error).__name__)
+                pause = PAUSE_AFTER_ERROR
+            # Until told to stop, a slot frees, or the pause has passed.
+            stopping = asyncio.create_task(stop.wait())
+            try:
+                await asyncio.wait(
+                    {stopping, *in_hand}, timeout=pause, return_when=asyncio.FIRST_COMPLETED
+                )
+            finally:
+                stopping.cancel()
+        await _finish_all(in_hand)
+    finally:
+        # Cancelled (or failed) with jobs in hand: they go back to the queue.
+        for task in in_hand:
+            task.cancel()
+        await _finish_all(in_hand)
+
+
+async def _finish_all(tasks: set[asyncio.Task[None]]) -> None:
+    """Wait for the jobs in hand, even when the wait itself is cancelled: a job cancelled
+    writes its return to the queue first (_write_end)."""
+    while tasks:
+        waiting = asyncio.gather(*tasks, return_exceptions=True)
         try:
-            if scheduled_at is None or time.monotonic() - scheduled_at >= RESCHEDULE:
-                await schedule(kinds)
-                scheduled_at = time.monotonic()
-            ran = await run_one(kinds)
-        except Exception as error:  # the next round tries again
-            logger.warning("The worker could not read the queue: %s", type(error).__name__)
-            ran, pause = False, PAUSE_AFTER_ERROR
-        if not ran:
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), pause)
+            await asyncio.shield(waiting)
+        except asyncio.CancelledError:
+            for task in tasks:
+                task.cancel()
+            await waiting
+            raise
 
 
 async def stopped(task: asyncio.Task[None], stop: asyncio.Event) -> None:
-    """Tell the worker to stop and wait for the job in hand up to GRACE seconds; a job
+    """Tell the worker to stop and wait for the jobs in hand up to GRACE seconds; a job
     still running then goes back to the queue."""
     stop.set()
     try:

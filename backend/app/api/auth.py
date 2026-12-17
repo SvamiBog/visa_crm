@@ -26,12 +26,11 @@ from app.api.deps import (
     set_session_cookie,
     signed_in_user,
 )
-from app.core import connector
+from app.core import connector, login_limit
 from app.core.audit import client_ip, record
 from app.core.security import (
     MAX_PASSWORD_LENGTH,
     MIN_PASSWORD_LENGTH,
-    ClientFailures,
     check_password,
     hash_session_token,
     make_password_hash,
@@ -241,16 +240,6 @@ def _complete_login(user: User, now: datetime) -> None:
     user.last_login_at = now
 
 
-def _client_failures(request: Request) -> ClientFailures:
-    """The failed logins of each client, kept with the app: a new app (each test makes
-    one) starts from none."""
-    failures = getattr(request.app.state, "client_failures", None)
-    if failures is None:
-        failures = ClientFailures(MAX_CLIENT_FAILURES, CLIENT_WINDOW.total_seconds())
-        request.app.state.client_failures = failures
-    return failures
-
-
 async def _take_attempt(
     session: SystemSession, email: str, now: datetime
 ) -> tuple[User, datetime | None] | None:
@@ -287,9 +276,10 @@ async def login(
 ) -> MeOut | MfaRequiredOut:
     # Too many failures from this client: paused before anything is looked up or checked,
     # whatever the address and password, so the pause tells nothing about them. The
-    # address is the one the audit log records (app/main.py).
-    clients, client = _client_failures(request), client_ip.get() or ""
-    mark = clients.take(client)
+    # address is the one the audit log records (app/main.py). Counted in the database, in
+    # a short transaction of its own: every copy of the web counts the same tries.
+    client = login_limit.client_key(client_ip.get() or "")
+    mark = await login_limit.take(session, client, limit=MAX_CLIENT_FAILURES, window=CLIENT_WINDOW)
     if mark is None:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "account_locked")
 
@@ -306,7 +296,8 @@ async def login(
             await session.commit()
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_credentials")
 
-    clients.give_back(client, mark)
+    await login_limit.give_back(session, mark)
+    await session.commit()
     assert password_hash is not None
     new_hash = (
         await make_password_hash(body.password) if password_needs_rehash(password_hash) else None

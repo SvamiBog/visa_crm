@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
 
-from pydantic import ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sentry_sdk.utils import BadDsn, Dsn
 
@@ -121,6 +121,10 @@ class Settings(BaseSettings):
     # app/worker.py): on by default, so the site works without a service of its own for it.
     # Once the `worker` service runs in Railway (docs/deploy.md), WORKER_IN_WEB=false here.
     worker_in_web: bool = True
+    # How many jobs a worker runs at once (backlog 4.1.3): a long import does not hold the
+    # rates and the other workspaces' runs. With two or more, the last slot is the
+    # platform's only (app/worker.py → run).
+    worker_slots: int = Field(default=3, ge=1, le=16)
     # The connector for the specialist's own Claude (backlog 3.20, EP-49a): /mcp, /oauth/*,
     # /.well-known/oauth-* and the consent screen. Unset: on at the stands, off in
     # production until the owner turns it on with MCP_SERVER=true; a workspace also needs

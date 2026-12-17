@@ -206,6 +206,8 @@ def migrated_database() -> str:
 # Everything a test may write in workspaces; emptied after each test.
 WORKSPACE_TABLES = (
     "background_jobs",
+    "import_jobs",
+    "import_uploads",
     "workspace_activity_days",
     "audit_events",
     "subscription_payments",
@@ -253,6 +255,7 @@ WORKSPACE_TABLES = (
     "tenants",
     # Platform data the tests create (not seeded by migrations): emptied too.
     "tariffs",
+    "login_client_tries",
 )
 
 # Shared reference data seeded by migrations, parents first. Tests may change it, so it is

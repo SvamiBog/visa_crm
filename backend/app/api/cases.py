@@ -861,8 +861,9 @@ async def delete_case(case_id: uuid.UUID, user: Member, session: TenantSession) 
     only; the question before it names all of it (case_deletion). A group the case was in
     is rebuilt without it."""
     case = await _deletable(session, user, case_id)
+    assert user.tenant_id is not None
     try:
-        refuse_while_importing(user.tenant_id)
+        await refuse_while_importing(session, user.tenant_id)
     except ImportRunning as error:
         raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
     await delete_cases(session, user, [case])

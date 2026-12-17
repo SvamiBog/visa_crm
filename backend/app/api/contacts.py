@@ -918,7 +918,7 @@ async def delete_contact(contact_id: uuid.UUID, user: Member, session: TenantSes
     assert user.tenant_id is not None
     contact = await _deletable(session, user, contact_id)
     try:
-        refuse_while_importing(user.tenant_id)
+        await refuse_while_importing(session, user.tenant_id)
     except ImportRunning as error:
         raise HTTPException(status.HTTP_409_CONFLICT, "import_running") from error
     # Locked to the commit: a row being saved for the card right now (a case, a file, an

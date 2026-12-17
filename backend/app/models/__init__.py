@@ -12,7 +12,7 @@ from app.models.contact import (
     DocumentKind,
     Messenger,
 )
-from app.models.data_import import ImportKind, ImportRow, ImportRun
+from app.models.data_import import ImportJob, ImportKind, ImportRow, ImportRun, ImportUpload
 from app.models.dictionaries import (
     Hall,
     LeadChannel,
@@ -36,6 +36,7 @@ from app.models.finance import (
     RegistrarPaymentMethod,
 )
 from app.models.job import BackgroundJob, JobState
+from app.models.login_try import LoginClientTry
 from app.models.package import PackageItem, PackageItemState
 from app.models.queue import ApplicationAttempt, AttemptOutcome, WaitingListEntry
 from app.models.recovery_code import RecoveryCode
@@ -98,11 +99,14 @@ __all__ = [
     "EmployeeCase",
     "ExchangeRate",
     "Hall",
+    "ImportJob",
     "ImportKind",
     "ImportRow",
     "ImportRun",
+    "ImportUpload",
     "JobState",
     "LeadChannel",
+    "LoginClientTry",
     "Messenger",
     "OwnChecklistItem",
     "PackageItem",

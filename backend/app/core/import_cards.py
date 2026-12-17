@@ -7,8 +7,8 @@ marked, so the specialist sees what the file will do before she confirms it.
 The fields are the format's columns (app/core/data_format.py) in the interface's language:
 the specialist reads her file's words. A password is only «есть».
 
-The cards hold the clients' data: they stay in the memory of the web process with the file
-(app/core/import_uploads.py), never in the database or the log.
+The cards hold the clients' data: they wait with the file sealed with the workspace's key
+(app/core/import_uploads.py, backlog 4.1.3), never in plain text and never in the log.
 """
 
 from dataclasses import dataclass, replace

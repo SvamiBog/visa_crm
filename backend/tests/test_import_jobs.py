@@ -173,7 +173,7 @@ async def test_the_job_of_another_workspace_is_not_found(client: AsyncClient, ma
     await login(client, "other@example.com")
     foreign = await client.get(f"{API}/jobs/{job['id']}")
     assert foreign.status_code == 404 and foreign.json()["detail"] == "import_job_not_found"
-    # A job the server no longer knows (it restarted): the page says the run broke off.
+    # A run no longer kept (finished long ago, or the workspace's data deleted).
     lost = await client.get(f"{API}/jobs/{uuid.uuid4()}")
     assert lost.status_code == 404 and lost.json()["detail"] == "import_job_not_found"
 
@@ -193,7 +193,7 @@ async def test_a_failed_run_says_so_and_logs_no_client_data(
     monkeypatch.setattr(WorkbookImport, "run", broken)
     # The migrations of the test database run in this process, and Alembic's logging
     # config switches off the loggers made before it.
-    monkeypatch.setattr(logging.getLogger("app.core.import_jobs"), "disabled", False)
+    monkeypatch.setattr(logging.getLogger("app.core.import_runner"), "disabled", False)
     path = f"{API}/uploads/{(await uploaded(client, body({'Клиенты': CLIENTS})))['id']}"
     with caplog.at_level(logging.ERROR):
         job = await finished_import(client, await client.post(f"{path}/check", json={}))

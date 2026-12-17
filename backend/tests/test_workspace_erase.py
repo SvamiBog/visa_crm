@@ -9,11 +9,19 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from app.core import import_jobs, storage
+from app.core import storage
 from app.core.db import Base, scope_to_system
 from app.core.demo import DemoSettings, seed, specialist_email
 from app.core.erase import KEPT_TABLES
-from tests.support.helpers import CLOCK, PASSWORD, TOTP_SECRET, MakeUser, enable_two_factor, login
+from tests.support.helpers import (
+    CLOCK,
+    PASSWORD,
+    TOTP_SECRET,
+    MakeUser,
+    a_running_import,
+    enable_two_factor,
+    login,
+)
 from tests.test_documents import upload as upload_document
 from tests.test_templates import upload as upload_template
 
@@ -192,17 +200,13 @@ async def test_only_the_specialist_erases(client: AsyncClient, make_user: MakeUs
 
 
 async def test_erasing_waits_for_a_running_import(
-    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine, monkeypatch
+    client: AsyncClient, make_user: MakeUser, owner_engine: AsyncEngine
 ):
     tenant_id = await make_user("anna@example.com")
     await login(client, "anna@example.com")
     await client.post("/api/contacts", json={"last_name": "Ковалёва", "first_name": "Анна"})
 
-    def an_import(tenant: uuid.UUID) -> list[import_jobs.ImportJob]:
-        assert tenant == tenant_id
-        return [import_jobs.ImportJob(uuid.uuid4(), tenant, "import", "clients.xlsx")]
-
-    monkeypatch.setattr(import_jobs, "running", an_import)
+    await a_running_import(owner_engine, tenant_id)
     busy = await client.post(ERASE, json={"password": PASSWORD, "code": CLOCK.next_code()})
     assert busy.status_code == 409
     assert busy.json() == {"detail": "import_running"}
