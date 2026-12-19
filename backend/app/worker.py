@@ -31,6 +31,7 @@ from functools import partial
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import (
+    cleanups,
     import_jobs,
     import_runner,
     import_uploads,
@@ -119,7 +120,12 @@ async def _clean_imports(session: AsyncSession, job: Job) -> None:
 
 
 async def _clean_daily(session: AsyncSession, job: Job) -> None:
-    await retention.run_cleanups(("retention_run", retention_log.clean))
+    await retention.run_cleanups(
+        ("session", cleanups.sessions),
+        ("email_code", cleanups.email_codes),
+        ("activity_counter", cleanups.activity_counters),
+        ("retention_run", retention_log.clean),
+    )
 
 
 # Every kind the worker runs. A worker takes only the kinds it knows: during a deploy an

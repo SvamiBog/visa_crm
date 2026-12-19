@@ -8,10 +8,11 @@ then is it loaded into the CRM.
 
 The file is a row of `import_uploads` (migration 0059), so every copy of the web service
 and the worker see it and a restart does not lose it. A workspace has one file at a time;
-it is forgotten KEEP after its last use, on «Отменить», when a new one comes and once it is
-loaded. The file, the cards, the check's report and the choices made for unknown values hold
-the clients' data: they are sealed with the workspace's key (AES-GCM, bound to the
-workspace, the file and the field), as the stored documents are, and never go to the log.
+it is forgotten KEEP after its last use and MAX_AGE after its upload however often it is
+used (backlog 3.16.3), on «Отменить», when a new one comes and once it is loaded. The file,
+the cards, the check's report and the choices made for unknown values hold the clients'
+data: they are sealed with the workspace's key (AES-GCM, bound to the workspace, the file
+and the field), as the stored documents are, and never go to the log.
 The cards are kept as the page shows them, in both languages, compressed.
 """
 
@@ -24,7 +25,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import and_, delete, func, not_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -36,6 +37,9 @@ from app.core.workbook import Workbook, parse_upload, read_workbook
 from app.models import ImportUpload
 
 KEEP = 24 * 3600  # seconds after the last use
+# However often it is opened, a file goes this long after its upload (backlog 3.16.3, Д-75):
+# a file the specialist keeps coming back to without importing would otherwise never go.
+MAX_AGE = 7 * 24 * 3600  # seconds after the upload
 # A use this soon after the last one does not write its time again: the page asks for
 # the file and its cards often, and the day counts from about the last use either way.
 TOUCH_AFTER = 60  # seconds
@@ -122,7 +126,10 @@ class Opened:
 
 
 def _fresh():
-    return ImportUpload.used_at > func.now() - timedelta(seconds=KEEP)
+    return and_(
+        ImportUpload.used_at > func.now() - timedelta(seconds=KEEP),
+        ImportUpload.created_at > func.now() - timedelta(seconds=MAX_AGE),
+    )
 
 
 async def put(
@@ -241,11 +248,9 @@ async def drop_all(session: AsyncSession, tenant_id: uuid.UUID) -> None:
 
 
 async def clean(session: AsyncSession) -> dict[uuid.UUID, int]:
-    """Remove the files not used for KEEP (the system scope: every workspace's); returns how
-    many in each workspace, for the deletion log (backlog 3.16.2)."""
+    """Remove the files not used for KEEP or uploaded MAX_AGE ago (the system scope: every
+    workspace's); returns how many in each workspace, for the deletion log (backlog 3.16.2)."""
     removed = await session.scalars(
-        delete(ImportUpload)
-        .where(ImportUpload.used_at <= func.now() - timedelta(seconds=KEEP))
-        .returning(ImportUpload.tenant_id)
+        delete(ImportUpload).where(not_(_fresh())).returning(ImportUpload.tenant_id)
     )
     return dict(Counter(removed))

@@ -185,7 +185,16 @@ for (const lang of ["ru", "en"] as const) {
           has: page.getByRole("rowheader", { name: demo!.name, exact: true }),
         });
         await expect(group.getByText(t("retention.rule.passport"), { exact: true })).toBeVisible();
-        for (const key of ["import_upload", "import_job", "login_attempt", "job"]) {
+        for (const key of [
+          "import_upload",
+          "import_job",
+          "login_attempt",
+          "job",
+          "session",
+          "email_code",
+          "activity_counter",
+          "retention_run",
+        ]) {
           await expect(table.getByText(t(`retention.rule.${key}`), { exact: true })).toBeVisible();
         }
         await fitsTheScreen(page);

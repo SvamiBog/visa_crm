@@ -17,12 +17,12 @@
     "for_specialist": true
   },
   "import_upload": {
-    "version": 1,
+    "version": 2,
     "data": "the workbook waiting for import with its sample, cards, check report and choices, sealed with the workspace's key (import_uploads)",
     "whose": "workspace",
     "decided": "specialist",
-    "counts_from": "its last use",
-    "term": "1 day",
+    "counts_from": "its last use; its upload",
+    "term": "1 day after its last use, at most 7 days after its upload",
     "notice": "",
     "postpone": "",
     "action": "delete the row; «Отменить», the import and a new file delete it at once",
@@ -30,7 +30,7 @@
     "backups": "Railway snapshots up to 3 months and point-in-time recovery about 4 weeks; not in the external backup",
     "runs": "code",
     "kind": "imports.clean",
-    "since": "2026-11-05",
+    "since": "2026-12-19",
     "for_specialist": true
   },
   "import_job": {
