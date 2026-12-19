@@ -1,8 +1,8 @@
-"""The worker's schedule (backlog 4.1.2, EN-05a): the National Bank's rates, the removal of
-passport data after the decision and the queue's own cleanup are jobs of the queue with a key
-each, so two workers, or the web process and a worker, never run them twice. The web process
-reads the latest rate from the database again every few minutes: a worker in another process
-writes the new ones."""
+"""The worker's schedule (backlog 4.1.2, EN-05a; 3.16.1, EN-07): the National Bank's rates,
+the deletions by term of the retention register and the queue's own cleanup are jobs of the
+queue with a key each, so two workers, or the web process and a worker, never run them
+twice. The web process reads the latest rate from the database again every few minutes: a
+worker in another process writes the new ones."""
 
 import asyncio
 import logging
@@ -21,10 +21,10 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app import worker
-from app.core import db, passport_purge, rates
+from app.core import db, rates, retention
 from tests.conftest import FAKE_RATES
 
-RATES, PURGE, CLEAN = "rates.refresh", "passport.purge", "jobs.clean"
+RATES, PURGE, CLEAN = "rates.refresh", "retention.run", "jobs.clean"
 IMPORTS_CLEAN, LOGINS_CLEAN = "imports.clean", "logins.clean"
 
 
@@ -66,11 +66,10 @@ def bank(monkeypatch: pytest.MonkeyPatch) -> Bank:
 def purges(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     runs: list[int] = []
 
-    async def purge_due() -> int:
+    async def run_on_schedule() -> None:
         runs.append(1)
-        return 0
 
-    monkeypatch.setattr(passport_purge, "purge_due", purge_due)
+    monkeypatch.setattr(retention, "run_on_schedule", run_on_schedule)
     return runs
 
 
@@ -112,6 +111,35 @@ async def test_two_workers_run_the_rates_the_purge_and_the_cleanups_once_each(
         IMPORTS_CLEAN: ("queued", 0, 60),
         LOGINS_CLEAN: ("queued", 0, 60),
     }
+
+
+async def test_the_old_job_of_the_passport_leaves_the_queue_when_the_register_takes_over(
+    queue: AsyncEngine, bank: Bank, purges: list[int]
+):
+    # Before the register (3.16.1) the passport had its own scheduled job; one still waits,
+    # and one was taken by a worker that is gone (its lease ran out).
+    async with queue.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO background_jobs (id, kind, key, state, run_after, locked_until) "
+                "VALUES (gen_random_uuid(), 'passport.purge', 'passport.purge', 'queued', "
+                "now(), NULL)"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO background_jobs (id, kind, state, run_after, locked_until, "
+                "lease_id, attempts) VALUES (gen_random_uuid(), 'passport.purge', 'running', "
+                "now(), now() - interval '1 minute', gen_random_uuid(), 1)"
+            )
+        )
+
+    await asyncio.gather(worker.schedule(), worker.schedule())
+    await drain()
+
+    assert purges == [1]
+    assert "passport.purge" not in await scheduled(queue)
+    assert (await scheduled(queue))[PURGE] == ("queued", 0, 360)
 
 
 async def test_a_currency_the_bank_did_not_give_is_asked_again_in_ten_minutes(

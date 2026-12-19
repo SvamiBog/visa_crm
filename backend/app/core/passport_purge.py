@@ -19,8 +19,9 @@ PASSPORT_PURGE_FROM (owner's decision 2026-11-24: questions about the feature fi
 nothing is removed, listed or answered; the switch day counts as a first run of its own
 (`with_grace`).
 
-The daily run (`purge_on_schedule`, a scheduled job of the worker, app/worker.py, backlog
-4.1.2) removes what is due in each workspace in that workspace's own session.
+The daily run removes what is due in each workspace in that workspace's own session: the
+rule `passport` of the retention register (app/core/retention.py, backlog 3.16.1), which the
+worker's job `retention.run` carries out (app/worker.py).
 """
 
 import logging
@@ -236,7 +237,7 @@ async def purge_due() -> int:
     removed = 0
     for tenant_id, timezone in workspaces:
         try:
-            removed += await _purge_workspace(tenant_id, timezone)
+            removed += await purge_workspace(tenant_id, timezone) or 0
         except Exception as error:  # the next round tries this workspace again
             logger.warning(
                 "Removing passport data in workspace %s failed: %s",
@@ -246,13 +247,15 @@ async def purge_due() -> int:
     return removed
 
 
-async def _purge_workspace(tenant_id: uuid.UUID, timezone: str) -> int:
+async def purge_workspace(tenant_id: uuid.UUID, timezone: str) -> int | None:
+    """Remove the passports due in one workspace, in its own session; returns how many, or
+    None when the removal does not work on this site today."""
     removed = 0
     async with get_sessionmaker()() as session:
         scope_to_tenant(session, tenant_id)
         today = today_in(timezone)
         if not is_on(today):
-            return 0
+            return None
         for due in await dues(session, timezone):
             if due.purge_on > today:
                 continue
@@ -287,11 +290,3 @@ async def locked_due(
     if not found or not found[0].fields:
         return None
     return contact, found[0]
-
-
-async def purge_on_schedule() -> None:
-    """One scheduled run of the worker. A failure goes to the queue, which tries again within
-    minutes."""
-    removed = await purge_due()
-    if removed:
-        logger.info("Passport data removed after the decision: %d clients", removed)
