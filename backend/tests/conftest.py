@@ -205,6 +205,7 @@ def migrated_database() -> str:
 
 # Everything a test may write in workspaces; emptied after each test.
 WORKSPACE_TABLES = (
+    "retention_runs",
     "background_jobs",
     "import_jobs",
     "import_uploads",

@@ -28,14 +28,13 @@ import uuid
 from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import DBAPIError
 
-from app.core import telegram
+from app.core import retention, telegram
 from app.core.audit import record
 from app.core.config import get_settings
 from app.core.crypto import generate_master_key, master_keys
 from app.core.db import get_engine, get_sessionmaker, scope_to_system, wait_for_database
 from app.core.demo import DemoRefused, DemoSettings, already_seeded, check_settings, seed
 from app.core.error_reports import send_test_report
-from app.core.passport_purge import purge_due
 from app.core.security import MIN_PASSWORD_LENGTH, hash_password
 from app.core.sign_ins import end_sign_ins
 from app.core.storage import StorageFailed
@@ -173,7 +172,8 @@ async def upgrade_recovery_codes() -> int:
 
 
 async def purge_passports() -> int:
-    removed = await purge_due()
+    """The round of `retention.run` now, with its rows of the deletion log (backlog 3.16.2)."""
+    removed = await retention.run_on_schedule()
     await get_engine().dispose()
     return removed
 
@@ -254,7 +254,8 @@ def main() -> None:
         "upgrade-recovery-codes", help="keep recovery codes made before S16 as HMAC"
     )
     commands.add_parser(
-        "purge-passports", help="remove the passport data due after the decision now"
+        "purge-passports",
+        help="run the retention rules of client data now (passport data due after the decision)",
     )
     reset = commands.add_parser("reset-two-factor", help="turn off 2FA for a user")
     reset.add_argument("email")

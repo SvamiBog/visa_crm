@@ -194,3 +194,78 @@
   }
 }
 
+
+/* «Сроки хранения» of «Настройки» (backlog 3.16.2). A rule
+   per item of the list: its name, what goes, when; then its record in this workspace as
+   `.kv` rows (the state, the last deletion, the next 30 days); under them the link to
+   «Требует внимания» and the line on why it lists fewer. A stronger line over each rule
+   but the first than the `.kv` lines inside it, so a rule reads as one piece; the card's
+   padding is the space under the last one. */
+.retention-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.retention-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 0;
+  border-top: 1px solid var(--c-border-strong);
+}
+
+.retention-rule:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.retention-rule:last-child {
+  padding-bottom: 0;
+}
+
+.retention-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.retention-rule-head .h3 {
+  margin: 0;
+}
+
+/* A rule that ends with its `.kv` rows: no line under the last one, the line over the next
+   rule follows 20px below and two lines read as a double rule. */
+.retention-rule > :last-child > .kv:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The link to «Требует внимания» and the line under it: why it lists fewer clients than
+   «В ближайшие 30 дней». */
+.retention-soon {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* The link stands alone, not inside a sentence: a finger's 44px on a touch screen, as the
+   card heads' links (styles/phone-index.css). */
+@media (pointer: coarse) {
+  .retention-soon a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* The two lines at the foot of the block (what the site does not delete, the backups):
+   one note, 4px apart, not the card's 16px. */
+.retention-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

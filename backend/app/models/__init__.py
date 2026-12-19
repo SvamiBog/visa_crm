@@ -49,6 +49,7 @@ from app.models.reference import (
     VisaCenter,
 )
 from app.models.reminder import ReminderDismissal
+from app.models.retention import RetentionRun, RunOutcome
 from app.models.session import UserSession
 from app.models.subscription import SubscriptionPayment, Tariff
 from app.models.template import ContactTemplate, DocumentTemplate
@@ -123,6 +124,8 @@ __all__ = [
     "RegistrarPaymentMethod",
     "RegistrarPrice",
     "ReminderDismissal",
+    "RetentionRun",
+    "RunOutcome",
     "SubmissionGroup",
     "SubscriptionPayment",
     "Tariff",

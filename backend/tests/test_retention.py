@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app import worker
 from app.core import import_jobs, passport_purge, retention
 from app.core.retention import Runs, Whose
+from app.core.retention_log import Tally
 from tests.support.helpers import MakeUser, login
 from tests.test_passport_purge import decided_client, entered_days_ago, questionnaire
 
@@ -113,7 +114,7 @@ async def test_the_round_removes_what_is_due_in_every_workspace(
         await login(client, email)
         assert (await questionnaire(client, person))["passport_number"] is None
     # Nothing more is due.
-    assert await passport_purge.purge_due() == 0
+    assert await retention.run_on_schedule() == 0
 
 
 async def test_a_workspace_that_fails_holds_neither_the_others_nor_the_round(
@@ -133,10 +134,10 @@ async def test_a_workspace_that_fails_holds_neither_the_others_nor_the_round(
     gone = await decided_client(client, 7, "Борис")
     await entered_days_ago(owner_engine, gone["case_id"], 7)
 
-    async def passport(tenant_id: uuid.UUID, timezone: str) -> int | None:
+    async def passport(tenant_id: uuid.UUID, timezone: str, tally: Tally) -> int | None:
         if tenant_id == broken:
             raise RuntimeError("Анна KOVALEVA MP1234567")  # a message may quote a client
-        return await passport_purge.purge_workspace(tenant_id, timezone)
+        return await passport_purge.purge_workspace(tenant_id, timezone, tally)
 
     monkeypatch.setitem(retention.WORKSPACE_RULES, "passport", passport)
     monkeypatch.setattr(logging.getLogger("app.core.retention"), "disabled", False)

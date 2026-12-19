@@ -32,15 +32,16 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ARRAY, bindparam, exists, or_, select, text
+from sqlalchemy import ARRAY, bindparam, exists, func, or_, select, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import record
 from app.core.clock import today_in
 from app.core.config import get_settings
-from app.core.db import get_sessionmaker, scope_to_system, scope_to_tenant
-from app.models import AuditAction, CaseStage, Contact, Tenant, VisaCase
+from app.core.db import get_sessionmaker, scope_to_tenant
+from app.core.retention_log import Tally
+from app.models import AuditAction, CaseStage, Contact, VisaCase
 
 logger = logging.getLogger(__name__)
 
@@ -227,38 +228,23 @@ async def purge_contact(session: AsyncSession, contact: Contact) -> list[str]:
     return fields
 
 
-async def purge_due() -> int:
-    """The daily run: remove every passport due today or earlier, workspace by workspace,
-    each in its own session; returns how many were removed. A workspace that fails is
-    logged by its id and the others go on."""
-    async with get_sessionmaker()() as session:
-        scope_to_system(session)
-        workspaces = (await session.execute(select(Tenant.id, Tenant.timezone))).all()
-    removed = 0
-    for tenant_id, timezone in workspaces:
-        try:
-            removed += await purge_workspace(tenant_id, timezone) or 0
-        except Exception as error:  # the next round tries this workspace again
-            logger.warning(
-                "Removing passport data in workspace %s failed: %s",
-                tenant_id,
-                type(error).__name__,
-            )
-    return removed
-
-
-async def purge_workspace(tenant_id: uuid.UUID, timezone: str) -> int | None:
+async def purge_workspace(
+    tenant_id: uuid.UUID, timezone: str, tally: Tally | None = None
+) -> int | None:
     """Remove the passports due in one workspace, in its own session; returns how many, or
-    None when the removal does not work on this site today."""
+    None when the removal does not work on this site today. `tally` gets the numbers for
+    the deletion log (backlog 3.16.2): how many were due, removed and put off."""
+    tally = Tally() if tally is None else tally
     removed = 0
     async with get_sessionmaker()() as session:
         scope_to_tenant(session, tenant_id)
         today = today_in(timezone)
         if not is_on(today):
             return None
-        for due in await dues(session, timezone):
-            if due.purge_on > today:
-                continue
+        due_now = [due for due in await dues(session, timezone) if due.purge_on <= today]
+        tally.due = len(due_now)
+        tally.postponed = await _postponed(session, tenant_id, today)
+        for due in due_now:
             contact = await locked_due(session, timezone, due.contact_id)
             if contact is None or contact[1].purge_on > today:
                 continue  # put off or removed by hand meanwhile
@@ -274,7 +260,23 @@ async def purge_workspace(tenant_id: uuid.UUID, timezone: str) -> int | None:
             )
             removed += 1
         await session.commit()
+    # Taken meanwhile by «Удалить сейчас» or put off: no longer due, nothing left.
+    tally.removed = removed
     return removed
+
+
+async def _postponed(session: AsyncSession, tenant_id: uuid.UUID, today: date) -> int:
+    """The workspace's clients whose passport is kept past its day now («Отложить на 30
+    дней»); the session's scope limits it too."""
+    return await session.scalar(
+        select(func.count())
+        .select_from(Contact)
+        .where(
+            Contact.tenant_id == tenant_id,
+            Contact.passport_kept_until > today,
+            or_(*(Contact.questionnaire[field].astext.is_not(None) for field in PURGED_FIELDS)),
+        )
+    )
 
 
 async def locked_due(

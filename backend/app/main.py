@@ -46,6 +46,8 @@ from app.api.reference import admin_router as admin_reference_router
 from app.api.reference import router as reference_router
 from app.api.registrar_ledger import router as registrar_ledger_router
 from app.api.reminders import router as reminders_router
+from app.api.retention import admin_router as admin_retention_router
+from app.api.retention import router as retention_router
 from app.api.stay import router as stay_router
 from app.api.subscriptions import admin_router as admin_subscriptions_router
 from app.api.subscriptions import router as subscriptions_router
@@ -196,7 +198,9 @@ def create_app() -> FastAPI:
         admin_subscriptions_router,
         admin_features_router,
         overview_router,
+        admin_retention_router,
         workspace_router,
+        retention_router,
         subscriptions_router,
         home_router,
         audit_router,

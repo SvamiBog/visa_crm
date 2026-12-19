@@ -18,6 +18,7 @@ The cards are kept as the page shows them, in both languages, compressed.
 import json
 import uuid
 import zlib
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -239,9 +240,12 @@ async def drop_all(session: AsyncSession, tenant_id: uuid.UUID) -> None:
     await session.execute(delete(ImportUpload).where(ImportUpload.tenant_id == tenant_id))
 
 
-async def clean(session: AsyncSession) -> int:
-    """Remove the files not used for KEEP (the system scope: every workspace's)."""
-    removed = await session.execute(
-        delete(ImportUpload).where(ImportUpload.used_at <= func.now() - timedelta(seconds=KEEP))
+async def clean(session: AsyncSession) -> dict[uuid.UUID, int]:
+    """Remove the files not used for KEEP (the system scope: every workspace's); returns how
+    many in each workspace, for the deletion log (backlog 3.16.2)."""
+    removed = await session.scalars(
+        delete(ImportUpload)
+        .where(ImportUpload.used_at <= func.now() - timedelta(seconds=KEEP))
+        .returning(ImportUpload.tenant_id)
     )
-    return removed.rowcount
+    return dict(Counter(removed))

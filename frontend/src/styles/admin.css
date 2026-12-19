@@ -243,3 +243,96 @@
   }
 }
 
+
+/* «Сроки хранения» of the admin's overview (backlog 3.16.2).
+   A group of rows per workspace, its name in a row of its own as the groups of
+   `.template-codes`; a row per rule with its term in a muted line under its name; the
+   platform's own cleanups are the last group. Cells top-aligned: a chip with a line under
+   it is two lines high. On a phone (under 720px) each row is a block, as `.pulse-table`:
+   the name on the whole width, then the four figures two by two, each with its label. */
+.retention-table td {
+  vertical-align: top;
+}
+
+.retention-table tbody th {
+  padding-top: 16px;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--c-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.retention-table .chip + .small {
+  margin-top: 4px;
+}
+
+/* «сегодня, 12:00» stays whole; it starts 24px from the «Просрочено» figure before it,
+   which stands at the right of its column, or «0» and the time read as one «0 сегодня». */
+@media (min-width: 721px) {
+  .retention-table .cell-run {
+    padding-left: 24px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .retention-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .retention-table,
+  .retention-table tbody {
+    display: block;
+  }
+
+  .retention-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .retention-table td,
+  .retention-table tbody th {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* A workspace's name: a heading over its rows, 16px from the group above. */
+  .retention-table .retention-group {
+    padding: 16px 0 8px;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .retention-table tbody:first-of-type .retention-group {
+    padding-top: 0;
+  }
+
+  .retention-table .retention-group > th,
+  .retention-table .cell-what {
+    grid-column: 1 / -1;
+  }
+
+  .retention-table tbody:last-of-type tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .retention-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+}

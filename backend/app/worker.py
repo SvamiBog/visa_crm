@@ -39,6 +39,7 @@ from app.core import (
     logs,
     rates,
     retention,
+    retention_log,
 )
 from app.core.config import get_settings
 from app.core.db import get_engine, get_sessionmaker, scope_to_system, scope_to_tenant
@@ -98,18 +99,27 @@ async def _run_retention(session: AsyncSession, job: Job) -> None:
     await retention.run_on_schedule()
 
 
+# The cleanups below run in sessions of their own, each with its rows of the deletion log
+# (app/core/retention_log.py); the handler's own session stays empty.
+
+
 async def _clean_queue(session: AsyncSession, job: Job) -> None:
-    await jobs.clean(session)
+    await retention.run_cleanups(("job", jobs.clean))
 
 
 async def _clean_logins(session: AsyncSession, job: Job) -> None:
-    await login_limit.clean(session)
+    await retention.run_cleanups(("login_attempt", login_limit.clean))
 
 
 async def _clean_imports(session: AsyncSession, job: Job) -> None:
     # The runs first, then the files, in the order requests lock them (app/core/import_jobs.py).
-    await import_jobs.clean(session)
-    await import_uploads.clean(session)
+    await retention.run_cleanups(
+        ("import_job", import_jobs.clean), ("import_upload", import_uploads.clean)
+    )
+
+
+async def _clean_daily(session: AsyncSession, job: Job) -> None:
+    await retention.run_cleanups(("retention_run", retention_log.clean))
 
 
 # Every kind the worker runs. A worker takes only the kinds it knows: during a deploy an
@@ -133,6 +143,9 @@ KINDS: dict[str, Kind] = {
     "imports.clean": Kind(_clean_imports, platform=True, every=IMPORTS_CLEAN_EVERY, timeout=300),
     # The failed logins of clients (backlog 4.1.4); each client's also go when it tries again.
     "logins.clean": Kind(_clean_logins, platform=True, every=LOGINS_CLEAN_EVERY, timeout=300),
+    # The platform's daily cleanups of the retention register (backlog 3.16.2): the deletion
+    # log past its term.
+    retention.CLEAN_KIND: Kind(_clean_daily, platform=True, every=CLEAN_EVERY, timeout=600),
 }
 
 

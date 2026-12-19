@@ -30,14 +30,18 @@ from enum import StrEnum
 
 from sqlalchemy import select
 
-from app.core import passport_purge
+from app.core import passport_purge, retention_log
+from app.core.config import get_settings
 from app.core.db import get_sessionmaker, scope_to_system
+from app.core.retention_log import Cleanup, Tally
 from app.models import Tenant
 
 logger = logging.getLogger(__name__)
 
 # The worker's job that runs the rules of the workspaces' data (app/worker.py).
 RUN_KIND = "retention.run"
+# The worker's daily job of the platform's own cleanups that have no job of their own.
+CLEAN_KIND = "retention.clean"
 # Seconds between its rounds: a few a day, so a failed round delays a removal by hours.
 RUN_EVERY = passport_purge.RUN_EVERY
 # Scheduled jobs no worker runs any more: their waiting rows leave the queue (app/worker.py
@@ -195,6 +199,26 @@ RULES: tuple[Rule, ...] = (
         since=date(2026, 12, 17),
     ),
     Rule(
+        key="retention_run",
+        version=1,
+        data=(
+            "the deletion log: rule, version, workspace, times, outcome, error type, counts "
+            "(retention_runs)"
+        ),
+        whose=Whose.PLATFORM,
+        decided=Decided.PLATFORM,
+        counts_from="the end of the UTC year of the run",
+        term="5 years (to the end of the fifth year after the year of the run)",
+        notice="",
+        postpone="",
+        action="delete the row; nothing can delete it sooner (the table's trigger)",
+        remains="nothing",
+        backups=BACKUPS,
+        runs=Runs.CODE,
+        kind=CLEAN_KIND,
+        since=date(2026, 12, 19),
+    ),
+    Rule(
         key="job",
         version=1,
         data="a background job: kind, ids, attempts, error type (background_jobs)",
@@ -310,8 +334,9 @@ RULES: tuple[Rule, ...] = (
 BY_KEY: dict[str, Rule] = {rule.key: rule for rule in RULES}
 
 # What a rule of the workspaces' data does in one workspace: how many it removed, or None
-# when the rule does not work there today (the passport in production before its switch).
-Execute = Callable[[uuid.UUID, str], Awaitable[int | None]]
+# when the rule does not work there today (the passport in production before its switch);
+# the tally gets its numbers for the deletion log as it goes.
+Execute = Callable[[uuid.UUID, str, Tally], Awaitable[int | None]]
 
 # The rules `retention.run` carries out, in order.
 WORKSPACE_RULES: dict[str, Execute] = {
@@ -319,23 +344,69 @@ WORKSPACE_RULES: dict[str, Execute] = {
 }
 
 
-async def run_on_schedule() -> None:
-    """One round of `retention.run`. A failure of the whole round goes to the queue, which
-    tries again within minutes."""
+async def run_on_schedule() -> int:
+    """One round of `retention.run`: each rule in each workspace, and a row of the deletion
+    log for each that works there today; returns how many clients' data it removed. A
+    failure of the whole round goes to the queue, which tries again within minutes. The
+    manual run, `python -m app.cli purge-passports`, is this round too."""
     async with get_sessionmaker()() as session:
         scope_to_system(session)
         workspaces = (await session.execute(select(Tenant.id, Tenant.timezone))).all()
+    total = 0
     for key, execute in WORKSPACE_RULES.items():
+        rule = BY_KEY[key]
         removed = 0
         for tenant_id, timezone in workspaces:
+            started_at = retention_log.now()
+            tally = Tally()
+            error = None
             try:
-                removed += await execute(tenant_id, timezone) or 0
-            except Exception as error:  # the next round tries this workspace again
+                done = await execute(tenant_id, timezone, tally)
+            except Exception as failure:  # the next round tries this workspace again
                 logger.warning(
                     "Retention rule %s in workspace %s failed: %s",
                     key,
                     tenant_id,
-                    type(error).__name__,
+                    type(failure).__name__,
                 )
+                # The workspace's transaction rolled back: nothing of it was removed.
+                tally.removed, tally.remaining, error = 0, tally.due, failure
+                done = 0
+            if done is None:
+                continue  # the rule does not work here today: nothing to log
+            removed += done
+            await retention_log.write(key, rule.version, tenant_id, started_at, tally, error)
         if removed:
             logger.info("Retention rule %s removed data of %d clients", key, removed)
+        total += removed
+    return total
+
+
+async def run_cleanups(*cleanups: tuple[str, Cleanup]) -> None:
+    """Run platform's cleanups one after another, each in its own transaction with its rows
+    of the deletion log; one that fails holds not the next, and the first failure goes on to
+    the queue, which tries the job again."""
+    failed: Exception | None = None
+    for key, clean in cleanups:
+        try:
+            await retention_log.cleaned(key, BY_KEY[key].version, clean)
+        except Exception as error:
+            logger.warning("Retention cleanup %s failed: %s", key, type(error).__name__)
+            failed = failed or error
+    if failed is not None:
+        raise failed
+
+
+def works_from(rule: Rule) -> date | None:
+    """The first day the rule works on this site; None while it is switched off. The
+    passport's removal waits for PASSPORT_PURGE_FROM in production (backlog 2.8)."""
+    if held_by_switch(rule):
+        return get_settings().passport_purge_from
+    return rule.since
+
+
+def held_by_switch(rule: Rule) -> bool:
+    """Whether an owner's switch decides the rule's first day on this site, so it may wait
+    for a day to come. A rule's own `since` is its release: the code runs it from then, and
+    on a stand whose clock stands earlier (STAND_TODAY) as well."""
+    return rule.key == "passport" and get_settings().env == "production"

@@ -25,7 +25,7 @@ from app.core import db, rates, retention
 from tests.conftest import FAKE_RATES
 
 RATES, PURGE, CLEAN = "rates.refresh", "retention.run", "jobs.clean"
-IMPORTS_CLEAN, LOGINS_CLEAN = "imports.clean", "logins.clean"
+IMPORTS_CLEAN, LOGINS_CLEAN, DAILY = "imports.clean", "logins.clean", "retention.clean"
 
 
 @pytest.fixture
@@ -101,7 +101,7 @@ async def test_two_workers_run_the_rates_the_purge_and_the_cleanups_once_each(
 
     ran = await asyncio.gather(drain(), drain())
 
-    assert sum(ran) == 5
+    assert sum(ran) == 6
     assert sorted(bank.asked) == sorted(rates.KEPT)
     assert purges == [1]
     assert await scheduled(queue) == {
@@ -110,6 +110,7 @@ async def test_two_workers_run_the_rates_the_purge_and_the_cleanups_once_each(
         CLEAN: ("queued", 0, 1440),
         IMPORTS_CLEAN: ("queued", 0, 60),
         LOGINS_CLEAN: ("queued", 0, 60),
+        DAILY: ("queued", 0, 1440),
     }
 
 

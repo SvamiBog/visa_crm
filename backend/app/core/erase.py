@@ -20,9 +20,11 @@ from app.models import ContactDocument, DocumentTemplate, Tenant, User, UserRole
 # owner's account (employees go, with their sessions and codes), the subscription payments
 # the admin recorded, the audit log, which nobody may change, and the daily counters of the
 # work (backlog 3.9.1): the platform's own data, with no client in it, kept 13 months and
-# removed with the workspace itself; the workspace's scope cannot delete them anyway.
+# removed with the workspace itself; the workspace's scope cannot delete them anyway. The
+# deletion log (3.16.2) stays too: it shows the terms were kept, the erase included, and
+# only its own term removes a row (migration 0060).
 KEPT_TABLES = frozenset(
-    {"users", "subscription_payments", "audit_events", "workspace_activity_days"}
+    {"users", "subscription_payments", "audit_events", "workspace_activity_days", "retention_runs"}
 )
 
 
