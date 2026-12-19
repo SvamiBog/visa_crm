@@ -292,7 +292,7 @@ html {
         <p class="muted small">Удаляются через 7 дней после последнего решения по визе, если у клиента нет кейса в работе. Удаление можно отложить на 30 дней.</p><!-- key: retention.rule.passport.when -->
         <div>
           <div class="kv"><span class="muted">Состояние</span><span>Работает с 01.12.2026</span></div><!-- key: retention.state; retention.stateOn (date: formatDateShort) -->
-          <div class="kv"><span class="muted">Последнее удаление</span><span>14 декабря, 2 клиента</span></div><!-- key: retention.lastRun; retention.lastClients_one/_few/_many (date: day and month, the year when not this one). Only for a rule that works: the latest run that removed something in this workspace -->
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>14 декабря, 2 клиента</span></div><!-- key: retention.lastRun; retention.lastClients_one/_few/_many (date: day and month, the year when not this one). Only for a rule that works: the latest run that removed something in this workspace -->
           <div class="kv"><span class="muted">В ближайшие 30 дней</span><span>3 клиента</span></div><!-- key: retention.soon; retention.soonClients_one/_few/_many -->
         </div>
         <div class="retention-soon">
@@ -308,7 +308,7 @@ html {
         <p class="muted small">Удаляется через сутки после последнего действия с ним и не позже чем через 7 дней после загрузки. После подтверждения или отмены удаляется сразу.</p><!-- key: retention.rule.importUpload.when -->
         <div>
           <div class="kv"><span class="muted">Состояние</span><span>Работает с 01.12.2026</span></div>
-          <div class="kv"><span class="muted">Последнее удаление</span><span>9 декабря, 1 файл</span></div><!-- key: retention.lastFiles_one/_few/_many -->
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>9 декабря, 1 файл</span></div><!-- key: retention.lastFiles_one/_few/_many -->
         </div>
         <!-- No «В ближайшие 30 дней» row: a file lives 7 days at most and is not a client. -->
       </li>
@@ -321,7 +321,7 @@ html {
         <p class="muted small">Удаляются через 6 лет после последнего решения по визе, если у клиента нет кейса в работе. Новый кейс продлевает срок. Напоминания перед удалением нет, раньше срока их можно удалить на странице кейса «Для анкеты».</p><!-- key: retention.rule.applicant.when -->
         <div>
           <div class="kv"><span class="muted">Состояние</span><span>Работает с 18.12.2026</span></div>
-          <div class="kv"><span class="muted">Последнее удаление</span><span>ещё не было</span></div><!-- key: retention.lastNone -->
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>ещё не было</span></div><!-- key: retention.lastNone -->
           <div class="kv"><span class="muted">В ближайшие 30 дней</span><span>удалять нечего</span></div><!-- key: retention.soonNone -->
         </div>
       </li>
@@ -360,7 +360,7 @@ html {
         <p class="muted small">Удаляются через 7 дней после последнего решения по визе, если у клиента нет кейса в работе. Удаление можно отложить на 30 дней.</p>
         <div>
           <div class="kv"><span class="muted">Состояние</span><span>Работает с 10.12.2026</span></div>
-          <div class="kv"><span class="muted">Последнее удаление</span><span>ещё не было</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>ещё не было</span></div>
           <div class="kv"><span class="muted">В ближайшие 30 дней</span><span>удалять нечего</span></div>
         </div>
       </li>
@@ -372,7 +372,7 @@ html {
         <p class="muted small">Удаляется через сутки после последнего действия с ним и не позже чем через 7 дней после загрузки. После подтверждения или отмены удаляется сразу.</p>
         <div>
           <div class="kv"><span class="muted">Состояние</span><span>Работает с 10.12.2026</span></div>
-          <div class="kv"><span class="muted">Последнее удаление</span><span>ещё не было</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>ещё не было</span></div>
         </div>
       </li>
     </ul>
@@ -410,7 +410,7 @@ html {
         <p class="muted small">Удаляется через сутки после последнего действия с ним и не позже чем через 7 дней после загрузки. После подтверждения или отмены удаляется сразу.</p>
         <div>
           <div class="kv"><span class="muted">Состояние</span><span>Работает с 01.12.2026</span></div>
-          <div class="kv"><span class="muted">Последнее удаление</span><span>9 декабря, 1 файл</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>9 декабря, 1 файл</span></div>
         </div>
       </li>
     </ul>
@@ -613,7 +613,7 @@ html {
           </tr>
         </tbody>
         <tbody>
-          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные данные платформы</th></tr><!-- key: overview.retentionPlatform -->
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr><!-- key: overview.retentionPlatform -->
           <tr>
             <td class="cell-what">
               <div>Файл импорта, ждущий подтверждения</div><!-- key: retention.tech.import_upload -->
@@ -778,7 +778,7 @@ html {
           </tr>
         </tbody>
         <tbody>
-          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные данные платформы</th></tr>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr>
           <tr>
             <td class="cell-what">
               <div>Файл импорта, ждущий подтверждения</div>
@@ -849,7 +849,7 @@ html {
           </tr>
         </tbody>
         <tbody>
-          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные данные платформы</th></tr>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr>
           <tr>
             <td class="cell-what">
               <div>Файл импорта, ждущий подтверждения</div>
@@ -901,7 +901,7 @@ html {
           </tr>
         </tbody>
         <tbody>
-          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные данные платформы</th></tr>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr>
           <tr>
             <td class="cell-what">
               <div>Файл импорта, ждущий подтверждения</div>
