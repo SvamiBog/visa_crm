@@ -1,0 +1,1028 @@
+<!doctype html>
+<!-- Mockup of EN-07 «Сроки хранения и удаление», task 3.16.2 «Журнал удалений и блоки
+     «Сроки хранения»» (plan approved by the owner 19.12.2026), second round: the legal adviser's review
+     and the owner's decisions of 18.12.2026. Two blocks behind the flag RETENTION_REPORT.
+     Static HTML on the app's own stylesheet; every workspace, figure and date here is made
+     up for the mockup («сегодня» is Friday, 18.12.2026, 14:20).
+     1. The specialist: «Сроки хранения» on «Настройки» (frontend/src/pages/SettingsPage.tsx),
+        a `section.card.form-card` like the page's other blocks, right before «Удаление всех
+        данных» (EraseData). THE OWNER OF THE WORKSPACE ONLY (role «specialist»): an employee
+        does not get the block at all, and the API answers her 403. A rule per item of a
+        list; under each rule its record in this workspace as label–value rows (`.kv`, the
+        `Row` of pages/clients/ui.tsx), as «Подписка» on the same page shows its tariff.
+     2. The admin: «Сроки хранения» at the end of the admin's «Обзор»
+        (frontend/src/pages/admin/OverviewPage.tsx, after «Поступления по месяцам»). One table
+        grouped by workspace, as the codes of templates are grouped
+        (`.template-codes`, TemplatesPage.tsx); on a phone a block per row with labels above
+        the figures, as «Кабинеты» does (`.pulse-table`, styles/admin.css). The figures are
+        exact (a record of deletion, not statistics): no «<5» here.
+     New interface strings are marked `key:`; existing ones `(есть)`. -->
+<html lang="ru" data-ui-theme="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Макет: сроки хранения в «Настройках» и на «Обзоре» админки (EN-07, 3.16.2)</title>
+<link rel="stylesheet" href="../../frontend/src/styles.css">
+<style>
+/* NEW: goes to styles/settings.css — «Сроки хранения» of «Настройки» (backlog 3.16.2). A rule
+   per item of the list: its name, what goes, when; then its record in this workspace as
+   `.kv` rows (the state, the last deletion, the next 30 days); under them the link to
+   «Требует внимания» and the line on why it lists fewer. A stronger line over each rule
+   but the first than the `.kv` lines inside it, so a rule reads as one piece; the card's
+   padding is the space under the last one. */
+.retention-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.retention-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 0;
+  border-top: 1px solid var(--c-border-strong);
+}
+
+.retention-rule:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.retention-rule:last-child {
+  padding-bottom: 0;
+}
+
+.retention-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.retention-rule-head .h3 {
+  margin: 0;
+}
+
+/* A rule that ends with its `.kv` rows: no line under the last one, the line over the next
+   rule follows 20px below and two lines read as a double rule. */
+.retention-rule > :last-child > .kv:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* The link to «Требует внимания» and the line under it: why it lists fewer clients than
+   «В ближайшие 30 дней». */
+.retention-soon {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* The link stands alone, not inside a sentence: a finger's 44px on a touch screen, as the
+   card heads' links (styles/phone-index.css). */
+@media (pointer: coarse) {
+  .retention-soon a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+/* The two lines at the foot of the block (what the site does not delete, the backups):
+   one note, 4px apart, not the card's 16px. */
+.retention-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* NEW: goes to styles/admin.css — «Сроки хранения» of the admin's overview (backlog 3.16.2).
+   A group of rows per workspace, its name in a row of its own as the groups of
+   `.template-codes`; a row per rule with its term in a muted line under its name; the
+   platform's own cleanups are the last group. Cells top-aligned: a chip with a line under
+   it is two lines high. On a phone (under 720px) each row is a block, as `.pulse-table`:
+   the name on the whole width, then the four figures two by two, each with its label. */
+.retention-table td {
+  vertical-align: top;
+}
+
+.retention-table tbody th {
+  padding-top: 16px;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--c-text);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.retention-table .chip + .small {
+  margin-top: 4px;
+}
+
+/* «сегодня, 12:00» stays whole; it starts 24px from the «Просрочено» figure before it,
+   which stands at the right of its column, or «0» and the time read as one «0 сегодня». */
+@media (min-width: 721px) {
+  .retention-table .cell-run {
+    padding-left: 24px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .retention-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .retention-table,
+  .retention-table tbody {
+    display: block;
+  }
+
+  .retention-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--c-row);
+  }
+
+  .retention-table td,
+  .retention-table tbody th {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* A workspace's name: a heading over its rows, 16px from the group above. */
+  .retention-table .retention-group {
+    padding: 16px 0 8px;
+    border-bottom: 1px solid var(--c-border);
+  }
+
+  .retention-table tbody:first-of-type .retention-group {
+    padding-top: 0;
+  }
+
+  .retention-table .retention-group > th,
+  .retention-table .cell-what {
+    grid-column: 1 / -1;
+  }
+
+  .retention-table tbody:last-of-type tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .retention-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--c-muted);
+  }
+}
+</style>
+<style>
+/* MOCKUP ONLY, not for styles.css: state captions and the mark of a rule that comes later. */
+html {
+  /* The mockup has no .shell; `.content` reads the tab bar's height from it. */
+  --tabbar-h: 0px;
+}
+
+.mock-state {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--c-border-strong);
+}
+
+.mock-state > .mock-caption {
+  margin: 0;
+  color: var(--c-muted);
+}
+
+.mock-state > p.muted,
+.mock-state > ul.muted {
+  margin: 0;
+  max-width: 80ch;
+}
+
+.mock-state > ul.muted {
+  padding-left: 20px;
+}
+
+.mock-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius-chip);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--c-muted);
+}
+
+.mock-skip {
+  margin: 0;
+  padding: 16px 20px;
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius);
+  color: var(--c-muted);
+}
+</style>
+</head>
+<body>
+<main class="content">
+<div class="page">
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="О макете">
+  <h2 class="h2 mock-caption">Макет EN-07 (3.16.2): сроки хранения у визовика в «Настройках» и у админа на «Обзоре». Вторая версия: по разбору юриста и решениям владельца 18.12.2026</h2>
+  <p class="muted">Визовик видит в «Настройках» блок «Сроки хранения» перед «Удалением всех данных». Сверху сказано, что сроки одинаковы для всех кабинетов, записаны в приложении к её договору с VisaCRM и что клиентам она называет те же сроки. Дальше правила: паспортные данные, файл импорта, который ждёт подтверждения, а с EP-16c ещё «Адрес и работа». У каждого правила, что удаляется и когда, а под этим строки её кабинета: работает ли правило и с какого дня, когда было последнее удаление и у скольких клиентов, сколько клиентов затронет удаление в ближайшие 30 дней. Внизу две строки: что сайт сам не удаляет и сколько удалённое лежит в резервных копиях. Имён в блоке нет, кто именно — видно в «Требует внимания». Кнопок в блоке нет.</p>
+  <p class="muted">Блок видит только владелец кабинета. Сотрудник визовика его не видит, и API отвечает ему отказом.</p>
+  <p class="muted">Админ видит на «Обзоре» последним блоком «Сроки хранения»: одну таблицу, где по каждому кабинету и правилу видно, сколько удалено за 30 дней, сколько просрочено (пора было удалить, но осталось после последнего запуска), когда был последний запуск и были ли ошибки. Последняя группа — служебные данные платформы, восемь строк. Числа точные, без «&lt;5»: это запись того, как исполняются сроки. Ни имён, ни id клиентов, ни значений. На телефоне каждая строка становится блоком, прокрутки вбок нет.</p>
+  <p class="muted">Оба блока за флагом RETENTION_REPORT: на стендах включён, в production выключен, пока владелец не включит. Без флага блоков нет, а сам реестр и удаление работают как работали.</p>
+</section>
+
+<!-- ================================================================== -->
+<!-- VISA SPECIALIST · «Настройки»                                      -->
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Визовик, состояние 1">
+  <h2 class="h2 mock-caption">Визовик, состояние 1: заполнено. Страница «Моя учётная запись», новый блок стоит между «Двухфакторным входом» и «Удалением всех данных»; его видит только владелец кабинета. Паспортные данные удаляются с 1 декабря, последний раз 14 декабря у 2 клиентов, в ближайшие 30 дней — у 3. Правило «Адрес и работа» нарисовано, как оно будет выглядеть с EP-16c</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Моя учётная запись</h1><!-- key: settings.title (есть) -->
+      <div class="muted">Почта для входа, оформление и язык относятся только к вашей учётной записи.</div><!-- key: settings.subtitle (есть) -->
+    </div>
+  </header>
+
+  <p class="mock-skip small">Выше без изменений: «Подписка», «Валюта учёта и налог», «Почта для входа».</p>
+
+  <section class="card form-card">
+    <h2 class="h2">Двухфакторный вход</h2><!-- key: settings.twoFactor (есть, без изменений) -->
+    <p class="muted small">Включён. При входе кроме пароля нужен код из приложения-аутентификатора.</p>
+    <div class="form-actions">
+      <button type="button" class="btn">Выключить</button>
+    </div>
+  </section>
+
+  <!-- NEW block: RetentionRules in SettingsPage.tsx, behind the flag RETENTION_REPORT.
+       OWNER OF THE WORKSPACE ONLY: rendered for role «specialist», never for an employee
+       (like EraseData); the API behind it answers an employee 403. -->
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2><!-- key: settings.retention -->
+    <p class="muted small">Часть данных клиентов сайт удаляет сам. Сроки одинаковые для всех кабинетов и записаны в приложении к вашему договору с VisaCRM. В уведомлении для клиентов называйте те же сроки.</p><!-- key: settings.retentionHint -->
+    <ul class="retention-rules">
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Паспортные данные</h3><!-- key: retention.rule.passport -->
+        </div>
+        <p>Номер паспорта, личный номер, даты выдачи и окончания, кем выдан, место рождения.</p><!-- key: retention.rule.passport.fields -->
+        <p class="muted small">Удаляются через 7 дней после последнего решения по визе, если у клиента нет кейса в работе. Удаление можно отложить на 30 дней.</p><!-- key: retention.rule.passport.when -->
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Работает с 01.12.2026</span></div><!-- key: retention.state; retention.stateOn (date: formatDateShort) -->
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>14 декабря, 2 клиента</span></div><!-- key: retention.lastRun; retention.lastClients_one/_few/_many (date: day and month, the year when not this one). Only for a rule that works: the latest run that removed something in this workspace -->
+          <div class="kv"><span class="muted">В ближайшие 30 дней</span><span>3 клиента</span></div><!-- key: retention.soon; retention.soonClients_one/_few/_many -->
+        </div>
+        <div class="retention-soon">
+          <a href="#">Открыть в «Требует внимания»</a><!-- key: retention.openAttention; ведёт на /app (блок «Требует внимания» на главной) -->
+          <p class="muted small">В «Требует внимания» клиент появляется за 2 дня до удаления.</p><!-- key: retention.attentionNote -->
+        </div>
+      </li>
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Файл импорта, который ждёт подтверждения</h3><!-- key: retention.rule.importUpload -->
+        </div>
+        <p>Файл с вашими таблицами, загруженный в «Импорт таблиц», пока вы не подтвердили или не отменили загрузку.</p><!-- key: retention.rule.importUpload.fields -->
+        <p class="muted small">Удаляется через сутки после последнего действия с ним и не позже чем через 7 дней после загрузки. После подтверждения или отмены удаляется сразу.</p><!-- key: retention.rule.importUpload.when -->
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Работает с 01.12.2026</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>9 декабря, 1 файл</span></div><!-- key: retention.lastFiles_one/_few/_many -->
+        </div>
+        <!-- No «В ближайшие 30 дней» row: a file lives 7 days at most and is not a client. -->
+      </li>
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Адрес и работа</h3><!-- key: retention.rule.applicant -->
+          <span class="mock-tag">макет: правило появится с EP-16c (2.4.3)</span>
+        </div>
+        <p>Домашний адрес, род занятий, место работы или учёбы.</p><!-- key: retention.rule.applicant.fields -->
+        <p class="muted small">Удаляются через 6 лет после последнего решения по визе, если у клиента нет кейса в работе. Новый кейс продлевает срок. Напоминания перед удалением нет, раньше срока их можно удалить на странице кейса «Для анкеты».</p><!-- key: retention.rule.applicant.when -->
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Работает с 18.12.2026</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>ещё не было</span></div><!-- key: retention.lastNone -->
+          <div class="kv"><span class="muted">В ближайшие 30 дней</span><span>удалять нечего</span></div><!-- key: retention.soonNone -->
+        </div>
+      </li>
+    </ul>
+    <div class="retention-notes">
+      <p class="muted small">Остальное в карточках (сама карточка, платежи, договор и согласие, сейф, заметки) сайт сам не удаляет: это делаете вы.</p><!-- key: settings.retentionManual -->
+      <p class="muted small">В резервных копиях удалённое остаётся до 12 месяцев в зашифрованном виде.</p><!-- key: settings.retentionBackups -->
+    </div>
+  </section>
+
+  <section class="card form-card">
+    <h2 class="h2">Удаление всех данных</h2><!-- key: settings.erase (есть, без изменений) -->
+    <p class="muted small">Если вы переходите в другую систему, здесь можно удалить из CRM всё, что вы вели: клиентов, кейсы, консультации, платежи, пароли из сейфа, файлы, брони, очереди, направления, шаблоны документов и сотрудников. Ваш вход, настройки, подписка и журнал действий останутся.</p>
+    <p class="small">Перед удалением выгрузите данные: у вас останется полная копия в формате VisaCRM, которая открывается в любой таблице. <a href="#">Выгрузить данные</a></p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-danger">Удалить все данные…</button>
+    </div>
+  </section>
+
+  <p class="mock-skip small">Ниже без изменений: «Оформление» и «Язык».</p>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Визовик, состояние 2">
+  <h2 class="h2 mock-caption">Визовик, состояние 2: новый кабинет (создан 10 декабря). Удалений ещё не было, в ближайшие 30 дней удалять нечего: ссылки и строки про «Требует внимания» нет. Правило работает с более позднего из двух дней: когда его включили на сайте и когда появился кабинет</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Часть данных клиентов сайт удаляет сам. Сроки одинаковые для всех кабинетов и записаны в приложении к вашему договору с VisaCRM. В уведомлении для клиентов называйте те же сроки.</p>
+    <ul class="retention-rules">
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Паспортные данные</h3>
+        </div>
+        <p>Номер паспорта, личный номер, даты выдачи и окончания, кем выдан, место рождения.</p>
+        <p class="muted small">Удаляются через 7 дней после последнего решения по визе, если у клиента нет кейса в работе. Удаление можно отложить на 30 дней.</p>
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Работает с 10.12.2026</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>ещё не было</span></div>
+          <div class="kv"><span class="muted">В ближайшие 30 дней</span><span>удалять нечего</span></div>
+        </div>
+      </li>
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Файл импорта, который ждёт подтверждения</h3>
+        </div>
+        <p>Файл с вашими таблицами, загруженный в «Импорт таблиц», пока вы не подтвердили или не отменили загрузку.</p>
+        <p class="muted small">Удаляется через сутки после последнего действия с ним и не позже чем через 7 дней после загрузки. После подтверждения или отмены удаляется сразу.</p>
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Работает с 10.12.2026</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>ещё не было</span></div>
+        </div>
+      </li>
+    </ul>
+    <div class="retention-notes">
+      <p class="muted small">Остальное в карточках (сама карточка, платежи, договор и согласие, сейф, заметки) сайт сам не удаляет: это делаете вы.</p>
+      <p class="muted small">В резервных копиях удалённое остаётся до 12 месяцев в зашифрованном виде.</p>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Визовик, состояние 3">
+  <h2 class="h2 mock-caption">Визовик, состояние 3: удаление паспортных данных на этом сайте пока не работает (production, пока не задан PASSPORT_PURGE_FROM). Строки последнего удаления и ближайших 30 дней нет, потому что сайт пока никого не считает. Файл импорта удаляется как обычно</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Часть данных клиентов сайт удаляет сам. Сроки одинаковые для всех кабинетов и записаны в приложении к вашему договору с VisaCRM. В уведомлении для клиентов называйте те же сроки.</p>
+    <ul class="retention-rules">
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Паспортные данные</h3>
+        </div>
+        <p>Номер паспорта, личный номер, даты выдачи и окончания, кем выдан, место рождения.</p>
+        <p class="muted small">Удаляются через 7 дней после последнего решения по визе, если у клиента нет кейса в работе. Удаление можно отложить на 30 дней.</p>
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Пока не работает</span></div><!-- key: retention.stateOff -->
+        </div>
+        <p class="muted small">Пока правило не работает, паспортные данные не удаляются и клиенты не попадают в «Требует внимания».</p><!-- key: retention.offHint -->
+      </li>
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Файл импорта, который ждёт подтверждения</h3>
+        </div>
+        <p>Файл с вашими таблицами, загруженный в «Импорт таблиц», пока вы не подтвердили или не отменили загрузку.</p>
+        <p class="muted small">Удаляется через сутки после последнего действия с ним и не позже чем через 7 дней после загрузки. После подтверждения или отмены удаляется сразу.</p>
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Работает с 01.12.2026</span></div>
+          <div class="kv"><span class="muted">Последнее удаление по сроку</span><span>9 декабря, 1 файл</span></div>
+        </div>
+      </li>
+    </ul>
+    <div class="retention-notes">
+      <p class="muted small">Остальное в карточках (сама карточка, платежи, договор и согласие, сейф, заметки) сайт сам не удаляет: это делаете вы.</p>
+      <p class="muted small">В резервных копиях удалённое остаётся до 12 месяцев в зашифрованном виде.</p>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Визовик, состояние 4">
+  <h2 class="h2 mock-caption">Визовик, состояние 4: удаление паспортных данных заработает в будущий день (PASSPORT_PURGE_FROM = 5 января 2027). Клиенты, у которых срок уже прошёл, появятся в «Требует внимания» в этот день и удалятся не раньше чем через 14 дней</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Часть данных клиентов сайт удаляет сам. Сроки одинаковые для всех кабинетов и записаны в приложении к вашему договору с VisaCRM. В уведомлении для клиентов называйте те же сроки.</p>
+    <ul class="retention-rules">
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Паспортные данные</h3>
+        </div>
+        <p>Номер паспорта, личный номер, даты выдачи и окончания, кем выдан, место рождения.</p>
+        <p class="muted small">Удаляются через 7 дней после последнего решения по визе, если у клиента нет кейса в работе. Удаление можно отложить на 30 дней.</p>
+        <div>
+          <div class="kv"><span class="muted">Состояние</span><span>Заработает 05.01.2027</span></div><!-- key: retention.stateFrom (date: formatDateShort) -->
+        </div>
+        <p class="muted small">Клиенты, у которых срок уже прошёл, появятся в «Требует внимания» 5 января, а удалятся не раньше 19 января.</p><!-- key: retention.fromHint (date, removeFrom) -->
+      </li>
+    </ul>
+    <p class="mock-skip small">Ниже без изменений: «Файл импорта, который ждёт подтверждения» и две строки внизу, как в состоянии 1.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Визовик, состояние 5">
+  <h2 class="h2 mock-caption">Визовик, состояние 5: ошибка загрузки. Заголовок и подсказка на месте, вместо правил текст ошибки (ErrorAlert, тексты errors.* есть)</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Часть данных клиентов сайт удаляет сам. Сроки одинаковые для всех кабинетов и записаны в приложении к вашему договору с VisaCRM. В уведомлении для клиентов называйте те же сроки.</p>
+    <div class="alert alert-error" role="alert">Что-то пошло не так. Попробуйте ещё раз.</div><!-- key: errors.unknown (есть); без связи — errors.network -->
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Визовик, состояние 6" lang="en">
+  <h2 class="h2 mock-caption">Specialist, state 6: in English (the labels are longer). One client in the next 30 days, the address rule as it will be with EP-16c</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Retention periods</h2>
+    <p class="muted small">The site deletes some of your clients' data by itself. The terms are the same for every workspace and are set out in the annex to your contract with VisaCRM. Give your clients the same terms in your notice to them.</p>
+    <ul class="retention-rules">
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Passport data</h3>
+        </div>
+        <p>Passport number, personal number, issue and expiry dates, issuing authority, place of birth.</p>
+        <p class="muted small">Deleted 7 days after the latest visa decision, unless the client has a case in progress. The deletion can be postponed by 30 days.</p>
+        <div>
+          <div class="kv"><span class="muted">Status</span><span>Working since 12/01/2026</span></div>
+          <div class="kv"><span class="muted">Last deletion</span><span>December 14, 2 clients</span></div>
+          <div class="kv"><span class="muted">In the next 30 days</span><span>1 client</span></div>
+        </div>
+        <div class="retention-soon">
+          <a href="#">Open in «Needs attention»</a>
+          <p class="muted small">A client shows up in «Needs attention» 2 days before the deletion.</p>
+        </div>
+      </li>
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Import file awaiting confirmation</h3>
+        </div>
+        <p>The file with your spreadsheets uploaded in «Spreadsheet import», until you confirm or cancel the upload.</p>
+        <p class="muted small">Deleted a day after the last action on it, and no later than 7 days after the upload. Once confirmed or cancelled, it is deleted at once.</p>
+        <div>
+          <div class="kv"><span class="muted">Status</span><span>Working since 12/01/2026</span></div>
+          <div class="kv"><span class="muted">Last deletion</span><span>December 9, 1 file</span></div>
+        </div>
+      </li>
+      <li class="retention-rule">
+        <div class="retention-rule-head">
+          <h3 class="h3">Address and occupation</h3>
+          <span class="mock-tag">mockup: comes with EP-16c (2.4.3)</span>
+        </div>
+        <p>Home address, occupation, employer or place of study.</p>
+        <p class="muted small">Deleted 6 years after the latest visa decision, unless the client has a case in progress. A new case extends the term. No reminder before deletion; you can delete them earlier on the case's «Visa form» page.</p>
+        <div>
+          <div class="kv"><span class="muted">Status</span><span>Working since 12/18/2026</span></div>
+          <div class="kv"><span class="muted">Last deletion</span><span>none yet</span></div>
+          <div class="kv"><span class="muted">In the next 30 days</span><span>nothing to delete</span></div>
+        </div>
+      </li>
+    </ul>
+    <div class="retention-notes">
+      <p class="muted small">Everything else in the cards (the card itself, payments, contract and consent, vault, notes) the site does not delete by itself: that is up to you.</p>
+      <p class="muted small">Deleted data stays in backups for up to 12 months, encrypted.</p>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<!-- ADMIN · «Обзор»                                                    -->
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Админ, состояние 1">
+  <h2 class="h2 mock-caption">Админ, состояние 1: всё хорошо. Три кабинета, у каждого паспорт и «Адрес и работа» (второе правило — как будет с EP-16c), ниже восемь служебных строк платформы. Ничего не просрочено, ошибок нет</h2>
+
+  <header class="page-header">
+    <div>
+      <h1>Обзор</h1><!-- key: overview.title (есть) -->
+      <div class="muted">Как работают кабинеты визовиков и что пришло за подписку · пятница, 18 декабря</div><!-- key: overview.subtitle (есть) -->
+    </div>
+  </header>
+
+  <p class="mock-skip small">Выше без изменений (admin-home.html): итоги, «Кабинеты», «Путь новых визовиков», деньги подписки, «Поступления по месяцам». Новый блок — последний на странице.</p>
+
+  <!-- NEW block: Retention in OverviewPage.tsx, behind the flag RETENTION_REPORT. Exact
+       figures, no «<5»: a record of how the terms are kept, not statistics. -->
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2><!-- key: overview.retention -->
+    <p class="muted small">Числа нужны только для контроля удаления, имён и id клиентов здесь нет. «Просрочено» — что пора было удалить, но осталось после последнего запуска. Данные клиентов сайт проверяет каждые 6 часов.</p><!-- key: overview.retentionHint -->
+    <div class="table-wrap">
+      <table class="tbl retention-table">
+        <thead>
+          <tr>
+            <th>Кабинет и данные</th><!-- key: overview.retentionCol.what -->
+            <th class="money-cell">Удалено за 30 дн.</th><!-- key: overview.retentionCol.removed -->
+            <th class="money-cell">Просрочено</th><!-- key: overview.retentionCol.overdue -->
+            <th class="cell-run">Последний запуск</th><!-- key: overview.retentionCol.lastRun -->
+            <th>Ошибки</th><!-- key: overview.retentionCol.errors -->
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Визы Ирины Демо</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div><!-- key: retention.rule.passport -->
+              <div class="muted small">7 дней после решения</div><!-- key: retention.term.passport -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">12</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td><!-- 0 is calm (muted); more than 0 — an orange chip, state 2 -->
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td><!-- key: overview.today (есть) -->
+            <td class="muted" data-label="Ошибки">нет</td><!-- key: overview.retentionNoErrors -->
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Адрес и работа <span class="mock-tag">с EP-16c</span></div><!-- key: retention.rule.applicant -->
+              <div class="muted small">6 лет после решения</div><!-- key: retention.term.applicant -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Визы Лесная · Брест</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">3</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Адрес и работа <span class="mock-tag">с EP-16c</span></div>
+              <div class="muted small">6 лет после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Шенген-Ромашка</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">1</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Адрес и работа <span class="mock-tag">с EP-16c</span></div>
+              <div class="muted small">6 лет после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr><!-- key: overview.retentionPlatform -->
+          <tr>
+            <td class="cell-what">
+              <div>Файл импорта, ждущий подтверждения</div><!-- key: retention.tech.import_upload -->
+              <div class="muted small">сутки после последнего действия, не позже 7 дней от загрузки</div><!-- key: retention.term.import_upload -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">7</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Запуски импорта</div><!-- key: retention.tech.import_job -->
+              <div class="muted small">час после конца запуска</div><!-- key: retention.term.import_job -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">41</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Неудачные попытки входа</div><!-- key: retention.tech.login_attempt -->
+              <div class="muted small">час после попытки</div><!-- key: retention.term.login_attempt -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">386</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Задачи очереди</div><!-- key: retention.tech.job -->
+              <div class="muted small">7 дней после выполнения, неудавшиеся — 30 дней</div><!-- key: retention.term.job -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">1 912</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Просроченные сессии и незавершённые входы</div><!-- key: retention.tech.session -->
+              <div class="muted small">раз в сутки, когда срок вышел</div><!-- key: retention.term.session -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">57</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Коды смены почты</div><!-- key: retention.tech.email_code -->
+              <div class="muted small">сутки после истечения кода</div><!-- key: retention.term.email_code -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">4</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Счётчики работы кабинетов</div><!-- key: retention.tech.activity_counter -->
+              <div class="muted small">13 месяцев</div><!-- key: retention.term.activity_counter -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">93</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Журнал удалений</div><!-- key: retention.tech.retention_run -->
+              <div class="muted small">до конца пятого года после года записи</div><!-- key: retention.term.retention_run -->
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Админ, состояние 2">
+  <h2 class="h2 mock-caption">Админ, состояние 2: ошибки удаления. Сверху общая плашка. У «Шенген-Ромашки» два запуска подряд не прошли (красное), у кабинета с длинным названием не удалось у одного клиента (оранжевое); в обоих «Просрочено» больше нуля, это видно оранжевым. У «Визы Ирины Демо» ошибка была и прошла (серым). Новый кабинет ещё ни разу не проверялся. Здесь и дальше — только паспортное правило</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Числа нужны только для контроля удаления, имён и id клиентов здесь нет. «Просрочено» — что пора было удалить, но осталось после последнего запуска. Данные клиентов сайт проверяет каждые 6 часов.</p>
+    <div class="alert alert-error" role="alert">Удаление прошло с ошибками в 2 кабинетах, они отмечены в таблице. Сайт попробует снова в 18:00, причина записана в логе сервера.</div><!-- key: overview.retentionAlert (count, time) -->
+    <div class="table-wrap">
+      <table class="tbl retention-table">
+        <thead>
+          <tr>
+            <th>Кабинет и данные</th>
+            <th class="money-cell">Удалено за 30 дн.</th>
+            <th class="money-cell">Просрочено</th>
+            <th class="cell-run">Последний запуск</th>
+            <th>Ошибки</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Шенген-Ромашка</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell" data-label="Просрочено"><span class="chip st-orange">2</span></td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td data-label="Ошибки">
+              <span class="chip st-red">Не прошёл</span><!-- key: overview.retentionFailed -->
+              <div class="muted small">2 раза подряд, удачный в 0:00</div><!-- key: overview.retentionFailedRuns (count, time) -->
+            </td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Визовый центр «Дорога в Европу» — визы под ключ, Минск и Молодечно</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">6</td>
+            <td class="money-cell" data-label="Просрочено"><span class="chip st-orange">1</span></td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td data-label="Ошибки">
+              <span class="chip st-orange">Не всё удалено</span><!-- key: overview.retentionPartial -->
+              <div class="muted small">не удалось у 1 клиента</div><!-- key: overview.retentionNotRemoved_one/_few/_many (count) -->
+            </td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Визы Ирины Демо</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">12</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 12:00</td>
+            <td class="muted" data-label="Ошибки">была 12 дек., потом без ошибок</td><!-- key: overview.retentionHadErrors (date) -->
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Визы у вокзала, Пинск</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run muted" data-label="Последний запуск">ещё не было</td><!-- key: overview.retentionNeverRun -->
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Файл импорта, ждущий подтверждения</div>
+              <div class="muted small">сутки после последнего действия, не позже 7 дней от загрузки</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">7</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Неудачные попытки входа</div>
+              <div class="muted small">час после попытки</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">386</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Просроченные сессии и незавершённые входы</div>
+              <div class="muted small">раз в сутки, когда срок вышел</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">57</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mock-skip small">Остальные служебные строки — как в состоянии 1.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Админ, состояние 3">
+  <h2 class="h2 mock-caption">Админ, состояние 3: удаление паспортных данных выключено на этом сайте (production, пока не задан PASSPORT_PURGE_FROM). Строка над таблицей, в строках правила прочерки и серая пометка; служебные чистки работают</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Числа нужны только для контроля удаления, имён и id клиентов здесь нет. «Просрочено» — что пора было удалить, но осталось после последнего запуска. Данные клиентов сайт проверяет каждые 6 часов.</p>
+    <p class="small">Удаление паспортных данных на этом сайте ещё не включено.</p><!-- key: overview.retentionOffHint; с будущей датой — overview.retentionFromHint: «…включится 5 января 2027.» -->
+    <div class="table-wrap">
+      <table class="tbl retention-table">
+        <thead>
+          <tr>
+            <th>Кабинет и данные</th>
+            <th class="money-cell">Удалено за 30 дн.</th>
+            <th class="money-cell">Просрочено</th>
+            <th class="cell-run">Последний запуск</th>
+            <th>Ошибки</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Визы Ирины Демо</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Паспортные данные</div>
+              <div class="muted small">7 дней после решения</div>
+            </td>
+            <td class="money-cell muted" data-label="Удалено за 30 дн.">—</td>
+            <td class="money-cell muted" data-label="Просрочено">—</td>
+            <td class="cell-run muted" data-label="Последний запуск">—</td>
+            <td data-label="Ошибки"><span class="chip st-gray">Выключено</span></td><!-- key: overview.retentionOff -->
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Файл импорта, ждущий подтверждения</div>
+              <div class="muted small">сутки после последнего действия, не позже 7 дней от загрузки</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">3</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Неудачные попытки входа</div>
+              <div class="muted small">час после попытки</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">94</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mock-skip small">Остальные служебные строки — как в состоянии 1.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Админ, состояние 4">
+  <h2 class="h2 mock-caption">Админ, состояние 4: кабинетов нет (новая установка). Вместо групп кабинетов одна строка, служебные данные платформы на месте</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <p class="muted small">Числа нужны только для контроля удаления, имён и id клиентов здесь нет. «Просрочено» — что пора было удалить, но осталось после последнего запуска. Данные клиентов сайт проверяет каждые 6 часов.</p>
+    <div class="table-wrap">
+      <table class="tbl retention-table">
+        <thead>
+          <tr>
+            <th>Кабинет и данные</th>
+            <th class="money-cell">Удалено за 30 дн.</th>
+            <th class="money-cell">Просрочено</th>
+            <th class="cell-run">Последний запуск</th>
+            <th>Ошибки</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="cell-what muted" colspan="5">Кабинетов пока нет, удалять в них нечего.</td><!-- key: overview.retentionNoCabinets -->
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Служебные чистки</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Файл импорта, ждущий подтверждения</div>
+              <div class="muted small">сутки после последнего действия, не позже 7 дней от загрузки</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">0</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Неудачные попытки входа</div>
+              <div class="muted small">час после попытки</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">12</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 14:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Задачи очереди</div>
+              <div class="muted small">7 дней после выполнения, неудавшиеся — 30 дней</div>
+            </td>
+            <td class="money-cell" data-label="Удалено за 30 дн.">180</td>
+            <td class="money-cell muted" data-label="Просрочено">0</td>
+            <td class="cell-run" data-label="Последний запуск">сегодня, 3:00</td>
+            <td class="muted" data-label="Ошибки">нет</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="mock-skip small">Остальные служебные строки — как в состоянии 1.</p>
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Админ, состояние 5">
+  <h2 class="h2 mock-caption">Админ, состояние 5: ошибка загрузки блока. Остальной «Обзор» на месте, в блоке только текст ошибки (ErrorAlert, тексты errors.* есть)</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Сроки хранения</h2>
+    <div class="alert alert-error" role="alert">Что-то пошло не так. Попробуйте ещё раз.</div><!-- key: errors.unknown (есть) -->
+  </section>
+</section>
+
+<!-- ================================================================== -->
+<section class="mock-state" aria-label="Админ, состояние 6" lang="en">
+  <h2 class="h2 mock-caption">Admin, state 6: in English (the labels are longer). One workspace with a failed run and overdue data, three platform cleanups</h2>
+
+  <section class="card form-card">
+    <h2 class="h2">Retention periods</h2>
+    <p class="muted small">The figures are only for checking that deletion works; there are no client names or ids here. «Overdue» is what was due for deletion but was still there after the last run. The site checks client data every 6 hours.</p>
+    <div class="alert alert-error" role="alert">Deletion failed in 1 workspace, marked in the table. The site will try again at 6:00 PM; the reason is in the server log.</div>
+    <div class="table-wrap">
+      <table class="tbl retention-table">
+        <thead>
+          <tr>
+            <th>Workspace and data</th>
+            <th class="money-cell">Deleted in 30 days</th>
+            <th class="money-cell">Overdue</th>
+            <th class="cell-run">Last run</th>
+            <th>Errors</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Schengen Daisy Visa Services</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Passport data</div>
+              <div class="muted small">7 days after the decision</div>
+            </td>
+            <td class="money-cell" data-label="Deleted in 30 days">0</td>
+            <td class="money-cell" data-label="Overdue"><span class="chip st-orange">2</span></td>
+            <td class="cell-run" data-label="Last run">today, 12:00 PM</td>
+            <td data-label="Errors">
+              <span class="chip st-red">Failed</span>
+              <div class="muted small">2 runs in a row, last good at 12:00 AM</div>
+            </td>
+          </tr>
+        </tbody>
+        <tbody>
+          <tr class="retention-group"><th colspan="5" scope="rowgroup">Platform service data</th></tr>
+          <tr>
+            <td class="cell-what">
+              <div>Import file awaiting confirmation</div>
+              <div class="muted small">a day after the last action, no later than 7 days after the upload</div>
+            </td>
+            <td class="money-cell" data-label="Deleted in 30 days">7</td>
+            <td class="money-cell muted" data-label="Overdue">0</td>
+            <td class="cell-run" data-label="Last run">today, 2:00 PM</td>
+            <td class="muted" data-label="Errors">none</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Expired sessions and unfinished sign-ins</div>
+              <div class="muted small">once a day, after they expire</div>
+            </td>
+            <td class="money-cell" data-label="Deleted in 30 days">57</td>
+            <td class="money-cell muted" data-label="Overdue">0</td>
+            <td class="cell-run" data-label="Last run">today, 3:00 AM</td>
+            <td class="muted" data-label="Errors">none</td>
+          </tr>
+          <tr>
+            <td class="cell-what">
+              <div>Deletion log</div>
+              <div class="muted small">until the end of the fifth year after the year of the entry</div>
+            </td>
+            <td class="money-cell" data-label="Deleted in 30 days">0</td>
+            <td class="money-cell muted" data-label="Overdue">0</td>
+            <td class="cell-run" data-label="Last run">today, 3:00 AM</td>
+            <td class="muted" data-label="Errors">none</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+</div>
+</main>
+</body>
+</html>

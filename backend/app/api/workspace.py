@@ -51,6 +51,8 @@ class WorkspaceOut(BaseModel):
     import_json: bool
     # The case's page «Для анкеты» is on (backlog 2.4.1); the module is in `modules`.
     form_autofill: bool
+    # The block «Сроки хранения» in «Настройки» is on (backlog 3.16.2), for the owner.
+    retention_report: bool
     # The CRM subscription's state, for the specialist only (a notice when overdue).
     subscription: SubscriptionState | None
 
@@ -77,6 +79,7 @@ async def workspace(
         file_storage=storage.is_configured(),
         import_json=get_settings().import_json_enabled,
         form_autofill=get_settings().form_autofill_enabled,
+        retention_report=get_settings().retention_report_enabled,
         subscription=await subscription_state(session, tenant)
         if user.role == UserRole.SPECIALIST
         else None,

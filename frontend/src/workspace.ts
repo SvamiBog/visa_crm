@@ -16,6 +16,8 @@ export function useWorkspace() {
         import_json: boolean;
         // The case's page «Для анкеты» is on (backlog 2.4.1, flag FORM_AUTOFILL).
         form_autofill: boolean;
+        // The block «Сроки хранения» in «Настройки» (backlog 3.16.2, flag RETENTION_REPORT).
+        retention_report: boolean;
       }>("/workspace"),
   });
 }

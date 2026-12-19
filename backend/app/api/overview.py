@@ -99,11 +99,17 @@ Admin = Annotated[CurrentUser, Depends(require_admin)]
 
 class FeaturesOut(BaseModel):
     platform_analytics: bool
+    # The block «Сроки хранения» on «Обзор» (backlog 3.16.2, app/api/retention.py).
+    retention_report: bool
 
 
 @features_router.get("/features")
 async def features() -> FeaturesOut:
-    return FeaturesOut(platform_analytics=get_settings().platform_analytics_enabled)
+    settings = get_settings()
+    return FeaturesOut(
+        platform_analytics=settings.platform_analytics_enabled,
+        retention_report=settings.retention_report_enabled,
+    )
 
 
 # --- What every part of the overview reads ---------------------------------------------

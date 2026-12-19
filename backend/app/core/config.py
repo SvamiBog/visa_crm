@@ -117,6 +117,12 @@ class Settings(BaseSettings):
     # subscription money (backlog 3.9, EP-24a). Unset: on at the stands, off in production
     # until the owner turns it on with PLATFORM_ANALYTICS=true.
     platform_analytics: bool | None = None
+    # The blocks «Сроки хранения» in the specialist's «Настройки» and on the admin's «Обзор»
+    # (backlog 3.16.2, app/api/retention.py). Unset: on at the stands, off in production
+    # until the owner turns it on with RETENTION_REPORT=true, after the specialist accepted
+    # the annex «Сроки хранения» and before PASSPORT_PURGE_FROM (the lawyer's order). The
+    # register, the log and the removals work without it.
+    retention_report: bool | None = None
     # The web process runs the worker of the background jobs itself (backlog 4.1.1,
     # app/worker.py): on by default, so the site works without a service of its own for it.
     # Once the `worker` service runs in Railway (docs/deploy.md), WORKER_IN_WEB=false here.
@@ -272,6 +278,10 @@ class Settings(BaseSettings):
         if self.platform_analytics is None:
             return self.env != "production"
         return self.platform_analytics
+
+    @property
+    def retention_report_enabled(self) -> bool:
+        return self.env != "production" if self.retention_report is None else self.retention_report
 
     @property
     def mcp_server_enabled(self) -> bool:

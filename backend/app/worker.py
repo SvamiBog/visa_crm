@@ -1,7 +1,7 @@
 """The worker: runs the background jobs of the queue (backlog 4.1.1, EN-05a; the queue —
-app/core/jobs.py). It also keeps the schedule of the platform's own
-jobs: the National Bank's rates, the removal of passport data after the decision and the
-queue's cleanup (4.1.2), each a job with its kind as key, so however many workers run, each
+app/core/jobs.py). It also keeps the schedule of the platform's own jobs: the National
+Bank's rates (4.1.2), the deletions by term of the retention register (app/core/retention.py,
+3.16.1) and the cleanups, each a job with its kind as key, so however many workers run, each
 runs once. Started as `python -m app.worker` from the same image as the web
 service, or inside the web process itself (WORKER_IN_WEB, on by default, app/main.py): the
 queue's locks make either safe, and both at once too.
@@ -31,14 +31,16 @@ from functools import partial
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import (
+    cleanups,
     import_jobs,
     import_runner,
     import_uploads,
     jobs,
     login_limit,
     logs,
-    passport_purge,
     rates,
+    retention,
+    retention_log,
 )
 from app.core.config import get_settings
 from app.core.db import get_engine, get_sessionmaker, scope_to_system, scope_to_tenant
@@ -94,22 +96,36 @@ async def _refresh_rates(session: AsyncSession, job: Job) -> float:
     return await rates.refresh_on_schedule()
 
 
-async def _purge_passports(session: AsyncSession, job: Job) -> None:
-    await passport_purge.purge_on_schedule()
+async def _run_retention(session: AsyncSession, job: Job) -> None:
+    await retention.run_on_schedule()
+
+
+# The cleanups below run in sessions of their own, each with its rows of the deletion log
+# (app/core/retention_log.py); the handler's own session stays empty.
 
 
 async def _clean_queue(session: AsyncSession, job: Job) -> None:
-    await jobs.clean(session)
+    await retention.run_cleanups(("job", jobs.clean))
 
 
 async def _clean_logins(session: AsyncSession, job: Job) -> None:
-    await login_limit.clean(session)
+    await retention.run_cleanups(("login_attempt", login_limit.clean))
 
 
 async def _clean_imports(session: AsyncSession, job: Job) -> None:
     # The runs first, then the files, in the order requests lock them (app/core/import_jobs.py).
-    await import_jobs.clean(session)
-    await import_uploads.clean(session)
+    await retention.run_cleanups(
+        ("import_job", import_jobs.clean), ("import_upload", import_uploads.clean)
+    )
+
+
+async def _clean_daily(session: AsyncSession, job: Job) -> None:
+    await retention.run_cleanups(
+        ("session", cleanups.sessions),
+        ("email_code", cleanups.email_codes),
+        ("activity_counter", cleanups.activity_counters),
+        ("retention_run", retention_log.clean),
+    )
 
 
 # Every kind the worker runs. A worker takes only the kinds it knows: during a deploy an
@@ -118,10 +134,10 @@ KINDS: dict[str, Kind] = {
     # The site keeps the National Bank's rates itself: requests never ask the bank.
     # The bank answers in seconds (each request has its own 5-second limit).
     "rates.refresh": Kind(_refresh_rates, platform=True, every=rates.REFRESH_EVERY, timeout=120),
-    # The passport's data goes a week after the decision (backlog 2.8); a run goes through
-    # every workspace.
-    "passport.purge": Kind(
-        _purge_passports, platform=True, every=passport_purge.RUN_EVERY, timeout=1800
+    # The rules of the workspaces' data in the retention register (backlog 3.16.1): the
+    # passport a week after the decision (2.8); a round goes through every workspace.
+    retention.RUN_KIND: Kind(
+        _run_retention, platform=True, every=retention.RUN_EVERY, timeout=1800
     ),
     "jobs.clean": Kind(_clean_queue, platform=True, every=CLEAN_EVERY, timeout=300),
     # A workspace's sample, check or import of its file (backlog 4.1.3); the handler ends a
@@ -133,6 +149,9 @@ KINDS: dict[str, Kind] = {
     "imports.clean": Kind(_clean_imports, platform=True, every=IMPORTS_CLEAN_EVERY, timeout=300),
     # The failed logins of clients (backlog 4.1.4); each client's also go when it tries again.
     "logins.clean": Kind(_clean_logins, platform=True, every=LOGINS_CLEAN_EVERY, timeout=300),
+    # The platform's daily cleanups of the retention register (backlog 3.16.2): the deletion
+    # log past its term.
+    retention.CLEAN_KIND: Kind(_clean_daily, platform=True, every=CLEAN_EVERY, timeout=600),
 }
 
 
@@ -217,10 +236,13 @@ async def _execute(job: Job, kind: Kind) -> None:
 
 async def schedule(kinds: Mapping[str, Kind] | None = None) -> None:
     """Put each scheduled kind in the queue unless it is already there: its name is its
-    key, so however many workers start, it is there once."""
+    key, so however many workers start, it is there once. A retired kind's waiting job
+    leaves the queue."""
     kinds = KINDS if kinds is None else kinds
     async with get_sessionmaker()() as session:
         scope_to_system(session)
+        # A kind no worker runs any more would wait in the queue for good.
+        await jobs.retire(session, retention.RETIRED_KINDS - kinds.keys())
         for name, kind in kinds.items():
             if kind.every is not None and kind.platform:
                 await jobs.enqueue(session, name, key=name)

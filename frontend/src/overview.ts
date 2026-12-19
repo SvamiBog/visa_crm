@@ -50,11 +50,13 @@ export type Pulse = {
 
 export const OVERVIEW_KEY = ["admin", "overview"] as const;
 
-/** Whether the overview is on (PLATFORM_ANALYTICS): the admin's menu and home ask it. */
+/** Whether the overview is on (PLATFORM_ANALYTICS): the admin's menu and home ask it; and
+ * the block «Сроки хранения» (RETENTION_REPORT, backlog 3.16.2). */
 export function useAdminFeatures(enabled = true) {
   return useQuery({
     queryKey: ["admin", "features"],
-    queryFn: () => apiGet<{ platform_analytics: boolean }>("/admin/features"),
+    queryFn: () =>
+      apiGet<{ platform_analytics: boolean; retention_report: boolean }>("/admin/features"),
     enabled,
     staleTime: Infinity,
   });

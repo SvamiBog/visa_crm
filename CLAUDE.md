@@ -103,6 +103,8 @@ graphify update .                        # граф кода в graphify-out/: �
 | кейс, выданный сотруднику | employee_case (`app/api/case_access.py`, политика `employee_scope`) |
 | файл импорта, ждущий подтверждения / карточки до загрузки | upload (`app/core/import_uploads.py`) / import card (`app/core/import_cards.py`) |
 | удаление паспортных данных после решения | passport_purge (`app/core/passport_purge.py`) |
+| реестр сроков хранения: правило, удаление по сроку | retention register, rule (`app/core/retention.py`, задача воркера `retention.run`) |
+| журнал удалений / блоки «Сроки хранения» | deletion log (`retention_runs`, `app/core/retention_log.py`) / retention report (`app/core/retention_report.py`, `app/api/retention.py`) |
 | страница кейса «Для анкеты»: поля шенгенской анкеты | application form (`app/core/schengen_form.py`, `app/api/application_form.py`, `pages/clients/ApplicationFormPage.tsx`) |
 | адрес, работа (данные человека) и даты поездки (данные кейса) для анкеты | applicant data (`contacts.applicant_data`, `visa_cases.trip_arrival_on/trip_departure_on`; `app/core/applicant_data.py`, `app/api/applicant_data.py`) |
 | подписка визовика на CRM / тариф / оплата подписки | subscription (`app/core/subscription.py`, `app/api/subscriptions.py`) / tariff / subscription_payment |

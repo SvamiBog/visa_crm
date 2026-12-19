@@ -232,6 +232,22 @@ async def clean(session: AsyncSession) -> int:
     return removed.rowcount
 
 
+async def retire(session: AsyncSession, kinds: Collection[str]) -> int:
+    """Remove the jobs of kinds no worker runs any more (a scheduled kind replaced by
+    another): waiting, or held by a worker whose lease ran out. A job still running ends
+    and waits again; the next call removes it. Returns how many."""
+    if not kinds:
+        return 0
+    gone = or_(
+        BackgroundJob.state == _QUEUED,
+        and_(BackgroundJob.state == _RUNNING, BackgroundJob.locked_until < func.now()),
+    )
+    removed = await session.execute(
+        delete(BackgroundJob).where(BackgroundJob.kind.in_(kinds), gone)
+    )
+    return removed.rowcount
+
+
 def _lease():
     return func.now() + timedelta(seconds=LEASE)
 

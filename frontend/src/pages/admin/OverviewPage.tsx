@@ -5,6 +5,7 @@ import { Kpi } from "../../components/Kpi";
 import { useDisclosure } from "../../components/Disclosure";
 import { SubscriptionChip } from "../../components/Subscription";
 import {
+  useAdminFeatures,
   useOnboarding,
   usePulse,
   useSubscriptionMoney,
@@ -15,6 +16,8 @@ import {
   type WorkspacePulse,
 } from "../../overview";
 import { ErrorAlert } from "../clients/ui";
+import { Moment } from "./Moment";
+import { RetentionBlock } from "./RetentionBlock";
 
 // The admin's overview (backlog 3.9, EP-24a; mockup docs/prototype/admin-home.html): the
 // workspaces' pulse, the new specialists' path and the subscription money. It only shows:
@@ -56,6 +59,7 @@ export function OverviewPage() {
   // The same queries as the blocks below: they load once.
   const onboarding = useOnboarding();
   const money = useSubscriptionMoney();
+  const features = useAdminFeatures();
   // The server's today, the one the subscription counts from (a stand's fixed day too);
   // the browser's until it comes.
   const today = money.data?.totals.today ?? localDay(new Date());
@@ -90,6 +94,7 @@ export function OverviewPage() {
           )}
           <Journeys />
           <Money />
+          {features.data?.retention_report && <RetentionBlock />}
         </>
       )}
     </div>
@@ -210,7 +215,7 @@ function WorkspaceRow({ w }: { w: WorkspacePulse }) {
         </div>
       </td>
       <td className="muted cell-login" data-label={t("admin.colLastLogin")}>
-        {w.last_login_at ? <LastLogin value={w.last_login_at} /> : t("admin.never")}
+        {w.last_login_at ? <Moment value={w.last_login_at} /> : t("admin.never")}
       </td>
       <td className="money-cell cell-clients" data-label={t("overview.col.clients")}>
         {counted(w.clients)}
@@ -263,26 +268,6 @@ function Plan({ w }: { w: WorkspacePulse }) {
       {line && <div className="muted small">{line}</div>}
     </>
   );
-}
-
-/** «сегодня, 9:12», «вчера, 18:40», «7 дек., 21:05» («4 мар. 2025 г., 09:12» in another year)
- * in the time zone of the admin's browser. */
-function LastLogin({ value }: { value: string }) {
-  const { t, i18n } = useTranslation();
-  const at = new Date(value);
-  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(at);
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  const daysAgo = Math.floor((midnight.getTime() - at.getTime()) / (24 * 3600 * 1000)) + 1;
-  let text: string;
-  if (at >= midnight) text = t("overview.today", { time });
-  else if (daysAgo === 1) text = t("overview.yesterday", { time });
-  else {
-    const year = at.getFullYear() === midnight.getFullYear() ? SHORT : WITH_YEAR;
-    const date = new Intl.DateTimeFormat(i18n.language, year).format(at);
-    text = t("overview.dayAt", { date, time });
-  }
-  return <time dateTime={value}>{text}</time>;
 }
 
 /** «38 МБ», «1,4 ГБ». */

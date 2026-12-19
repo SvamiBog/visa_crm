@@ -13,6 +13,7 @@ import { formatDate } from "../../contacts";
 import { useAdminFeatures } from "../../overview";
 import { useDueSubscriptions } from "../../subscriptions";
 import { ErrorAlert } from "../clients/ui";
+import { RetentionBlock } from "./RetentionBlock";
 
 type Specialist = {
   tenant_id: string;
@@ -201,6 +202,12 @@ export function SpecialistsPage() {
           </div>
         )}
       </section>
+
+      {/* With the overview off, «Сроки хранения» stands here: the admin checks the terms
+          wherever her home is (backlog 3.16.2). */}
+      {features.data && !features.data.platform_analytics && features.data.retention_report && (
+        <RetentionBlock />
+      )}
     </div>
   );
 }

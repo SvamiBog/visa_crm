@@ -13,7 +13,7 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core import passport_purge
+from app.core import passport_purge, retention
 from app.core.config import get_settings
 from tests.support.helpers import MakeUser, give_cases, login, workspace_today
 
@@ -203,7 +203,7 @@ async def test_put_off_for_30_days_and_again(
     ]
     assert all(e["actor_id"] is not None for e in events)
     # The daily run leaves a postponed passport alone.
-    assert await passport_purge.purge_due() == 0
+    assert await retention.run_on_schedule() == 0
 
 
 async def test_remove_now_takes_the_passport_and_keeps_the_rest(
@@ -332,7 +332,7 @@ async def test_the_daily_run_removes_what_is_due_and_only_that(
     # Decided long ago but entered today: two days of notice first.
     late = await decided_client(client, 30, "Вера")
 
-    assert await passport_purge.purge_due() == 1
+    assert await retention.run_on_schedule() == 1
     assert (await questionnaire(client, due))["passport_number"] is None
     assert (await questionnaire(client, tomorrow))["passport_number"] == "MP1234567"
     assert (await questionnaire(client, late))["passport_number"] == "MP1234567"
@@ -342,7 +342,7 @@ async def test_the_daily_run_removes_what_is_due_and_only_that(
     events = await audit(owner_engine, "contacts.passport_purged")
     assert [(e["actor_id"], e["target_id"]) for e in events] == [(None, due["id"])]
     # Run again: nothing more.
-    assert await passport_purge.purge_due() == 0
+    assert await retention.run_on_schedule() == 0
 
 
 async def test_a_result_without_a_date_counts_from_the_day_it_was_entered(
@@ -356,7 +356,7 @@ async def test_a_result_without_a_date_counts_from_the_day_it_was_entered(
     await entered_days_ago(owner_engine, case["id"], 6)
     assert [r["due_on"] for r in await reminders(client)] == [day(1)]
     await entered_days_ago(owner_engine, case["id"], 7)
-    assert await passport_purge.purge_due() == 1
+    assert await retention.run_on_schedule() == 1
 
 
 async def test_the_day_entered_follows_the_result_and_its_date(
@@ -409,7 +409,7 @@ async def test_the_first_run_removes_nothing_and_lists_everything_due(
     async with owner_engine.begin() as conn:
         await conn.execute(text(_first_run_sql()))
 
-    assert await passport_purge.purge_due() == 0
+    assert await retention.run_on_schedule() == 0
     listed = await reminders(client)
     assert [(r["contact_id"], r["due_on"]) for r in listed] == [(old["id"], day(14))]
     assert (await questionnaire(client, old))["passport_number"] == "MP1234567"
@@ -450,7 +450,7 @@ async def test_in_production_nothing_is_listed_removed_or_answered_until_switche
     for switched_on_from in (None, workspace_today() + timedelta(days=1)):
         production(switched_on_from)
         assert await reminders(client) == []
-        assert await passport_purge.purge_due() == 0
+        assert await retention.run_on_schedule() == 0
         for person in (due, soon):
             for action in ("postpone", "purge"):
                 response = await client.post(f"/api/reminders/passport/{person['id']}/{action}")
@@ -495,14 +495,14 @@ async def test_switched_on_later_what_is_due_waits_fourteen_days_from_that_day(
         )
 
     production(workspace_today())
-    assert await passport_purge.purge_due() == 0
+    assert await retention.run_on_schedule() == 0
     listed = {r["contact_id"]: r["due_on"] for r in await reminders(client)}
     assert listed == {kept["id"]: day(14), old["id"]: day(14)}
     assert (await questionnaire(client, kept))["passport_number"] == "MP1234567"
 
     # Fourteen days after the switch: those two go, the later one waits for its day.
     production(workspace_today() - timedelta(days=14))
-    assert await passport_purge.purge_due() == 2
+    assert await retention.run_on_schedule() == 2
     assert (await questionnaire(client, kept))["passport_number"] is None
     assert (await questionnaire(client, old))["passport_number"] is None
     assert (await questionnaire(client, later))["passport_number"] == "MP1234567"
@@ -582,7 +582,7 @@ async def test_a_form_opened_before_the_daily_run_does_not_bring_the_passport_ba
     anna = await decided_client(client, 7)
     await entered_days_ago(owner_engine, anna["case_id"], 7)
     before = await card(client, anna)
-    assert await passport_purge.purge_due() == 1
+    assert await retention.run_on_schedule() == 1
 
     saved = await client.patch(
         f"/api/contacts/{anna['id']}",

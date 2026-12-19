@@ -13,6 +13,7 @@ import { changeLanguage, LANGUAGES } from "../i18n";
 import { useOwnSubscription } from "../subscriptions";
 import { useMoney } from "./clients/Finance";
 import { Row } from "./clients/ui";
+import { RetentionRules } from "./settings/RetentionRules";
 import { applyTheme, DEFAULT_THEME, THEMES, type UiTheme } from "../theme";
 
 /** The user's own settings: login email, style and language. */
@@ -66,6 +67,7 @@ export function SettingsPage() {
       {specialist && money.isError && <ErrorAlert error={money.error} />}
       <EmailChange />
       <TwoFactor />
+      {specialist && <RetentionRules />}
       {me.data?.role === "specialist" && <EraseData />}
 
       <section className="card form-card">
